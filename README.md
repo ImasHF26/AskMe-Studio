@@ -14,29 +14,25 @@ It is designed for lightweight local development and PFE demonstration on an 8GB
 - Frontend: Vue 3, Vuetify, Pinia, Vue Router, ApexCharts, Vue Grid Layout, Axios
 - Backend: NestJS microservices + REST APIs
 - Core data stores: PostgreSQL, MongoDB, Redis
-- AI providers: Groq API (primary), Ollama (optional local)
+- AI providers: Groq, OpenRouter, Ollama (optional local)
 - DevOps: Docker + Docker Compose (no Kubernetes)
 
 ## System Architecture
-```txt
-Frontend (Vue/Vuetify)
-        |
-API Gateway (NestJS)
-        |
-Microservices
-  |- auth-service
-  |- datasource-service
-  |- metadata-service
-  |- semantic-layer-service
-  |- ai-copilot-service
-  |- query-executor-service
-  |- dashboard-service
-  |- analytics-service
-  |- narrative-service
-        |
-PostgreSQL / MongoDB / CSV
-        |
-Groq API / Ollama
+```mermaid
+flowchart LR
+    User[User] --> Frontend[Vue 3 / Vuetify frontend]
+    Frontend -->|REST + JWT| Gateway[NestJS API Gateway]
+    Gateway --> Copilot[AI Copilot and Text-to-SQL]
+    Copilot --> Semantic[Semantic layer and retrieval]
+    Copilot --> LLM[Groq / OpenRouter / Ollama]
+    Copilot --> Executor[Secure query execution]
+    Executor --> Sources[PostgreSQL / MongoDB / CSV / Excel]
+    Gateway -->|Monitoring routes| MonitoringAPI[Monitoring API]
+    Copilot -->|Generation usage and status| Monitor[AIMonitoringService]
+    Executor -->|Execution status and duration| Monitor
+    MonitoringAPI --> Monitor
+    Monitor -->|ai_monitoring_events| PlatformDB
+    Gateway --> Redis[(Redis)]
 ```
 
 ## Core Capabilities
@@ -47,6 +43,7 @@ Groq API / Ollama
 - Secure read-only execution with automatic `LIMIT`, timeout, and validation
 - Visualization and dashboard widget generation
 - Narrative BI summaries and anomaly signals
+- AI monitoring for question counts, execution reliability, LLM provider/model usage, token totals, estimated cost, and trace history
 
 ## MVP Checklist
 - JWT Authentication
@@ -120,8 +117,18 @@ docker compose up -d
 - Register: `POST /api/v1/auth/register`
 - Login: `POST /api/v1/auth/login`
 - Current user: `GET /api/v1/auth/me`
-- Protected endpoints (`datasources`, `copilot`, `history`) require `Authorization: Bearer <token>`.
+- Protected endpoints (`datasources`, `copilot`, `history`, `monitoring`) require `Authorization: Bearer <token>`.
 - Datasource connectivity test: `POST /api/v1/datasources/test`
+
+## AI Monitoring Endpoints
+- `GET /api/v1/monitoring/overview?period=7d`
+- `GET /api/v1/monitoring/llm-analytics?period=7d`
+- `GET /api/v1/monitoring/query-analytics?period=7d`
+- `GET /api/v1/monitoring/history?period=7d&limit=50`
+- `GET /api/v1/monitoring/feedback?period=7d`
+- `POST /api/v1/monitoring/feedback`
+
+Text-to-SQL generation and SQL execution are recorded as separate trace events. Provider token usage is recorded when the provider includes usage statistics in its response; estimated cost is calculated from available token counts. Monitoring events are persisted in the platform PostgreSQL `ai_monitoring_events` table. The API must have a PostgreSQL connection for persistence; `persistence: "memory"` in the overview indicates that the database is not ready and events are not being saved.
 
 ## Dataset Profiling Endpoints
 - `GET /api/v1/datasets/:datasourceId/tables`
