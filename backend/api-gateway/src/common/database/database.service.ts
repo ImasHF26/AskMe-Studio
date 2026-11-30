@@ -33,17 +33,14 @@ export class DatabaseService implements OnModuleInit {
       `);
 
       const demoUserEmail = 'demo@askme.studio';
-      const existingDemoUser = await this.pool.query('SELECT id FROM app_users WHERE email = $1 LIMIT 1', [
-        demoUserEmail
-      ]);
-      if (!existingDemoUser.rowCount) {
-        const demoPasswordHash = await bcrypt.hash('password123', 10);
-        const demoId = newId('usr');
-        await this.pool.query(
-          `INSERT INTO app_users (id, email, full_name, password_hash, role) VALUES ($1, $2, $3, $4, $5)`,
-          [demoId, demoUserEmail, 'Demo User', demoPasswordHash, 'Analyst']
-        );
-      }
+      const demoPasswordHash = await bcrypt.hash('password123', 10);
+      const demoId = newId('usr');
+      await this.pool.query(
+        `INSERT INTO app_users (id, email, full_name, password_hash, role)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash`,
+        [demoId, demoUserEmail, 'Demo User', demoPasswordHash, 'Analyst']
+      );
 
       await this.pool.query(`
         CREATE TABLE IF NOT EXISTS app_datasources (

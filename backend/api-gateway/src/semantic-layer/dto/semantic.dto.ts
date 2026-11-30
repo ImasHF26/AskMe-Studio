@@ -165,57 +165,57 @@ export class CreateSemanticKpiDto {
 }
 
 export class CreateSemanticSynonymDto {
-  @ApiProperty({ example: ‘ca’, description: ‘Terme ou acronyme métier’ })
+  @ApiProperty({ example: 'ca', description: 'Terme ou acronyme métier' })
   @IsString()
-  @IsNotEmpty({ message: ‘Le terme est requis’ })
+  @IsNotEmpty({ message: 'Le terme est requis' })
   term!: string;
 
-  @ApiProperty({ example: ‘Chiffre d’affaires’, description: ‘Valeur ou KPI mappé’ })
+  @ApiProperty({ example: 'Chiffre d’affaires', description: 'Valeur ou KPI mappé' })
   @IsString()
-  @IsNotEmpty({ message: ‘La valeur mappée est requise’ })
+  @IsNotEmpty({ message: 'La valeur mappée est requise' })
   mappedValue!: string;
 }
 
 export class McpEnrichRequestDto {
   @ApiPropertyOptional({
-    example: ‘sales_distribution’,
+    example: 'sales_distribution',
     enum: [
-      ‘sales_distribution’, ‘finance_accounting’, ‘human_resources’,
-      ‘logistics_supply_chain’, ‘manufacturing_production’, ‘marketing_crm’,
-      ‘healthcare’, ‘education_training’, ‘banking_insurance’, ‘real_estate_construction’
+      'sales_distribution', 'finance_accounting', 'human_resources',
+      'logistics_supply_chain', 'manufacturing_production', 'marketing_crm',
+      'healthcare', 'education_training', 'banking_insurance', 'real_estate_construction'
     ],
-    description: ‘Secteur métier pour le contexte sémantique’
+    description: 'Secteur métier pour le contexte sémantique'
   })
   @IsOptional()
   @IsEnum([
-    ‘sales_distribution’, ‘finance_accounting’, ‘human_resources’,
-    ‘logistics_supply_chain’, ‘manufacturing_production’, ‘marketing_crm’,
-    ‘healthcare’, ‘education_training’, ‘banking_insurance’, ‘real_estate_construction’
+    'sales_distribution', 'finance_accounting', 'human_resources',
+    'logistics_supply_chain', 'manufacturing_production', 'marketing_crm',
+    'healthcare', 'education_training', 'banking_insurance', 'real_estate_construction'
   ])
   businessSector?: SemanticBusinessSector;
 
-  @ApiPropertyOptional({ example: ‘fr’, enum: [‘en’, ‘fr’, ‘ar’], description: ‘Langue de sortie’ })
+  @ApiPropertyOptional({ example: 'fr', enum: ['en', 'fr', 'ar'], description: 'Langue de sortie' })
   @IsOptional()
-  @IsEnum([‘en’, ‘fr’, ‘ar’])
-  language?: ‘fr’ | ‘en’ | ‘ar’;
+  @IsEnum(['en', 'fr', 'ar'])
+  language?: 'fr' | 'en' | 'ar';
 
-  @ApiPropertyOptional({ description: ‘Colonnes de la proposition courante’ })
+  @ApiPropertyOptional({ description: 'Colonnes de la proposition courante' })
   @IsOptional()
   @IsArray()
   columns?: SemanticColumnProposal[];
 
-  @ApiPropertyOptional({ description: ‘KPIs de la proposition courante’ })
+  @ApiPropertyOptional({ description: 'KPIs de la proposition courante' })
   @IsOptional()
   @IsArray()
   kpis?: SemanticKpiProposal[];
 
-  @ApiPropertyOptional({ description: ‘Synonymes de la proposition courante’ })
+  @ApiPropertyOptional({ description: 'Synonymes de la proposition courante' })
   @IsOptional()
   @IsArray()
   synonyms?: SemanticSynonymProposal[];
 
-  @ApiPropertyOptional({ example: ‘auto’, enum: [‘auto’, ‘groq’, ‘ollama’, ‘openrouter’], description: ‘Fournisseur LLM’ })
+  @ApiPropertyOptional({ example: 'auto', enum: ['auto', 'groq', 'ollama', 'openrouter'], description: 'Fournisseur LLM' })
   @IsOptional()
-  @IsEnum([‘auto’, ‘groq’, ‘ollama’, ‘openrouter’])
-  provider?: ‘auto’ | ‘groq’ | ‘ollama’ | ‘openrouter’;
+  @IsEnum(['auto', 'groq', 'ollama', 'openrouter'])
+  provider?: 'auto' | 'groq' | 'ollama' | 'openrouter';
 }

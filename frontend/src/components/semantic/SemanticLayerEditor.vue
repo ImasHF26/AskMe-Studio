@@ -1222,7 +1222,7 @@ const editSavedLayer = () => {
     })),
     synonyms: semantic.layer.synonyms.map((s) => ({ term: s.term, mappedValue: s.mappedValue, confidence: 0.95, source: 'user' })),
     relationships: semantic.layer.relationships.map((r) => ({ ...r })),
-    warnings: ['Édition de la couche sauvegardée. Les modifications ne sont persistées qu'après sauvegarde.']
+    warnings: ["Édition de la couche sauvegardée. Les modifications ne sont persistées qu'après sauvegarde."]
   };
   semantic.proposal = proposalDraft;
   editingSavedLayer.value = true;

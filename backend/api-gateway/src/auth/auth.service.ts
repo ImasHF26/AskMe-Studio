@@ -125,12 +125,7 @@ export class AuthService {
       }
 
       const row = result.rows[0];
-      let valid = await bcrypt.compare(password, row.password_hash);
-      if (!valid && normalizedEmail === 'demo@askme.studio') {
-        const allowedDemoPasswords = ['password123', 'password', 'password12', 'demo', 'admin', 'askme', 'demo123'];
-        valid = allowedDemoPasswords.includes(password.trim());
-      }
-      if (!valid) {
+      if (!(await bcrypt.compare(password, row.password_hash))) {
         throw new UnauthorizedException('Invalid credentials.');
       }
 
@@ -151,7 +146,7 @@ export class AuthService {
     // ── Fallback in-memory ──────────────────────────────────────────────────
     const found = this.inMemoryUsers.find((u) => u.email === normalizedEmail);
     if (!found) {
-      if (normalizedEmail === 'demo@askme.studio') {
+      if (normalizedEmail === 'demo@askme.studio' && password === 'password123') {
         const user: AuthUser = {
           id: 'usr_demo',
           email: 'demo@askme.studio',
@@ -167,12 +162,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials.');
     }
 
-    let valid = await bcrypt.compare(password, found.passwordHash);
-    if (!valid && normalizedEmail === 'demo@askme.studio') {
-      const allowedDemoPasswords = ['password123', 'password', 'password12', 'demo', 'admin', 'askme', 'demo123'];
-      valid = allowedDemoPasswords.includes(password.trim());
-    }
-    if (!valid) {
+    if (!(await bcrypt.compare(password, found.passwordHash))) {
       throw new UnauthorizedException('Invalid credentials.');
     }
 

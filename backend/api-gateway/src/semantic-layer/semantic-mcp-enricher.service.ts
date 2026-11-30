@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { BUSINESS_SECTOR_PROFILES } from './business-sectors.config';
+import type { BusinessSectorProfile } from './business-sectors.config';
 import type {
   SemanticBusinessSector,
   SemanticColumnProposal,
@@ -215,7 +216,7 @@ export class SemanticMcpEnricherService {
     ].join('\n');
   }
 
-  private buildUserPrompt(req: McpEnrichRequest, sectorProfile: ReturnType<typeof BUSINESS_SECTOR_PROFILES[SemanticBusinessSector]>): string {
+  private buildUserPrompt(req: McpEnrichRequest, sectorProfile: BusinessSectorProfile): string {
     // Build a compact representation of the current semantic content
     const columnSummary = req.columns.slice(0, 60).map((c) => ({
       table: c.tableTechnicalName,

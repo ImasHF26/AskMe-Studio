@@ -48,6 +48,16 @@ describe('AuthService (Unit Tests)', () => {
       await authService.register('bob@example.com', 'Password123!', 'Bob Jones');
     });
 
+    it('should allow the documented demo credentials in memory mode', async () => {
+      const result = await authService.login('demo@askme.studio', 'password123');
+
+      expect(result.user.email).toBe('demo@askme.studio');
+    });
+
+    it('should reject other demo passwords in memory mode', async () => {
+      await expect(authService.login('demo@askme.studio', 'admin')).rejects.toThrow(UnauthorizedException);
+    });
+
     it('should login successfully with correct credentials', async () => {
       const result = await authService.login('bob@example.com', 'Password123!');
 

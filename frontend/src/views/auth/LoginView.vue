@@ -89,7 +89,7 @@
             <div v-if="email === 'demo@askme.studio'" class="mt-2 text-caption">
               Mot de passe démo attendu : <strong style="color: var(--askme-primary)">password123</strong>
               <span class="ml-2" style="cursor: pointer; text-decoration: underline;" @click="fillDemo">
-                Réinitialiser à password123
+                Utiliser password123
               </span>
             </div>
           </v-alert>
