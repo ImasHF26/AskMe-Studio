@@ -6,6 +6,7 @@ import { DashboardsModule } from './dashboards/dashboards.module';
 import { DatasourcesModule } from './datasources/datasources.module';
 import { SemanticLayerModule } from './semantic-layer/semantic-layer.module';
 import { TextToSqlModule } from './text-to-sql/text-to-sql.module';
+import { AIMonitoringModule } from './monitoring/ai-monitoring.module';
 
 @Module({
   imports: [
@@ -14,7 +15,8 @@ import { TextToSqlModule } from './text-to-sql/text-to-sql.module';
     DatasourcesModule,
     SemanticLayerModule,
     DashboardsModule,
-    TextToSqlModule
+    TextToSqlModule,
+    AIMonitoringModule
   ],
   controllers: [AppController]
 })

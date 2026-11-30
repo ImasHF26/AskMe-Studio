@@ -15,7 +15,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/dashboards', component: () => import('../../views/dashboards/DashboardManagerView.vue') },
   { path: '/dashboards/:dashboardId/edit', component: () => import('../../views/dashboards/DashboardBuilderView.vue') },
   { path: '/dashboards/:dashboardId/view', component: () => import('../../views/dashboards/DashboardViewerView.vue') },
-  { path: '/playground', component: () => import('../../views/playground/QueryPlaygroundView.vue') }
+  { path: '/playground', component: () => import('../../views/playground/QueryPlaygroundView.vue') },
+  { path: '/monitoring', component: () => import('../../views/monitoring/AIMonitoringView.vue') }
 ];
 
 const router = createRouter({

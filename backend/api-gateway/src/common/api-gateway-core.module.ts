@@ -12,6 +12,7 @@ import { StatisticalForecastService } from '../copilot/statistical-forecast.serv
 import { TextToSqlGeneratorService } from '../copilot/text-to-sql-generator.service';
 import { DatasourceCryptoService } from './crypto/datasource-crypto.service';
 import { DatabaseService } from './database/database.service';
+import { AIMonitoringService } from '../monitoring/ai-monitoring.service';
 
 @Module({
   imports: [ConversationModule],
@@ -27,7 +28,8 @@ import { DatabaseService } from './database/database.service';
     TextToSqlGeneratorService,
     DatabaseService,
     DatasourceCryptoService,
-    DatasourceConnectionService
+    DatasourceConnectionService,
+    AIMonitoringService
   ],
   exports: [
     AppService,
@@ -41,7 +43,8 @@ import { DatabaseService } from './database/database.service';
     TextToSqlGeneratorService,
     DatabaseService,
     DatasourceCryptoService,
-    DatasourceConnectionService
+    DatasourceConnectionService,
+    AIMonitoringService
   ]
 })
 export class ApiGatewayCoreModule {}

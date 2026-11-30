@@ -150,6 +150,35 @@ export class DatabaseService implements OnModuleInit {
         );
       `);
 
+      // Create ai_monitoring_events table for AI Monitoring module
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS ai_monitoring_events (
+          id TEXT PRIMARY KEY,
+          trace_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          model TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          status TEXT NOT NULL,
+          response_time_ms INTEGER NOT NULL DEFAULT 0,
+          llm_latency_ms INTEGER NOT NULL DEFAULT 0,
+          sql_execution_time_ms INTEGER NOT NULL DEFAULT 0,
+          input_tokens INTEGER NOT NULL DEFAULT 0,
+          output_tokens INTEGER NOT NULL DEFAULT 0,
+          total_tokens INTEGER NOT NULL DEFAULT 0,
+          estimated_cost NUMERIC(10, 6),
+          sql_status TEXT,
+          semantic_context_status TEXT,
+          feedback_score INTEGER,
+          error_category TEXT,
+          metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        CREATE INDEX IF NOT EXISTS idx_ai_monitoring_created ON ai_monitoring_events(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_ai_monitoring_provider ON ai_monitoring_events(provider, model);
+        CREATE INDEX IF NOT EXISTS idx_ai_monitoring_trace ON ai_monitoring_events(trace_id);
+      `);
+
       await this.initializeSemanticVectorStore();
       this.dbReady = true;
     } catch (error) {

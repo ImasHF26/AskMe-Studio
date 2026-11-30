@@ -7,6 +7,7 @@ import { SqlSecurityGuardService } from '../src/copilot/sql-security-guard.servi
 import { QueryExecutionService } from '../src/copilot/query-execution.service';
 import { ConversationMemoryService } from '../src/conversation/conversation-memory.service';
 import { ConversationContextResolver } from '../src/conversation/conversation-context-resolver.service';
+import type { AIMonitoringService } from '../src/monitoring/ai-monitoring.service';
 import { DatasourceCryptoService } from '../src/common/crypto/datasource-crypto.service';
 import { DatasourceConnectionService } from '../src/datasources/datasource-connection.service';
 import type { AuthUser } from '../src/auth/auth.service';
@@ -22,6 +23,7 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
   let queryExecution: QueryExecutionService;
   let conversationMemory: ConversationMemoryService;
   let contextResolver: ConversationContextResolver;
+  let recordMonitoringEvent: jest.Mock;
 
   const mockUser: AuthUser = {
     id: 'usr_copilot_test',
@@ -235,6 +237,7 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     queryExecution = new QueryExecutionService(sqlGuard);
     conversationMemory = new ConversationMemoryService();
     contextResolver = new ConversationContextResolver();
+    recordMonitoringEvent = jest.fn().mockResolvedValue(undefined);
 
     generator = new TextToSqlGeneratorService(
       mockDatabase,
@@ -244,8 +247,111 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
       sqlGuard,
       queryExecution,
       conversationMemory,
-      contextResolver
+      contextResolver,
+      undefined,
+      { recordEvent: recordMonitoringEvent } as unknown as AIMonitoringService
     );
+  });
+
+  it('records generated Text-to-SQL requests for monitoring', async () => {
+    const result = await generator.generateQuery(mockUser, 'Combien de ventes ?');
+
+    expect(result.status).toBe('cannot_answer');
+    expect(recordMonitoringEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: mockUser.id,
+        eventType: 'text_to_sql',
+        status: 'cannot_answer'
+      })
+    );
+  });
+
+  it('records SQL execution requests for monitoring', async () => {
+    const result = await generator.executeQuery(mockUser, 'Combien de ventes ?', 'SELECT 1');
+
+    expect(result.status).toBe('cannot_answer');
+    expect(recordMonitoringEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: mockUser.id,
+        eventType: 'sql_execution',
+        status: 'cannot_answer',
+        provider: 'internal',
+        model: 'sql-execution'
+      })
+    );
+  });
+
+  it('records actual LLM provider and token usage without exposing monitoring metadata in the response', async () => {
+    jest.spyOn(generator as any, 'generateQueryInternal').mockResolvedValue({
+      status: 'ok',
+      sql: 'SELECT 1',
+      language: 'sql',
+      canExecute: true,
+      confidence: 1,
+      reasoning: '',
+      usedEntities: [],
+      provenance: { columns: [], sqlValidated: true },
+      warnings: [],
+      monitoringUsage: {
+        provider: 'groq',
+        model: 'llama-3.1-8b-instant',
+        inputTokens: 123,
+        outputTokens: 17,
+        totalTokens: 140,
+        usageReported: true,
+        llmLatencyMs: 42
+      }
+    });
+
+    const result = await generator.generateQuery(mockUser, 'Combien de ventes ?', 'ds_test', 'auto');
+
+    expect(result).not.toHaveProperty('monitoringUsage');
+    expect(recordMonitoringEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'text_to_sql',
+        provider: 'groq',
+        model: 'llama-3.1-8b-instant',
+        inputTokens: 123,
+        outputTokens: 17,
+        totalTokens: 140,
+        metadata: expect.objectContaining({ usageReported: true }),
+        llmLatencyMs: 42
+      })
+    );
+  });
+
+  it('captures token usage returned by Groq', async () => {
+    const previousApiKey = process.env.GROQ_API_KEY;
+    process.env.GROQ_API_KEY = 'test-key';
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: '{"sql":"SELECT 1"}' } }],
+        model: 'llama-3.1-8b-instant',
+        usage: { prompt_tokens: 123, completion_tokens: 17, total_tokens: 140 }
+      })
+    } as Response);
+
+    try {
+      const completion = await (generator as any).callGroqTextToSql('llama-test', 'system', 'user');
+
+      expect(completion).toEqual(
+        expect.objectContaining({
+          content: '{"sql":"SELECT 1"}',
+          model: 'llama-3.1-8b-instant',
+          inputTokens: 123,
+          outputTokens: 17,
+          totalTokens: 140,
+          usageReported: true
+        })
+      );
+      const requestBody = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+      expect(requestBody.stream).toBe(false);
+    } finally {
+      fetchSpy.mockRestore();
+      if (previousApiKey === undefined) delete process.env.GROQ_API_KEY;
+      else process.env.GROQ_API_KEY = previousApiKey;
+    }
   });
 
   it('should detect business intent correctly for revenue queries', () => {
@@ -295,6 +401,40 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     expect(result.sql).toContain('SELECT');
     expect(result.sql).toContain('LIMIT');
     expect(result.provenance.sqlValidated).toBe(true);
+  });
+
+  it('uses the selected LLM provider instead of bypassing it for a deterministic business plan', async () => {
+    datasourceManager.inMemoryDatasources.push({
+      id: 'ds_groq',
+      name: 'Data Warehouse',
+      type: 'postgresql',
+      userId: mockUser.id,
+      encryptedCredentials: '',
+      connectionConfig: {},
+      createdAt: new Date().toISOString()
+    });
+    semanticModeling.inMemorySemantic[`${mockUser.id}::ds_groq`] = sampleSemanticLayer;
+    const llmPlanSpy = jest.spyOn(generator as any, 'buildLlmSemanticQueryPlan').mockResolvedValue({
+      warnings: [],
+      provider: 'groq',
+      model: 'llama-3.1-8b-instant',
+      inputTokens: 123,
+      outputTokens: 17,
+      llmLatencyMs: 42
+    });
+
+    const result = await generator.generateQuery(mockUser, 'Total des ventes', 'ds_groq', 'groq');
+
+    expect(result.status).toBe('ok');
+    expect(llmPlanSpy).toHaveBeenCalled();
+    expect(recordMonitoringEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'groq',
+        model: 'llama-3.1-8b-instant',
+        inputTokens: 123,
+        outputTokens: 17
+      })
+    );
   });
 
   it('should reject out of scope / creative requests gracefully', async () => {

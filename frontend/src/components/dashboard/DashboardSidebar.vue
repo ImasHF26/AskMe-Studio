@@ -41,6 +41,7 @@
         @click="handleNavClick"
       />
       <v-list-item :title="navTitle(t('sidebar.playground'))" to="/playground" prepend-icon="mdi-flask-outline" @click="handleNavClick" />
+      <v-list-item :title="navTitle('AI Monitoring')" to="/monitoring" prepend-icon="mdi-chart-timeline-variant" @click="handleNavClick" />
     </v-list>
 
     <div class="sidebar-footer">
