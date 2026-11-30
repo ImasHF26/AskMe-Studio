@@ -134,6 +134,11 @@ export interface BusinessIntentDimensionSelection {
 export interface LlmSqlCandidate {
   provider: LlmTextToSqlProvider;
   model: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  usageReported?: boolean;
+  llmLatencyMs?: number;
   sql: string;
   intent?: SemanticQueryPlan['intent'];
   confidence: number;
@@ -145,6 +150,13 @@ export interface LlmSqlCandidate {
 export interface LlmSqlPlanResult {
   plan?: SemanticQueryPlan;
   validation?: any;
+  provider?: string;
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  usageReported?: boolean;
+  llmLatencyMs?: number;
   warnings: string[];
 }
 

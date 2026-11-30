@@ -18,6 +18,7 @@ import {
   type ConversationIntent
 } from '../conversation/conversation-memory.service';
 import { ConversationContextResolver } from '../conversation/conversation-context-resolver.service';
+import { AIMonitoringService, type AIMonitoringEventInput } from '../monitoring/ai-monitoring.service';
 import { newId } from '../common/utils/id.utils';
 import { aiGenerationConfig } from '../config/ai.config';
 import { semanticRetrievalConfig } from '../config/retrieval.config';
@@ -51,6 +52,41 @@ import type {
   TextToSqlProvider
 } from './copilot.types';
 
+interface LlmTextToSqlCompletion {
+  content: string;
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  usageReported: boolean;
+  llmLatencyMs: number;
+}
+
+interface LlmTokenUsage {
+  prompt_tokens?: unknown;
+  completion_tokens?: unknown;
+  total_tokens?: unknown;
+  input_tokens?: unknown;
+  output_tokens?: unknown;
+  inputTokens?: unknown;
+  outputTokens?: unknown;
+  totalTokens?: unknown;
+}
+
+interface TextToSqlMonitoringUsage {
+  provider: string;
+  model: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  usageReported: boolean;
+  llmLatencyMs?: number;
+}
+
+type MonitoredGenerateQueryResult = GenerateQueryResult & {
+  monitoringUsage?: TextToSqlMonitoringUsage;
+};
+
 @Injectable()
 export class TextToSqlGeneratorService {
   constructor(
@@ -62,7 +98,8 @@ export class TextToSqlGeneratorService {
     private readonly queryExecution: QueryExecutionService,
     private readonly conversationMemory: ConversationMemoryService,
     private readonly conversationContextResolver: ConversationContextResolver,
-    @Optional() private readonly statisticalForecast: StatisticalForecastService = new StatisticalForecastService()
+    @Optional() private readonly statisticalForecast: StatisticalForecastService = new StatisticalForecastService(),
+    @Optional() private readonly aiMonitoring?: AIMonitoringService
   ) {}
 
   private newId(prefix: string): string {
@@ -718,6 +755,59 @@ export class TextToSqlGeneratorService {
     sessionId?: string,
     dashboardId?: string
   ): Promise<GenerateQueryResult> {
+    const startedAt = Date.now();
+    try {
+      const { monitoringUsage, ...result } = await this.generateQueryInternal(
+        user,
+        question,
+        datasourceId,
+        textToSqlProvider,
+        sessionId,
+        dashboardId
+      );
+      await this.recordMonitoringEvent({
+        userId: user.id,
+        provider: monitoringUsage?.provider || 'semantic',
+        model: monitoringUsage?.model || 'not-applicable',
+        eventType: 'text_to_sql',
+        status: result.status === 'ok' ? 'success' : 'cannot_answer',
+        responseTimeMs: Date.now() - startedAt,
+        llmLatencyMs: monitoringUsage?.llmLatencyMs,
+        inputTokens: monitoringUsage?.inputTokens,
+        outputTokens: monitoringUsage?.outputTokens,
+        totalTokens: monitoringUsage?.totalTokens,
+        sqlStatus: result.provenance.sqlValidated ? 'valid' : 'none',
+        semanticContextStatus: datasourceId ? 'ok' : 'missing',
+        metadata: {
+          datasourceId: datasourceId || null,
+          canExecute: result.canExecute,
+          usageReported: monitoringUsage?.usageReported ?? false
+        }
+      });
+      return result;
+    } catch (error) {
+      await this.recordMonitoringEvent({
+        userId: user.id,
+        provider: 'semantic',
+        model: 'not-applicable',
+        eventType: 'text_to_sql',
+        status: 'error',
+        responseTimeMs: Date.now() - startedAt,
+        errorCategory: 'generation_error',
+        metadata: { datasourceId: datasourceId || null }
+      });
+      throw error;
+    }
+  }
+
+  private async generateQueryInternal(
+    user: AuthUser,
+    question: string,
+    datasourceId?: string,
+    textToSqlProvider?: TextToSqlProvider,
+    sessionId?: string,
+    dashboardId?: string
+  ): Promise<MonitoredGenerateQueryResult> {
     const conversationSession = this.resolveConversationSessionId(user.id, datasourceId, sessionId);
     const conversationWarnings = conversationSession.warning ? [conversationSession.warning] : [];
 
@@ -784,7 +874,9 @@ export class TextToSqlGeneratorService {
       return this.invalidGenerateQueryResult(datasourceId, scope, conversationWarnings);
     }
 
-    const deterministicBusinessPlan = this.shouldPreferBusinessIntentPlan(effectiveQuestion, layer, inheritedIntent)
+    const providerMode = this.normalizeTextToSqlProvider(textToSqlProvider || process.env.TEXT_TO_SQL_PROVIDER);
+    const deterministicBusinessPlan =
+      providerMode === 'static' && this.shouldPreferBusinessIntentPlan(effectiveQuestion, layer, inheritedIntent)
       ? this.buildSemanticQueryPlan(effectiveQuestion, layer, retrievalHits)
       : null;
     const llmPlanResult = deterministicBusinessPlan
@@ -792,6 +884,21 @@ export class TextToSqlGeneratorService {
       : await this.buildLlmSemanticQueryPlan(effectiveQuestion, layer, retrievalHits, textToSqlProvider, inheritedIntent);
     const plan = deterministicBusinessPlan || llmPlanResult.plan || this.buildSemanticQueryPlan(effectiveQuestion, layer, retrievalHits);
     const planningWarnings = llmPlanResult.warnings;
+    const monitoringUsage = llmPlanResult.provider
+      ? {
+          provider: llmPlanResult.provider,
+          model: llmPlanResult.model || 'unknown',
+          inputTokens: llmPlanResult.inputTokens,
+          outputTokens: llmPlanResult.outputTokens,
+          totalTokens: llmPlanResult.totalTokens,
+          usageReported: llmPlanResult.usageReported ?? false,
+          llmLatencyMs: llmPlanResult.llmLatencyMs
+        }
+      : {
+          provider: 'semantic',
+          model: deterministicBusinessPlan ? 'business-intent' : 'semantic-fallback',
+          usageReported: false
+        };
     if (!plan) {
       return {
         status: 'cannot_answer',
@@ -803,7 +910,8 @@ export class TextToSqlGeneratorService {
           'No usable semantic layer was found for this datasource. Generate and save the semantic layer before asking data questions.',
         usedEntities: [],
         provenance: this.emptyQueryProvenance(datasourceId, false, 'No usable semantic layer was found.'),
-        warnings: Array.from(new Set([...planningWarnings, 'No usable semantic layer was found.', ...conversationWarnings]))
+        warnings: Array.from(new Set([...planningWarnings, 'No usable semantic layer was found.', ...conversationWarnings])),
+        monitoringUsage
       };
     }
 
@@ -824,7 +932,8 @@ export class TextToSqlGeneratorService {
             `Generated SQL failed validation: ${validation.reason || 'unknown validation error'}.`,
             ...conversationWarnings
           ])
-        )
+        ),
+        monitoringUsage
       };
     }
 
@@ -848,11 +957,55 @@ export class TextToSqlGeneratorService {
       reasoning: plan.reasoning,
       usedEntities: this.getPlanUsedEntities(plan),
       provenance: this.buildQueryProvenance(plan, datasourceId, validation, retrievalHits),
-      warnings: Array.from(new Set([...planningWarnings, ...validation.warnings, ...conversationWarnings]))
+      warnings: Array.from(new Set([...planningWarnings, ...validation.warnings, ...conversationWarnings])),
+      monitoringUsage
     };
   }
 
   public async executeQuery(
+    user: AuthUser,
+    question: string,
+    sql: string,
+    datasourceId?: string,
+    sessionId?: string,
+    dashboardId?: string
+  ): Promise<ExecuteQueryResult> {
+    const startedAt = Date.now();
+    try {
+      const result = await this.executeQueryInternal(user, question, sql, datasourceId, sessionId, dashboardId);
+      await this.recordMonitoringEvent({
+        userId: user.id,
+        provider: 'internal',
+        model: 'sql-execution',
+        eventType: 'sql_execution',
+        status:
+          result.status === 'ok'
+            ? 'success'
+            : result.status === 'execution_error'
+              ? 'error'
+              : result.status,
+        responseTimeMs: Date.now() - startedAt,
+        sqlExecutionTimeMs: result.executionMs,
+        sqlStatus: result.provenance.sqlValidated ? 'valid' : 'invalid',
+        metadata: { datasourceId: datasourceId || null }
+      });
+      return result;
+    } catch (error) {
+      await this.recordMonitoringEvent({
+        userId: user.id,
+        provider: 'internal',
+        model: 'sql-execution',
+        eventType: 'sql_execution',
+        status: 'error',
+        responseTimeMs: Date.now() - startedAt,
+        errorCategory: 'execution_error',
+        metadata: { datasourceId: datasourceId || null }
+      });
+      throw error;
+    }
+  }
+
+  private async executeQueryInternal(
     user: AuthUser,
     question: string,
     sql: string,
@@ -1005,6 +1158,14 @@ export class TextToSqlGeneratorService {
       await this.saveConversationContextFromPlan(conversationSession.sessionId, datasourceId, dashboardId, question, plan, result, sql);
     }
     return result;
+  }
+
+  private async recordMonitoringEvent(event: AIMonitoringEventInput): Promise<void> {
+    try {
+      await this.aiMonitoring?.recordEvent(event);
+    } catch (error) {
+      console.warn(`[ai-monitoring] Failed to record event: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
   }
 
   private resolveConversationSessionId(userId: string, datasourceId?: string, sessionId?: string) {
@@ -1188,8 +1349,21 @@ export class TextToSqlGeneratorService {
     }
 
     const warnings: string[] = [];
+    let monitoringUsage: Pick<
+      LlmSqlPlanResult,
+      'provider' | 'model' | 'inputTokens' | 'outputTokens' | 'totalTokens' | 'usageReported' | 'llmLatencyMs'
+    > = {};
     for (const provider of providers) {
       const candidate = await this.requestLlmSqlCandidate(provider, question, layer, retrievalHits, conversationIntent);
+      monitoringUsage = {
+        provider: candidate.provider,
+        model: candidate.model,
+        inputTokens: candidate.inputTokens,
+        outputTokens: candidate.outputTokens,
+        totalTokens: candidate.totalTokens,
+        usageReported: candidate.usageReported,
+        llmLatencyMs: candidate.llmLatencyMs
+      };
       warnings.push(...candidate.warnings);
       if (!candidate.sql) continue;
 
@@ -1204,6 +1378,7 @@ export class TextToSqlGeneratorService {
         return {
           plan: planned.plan,
           validation,
+          ...monitoringUsage,
           warnings: Array.from(
             new Set([
               ...warnings,
@@ -1220,7 +1395,7 @@ export class TextToSqlGeneratorService {
     }
 
     warnings.push('Le LLM Text-to-SQL n’a pas produit une requête validée ; le planificateur sémantique de secours a été utilisé.');
-    return { warnings: Array.from(new Set(warnings)) };
+    return { ...monitoringUsage, warnings: Array.from(new Set(warnings)) };
   }
 
   private normalizeTextToSqlProvider(value: unknown): TextToSqlProvider {
@@ -1332,19 +1507,27 @@ export class TextToSqlGeneratorService {
       2
     );
 
+    const startedAt = Date.now();
+    let completion: LlmTextToSqlCompletion | undefined;
     try {
-      const content =
+      completion =
         provider === 'ollama'
           ? await this.callOllamaTextToSql(model, systemPrompt, userPrompt)
           : provider === 'openrouter'
             ? await this.callOpenRouterTextToSql(model, systemPrompt, userPrompt)
             : await this.callGroqTextToSql(model, systemPrompt, userPrompt);
-      const parsed = this.parseLlmSqlCandidate(content);
+      const parsed = this.parseLlmSqlCandidate(completion.content);
       const rawStatus = String(parsed.status || '').toLowerCase();
+      const actualModel = completion.model || model;
       if (rawStatus === 'cannot_answer' || !String(parsed.sql || '').trim()) {
         return {
           provider,
-          model,
+          model: actualModel,
+          inputTokens: completion.inputTokens,
+          outputTokens: completion.outputTokens,
+          totalTokens: completion.totalTokens,
+          usageReported: completion.usageReported,
+          llmLatencyMs: completion.llmLatencyMs,
           sql: '',
           confidence: 0,
           reasoning: String(parsed.reasoning || `${provider} ne peut pas répondre avec le contexte sémantique disponible.`),
@@ -1357,7 +1540,12 @@ export class TextToSqlGeneratorService {
 
       return {
         provider,
-        model,
+        model: actualModel,
+        inputTokens: completion.inputTokens,
+        outputTokens: completion.outputTokens,
+        totalTokens: completion.totalTokens,
+        usageReported: completion.usageReported,
+        llmLatencyMs: completion.llmLatencyMs,
         sql: this.ensureSemanticSqlLimit(String(parsed.sql || '')),
         intent: this.normalizeSemanticQueryIntent(parsed.intent),
         chartType: this.normalizeChartType(parsed.chartType),
@@ -1370,6 +1558,11 @@ export class TextToSqlGeneratorService {
       return {
         provider,
         model,
+        inputTokens: completion?.inputTokens,
+        outputTokens: completion?.outputTokens,
+        totalTokens: completion?.totalTokens,
+        usageReported: completion?.usageReported ?? false,
+        llmLatencyMs: completion?.llmLatencyMs || Date.now() - startedAt,
         sql: '',
         confidence: 0,
         reasoning: '',
@@ -1382,6 +1575,7 @@ export class TextToSqlGeneratorService {
     const baseUrl = String(process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/+$/g, '');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.getTextToSqlTimeoutMs());
+    const startedAt = performance.now();
     try {
       const response = await fetch(`${baseUrl}/api/chat`, {
         method: 'POST',
@@ -1403,8 +1597,24 @@ export class TextToSqlGeneratorService {
         })
       });
       if (!response.ok) throw new Error(`Ollama returned ${response.status}`);
-      const body = (await response.json()) as { message?: { content?: string }; response?: string };
-      return String(body.message?.content || body.response || '').trim();
+      const body = (await response.json()) as {
+        message?: { content?: string };
+        response?: string;
+        prompt_eval_count?: number;
+        eval_count?: number;
+        model?: string;
+      };
+      const inputTokens = this.normalizeTokenCount(body.prompt_eval_count);
+      const outputTokens = this.normalizeTokenCount(body.eval_count);
+      return {
+        content: String(body.message?.content || body.response || '').trim(),
+        model: body.model,
+        inputTokens,
+        outputTokens,
+        totalTokens: inputTokens !== undefined && outputTokens !== undefined ? inputTokens + outputTokens : undefined,
+        usageReported: inputTokens !== undefined || outputTokens !== undefined,
+        llmLatencyMs: Math.round(performance.now() - startedAt)
+      };
     } finally {
       clearTimeout(timeout);
     }
@@ -1416,6 +1626,7 @@ export class TextToSqlGeneratorService {
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.getTextToSqlTimeoutMs());
+    const startedAt = performance.now();
     try {
       const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -1426,6 +1637,7 @@ export class TextToSqlGeneratorService {
         signal: controller.signal,
         body: JSON.stringify({
           model,
+          stream: false,
           temperature: aiGenerationConfig.sql.temperature,
           top_p: aiGenerationConfig.sql.topP,
           max_tokens: aiGenerationConfig.sql.maxCompletionTokens,
@@ -1440,8 +1652,19 @@ export class TextToSqlGeneratorService {
         })
       });
       if (!response.ok) throw new Error(`Groq returned ${response.status}`);
-      const body = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-      return String(body.choices?.[0]?.message?.content || '').trim();
+      const body = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+        model?: string;
+        usage?: LlmTokenUsage;
+        x_groq?: { usage?: LlmTokenUsage };
+      };
+      const usage = this.normalizeLlmUsage(body.usage || body.x_groq?.usage);
+      return {
+        content: String(body.choices?.[0]?.message?.content || '').trim(),
+        model: body.model,
+        ...usage,
+        llmLatencyMs: Math.round(performance.now() - startedAt)
+      };
     } finally {
       clearTimeout(timeout);
     }
@@ -1462,6 +1685,7 @@ export class TextToSqlGeneratorService {
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.getTextToSqlTimeoutMs());
+    const startedAt = performance.now();
     try {
       const response = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
@@ -1486,8 +1710,18 @@ export class TextToSqlGeneratorService {
         const errorBody = await response.text().catch(() => '');
         throw new Error(`OpenRouter returned ${response.status}${errorBody ? `: ${errorBody.slice(0, 240)}` : ''}`);
       }
-      const body = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-      return String(body.choices?.[0]?.message?.content || '').trim();
+      const body = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+        model?: string;
+        usage?: LlmTokenUsage;
+      };
+      const usage = this.normalizeLlmUsage(body.usage);
+      return {
+        content: String(body.choices?.[0]?.message?.content || '').trim(),
+        model: body.model,
+        ...usage,
+        llmLatencyMs: Math.round(performance.now() - startedAt)
+      };
     } finally {
       clearTimeout(timeout);
     }
@@ -1496,6 +1730,27 @@ export class TextToSqlGeneratorService {
   private getTextToSqlTimeoutMs() {
     const value = aiGenerationConfig.fallback.timeoutMs;
     return Number.isFinite(value) && value >= 1000 ? value : 15000;
+  }
+
+  private normalizeTokenCount(value: unknown): number | undefined {
+    const count = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+    if (!Number.isFinite(count) || count < 0) return undefined;
+    return Math.trunc(count);
+  }
+
+  private normalizeLlmUsage(usage?: LlmTokenUsage) {
+    const inputTokens = this.normalizeTokenCount(usage?.prompt_tokens ?? usage?.input_tokens ?? usage?.inputTokens);
+    const outputTokens = this.normalizeTokenCount(usage?.completion_tokens ?? usage?.output_tokens ?? usage?.outputTokens);
+    const totalTokens =
+      this.normalizeTokenCount(usage?.total_tokens ?? usage?.totalTokens) ??
+      (inputTokens !== undefined && outputTokens !== undefined ? inputTokens + outputTokens : undefined);
+
+    return {
+      inputTokens,
+      outputTokens,
+      totalTokens,
+      usageReported: inputTokens !== undefined || outputTokens !== undefined || totalTokens !== undefined
+    };
   }
 
   private parseLlmSqlCandidate(content: string): Record<string, unknown> {
