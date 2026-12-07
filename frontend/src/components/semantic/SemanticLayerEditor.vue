@@ -97,7 +97,7 @@
           />
           <v-select
             v-model="llmProvider"
-            :items="llmProviderOptions"
+            :items="copilot.semanticLlmProviderItems"
             label="LLM Provider"
             color="teal"
             density="compact"
@@ -822,6 +822,7 @@
 import { computed, defineComponent, h, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../../stores/auth.store';
+import { useCopilotStore } from '../../stores/copilot.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
 import { useSemanticStore } from '../../stores/semantic.store';
 import { apiClient } from '../../services/api/client';
@@ -884,6 +885,7 @@ const SemanticTypeBadge = defineComponent({
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const copilot = useCopilotStore();
 const datasource = useDatasourceStore();
 const semantic = useSemanticStore();
 
@@ -975,13 +977,6 @@ const businessSectorOptions = [
   { title: 'Éducation / Formation', value: 'education_training' },
   { title: 'Banque / Assurance / Services financiers', value: 'banking_insurance' },
   { title: 'Immobilier / Construction / Patrimoine', value: 'real_estate_construction' }
-];
-
-const llmProviderOptions = [
-  { title: 'Auto (détection)', value: 'auto' },
-  { title: 'Groq (Llama-3.3)', value: 'groq' },
-  { title: 'OpenRouter', value: 'openrouter' },
-  { title: 'Ollama local', value: 'ollama' }
 ];
 
 // ─── Computed ─────────────────────────────────────────────────────────────────
@@ -1130,6 +1125,7 @@ const getColumnEnrichment = (tech: string, table: string) => columnEnrichmentMap
 // ─── Lifecycle ────────────────────────────────────────────────────────────────
 
 onMounted(async () => {
+  await copilot.loadProviderModelConfig();
   if (!datasource.items.length) await datasource.fetchAll();
   await ensureValidDatasourceContext();
 });

@@ -163,6 +163,9 @@ export class SqlSecurityGuardService {
           'on',
           'limit',
           'date_trunc',
+          'extract',
+          'year',
+          'quarter',
           'month',
           'period'
         ].includes(identifier.toLowerCase())
@@ -180,6 +183,7 @@ export class SqlSecurityGuardService {
       'min',
       'max',
       'date_trunc',
+      'extract',
       'nullif',
       'coalesce',
       'round',
@@ -226,8 +230,11 @@ export class SqlSecurityGuardService {
   }
 
   extractReferencedSqlTables(sql: string): string[] {
+    const sqlWithoutExtractExpressions = sql.replace(/\bextract\s*\([^)]*\)/gi, ' ');
     return Array.from(
-      sql.matchAll(/\b(?:from|join)\s+((?:"[^"]+"|[a-zA-Z_][a-zA-Z0-9_]*)(?:\s*\.\s*(?:"[^"]+"|[a-zA-Z_][a-zA-Z0-9_]*))?)/gi)
+      sqlWithoutExtractExpressions.matchAll(
+        /\b(?:from|join)\s+((?:"[^"]+"|[a-zA-Z_][a-zA-Z0-9_]*)(?:\s*\.\s*(?:"[^"]+"|[a-zA-Z_][a-zA-Z0-9_]*))?)/gi
+      )
     ).map((match) => this.normalizeSqlReference(match[1]));
   }
 

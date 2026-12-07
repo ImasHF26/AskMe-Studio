@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   ChatSessionDetail,
   ChatSessionSummary,
+  CopilotModelConfiguration,
   QueryExecuteResponse,
   QueryGenerateResponse,
   TextToSqlProvider
@@ -32,6 +33,8 @@ export const useCopilotStore = defineStore('copilot', {
     loading: false,
     loadingHistory: false,
     loadingSessions: false,
+    providerModelConfigLoading: false,
+    providerModelConfigError: '' as string,
     error: '' as string,
     historyError: '' as string,
     sessionsError: '' as string,
@@ -41,15 +44,82 @@ export const useCopilotStore = defineStore('copilot', {
     confidence: 0,
     reasoning: '' as string,
     textToSqlProvider: normalizeTextToSqlProvider(localStorage.getItem(TEXT_TO_SQL_PROVIDER_KEY)),
+    providerModelConfig: null as CopilotModelConfiguration | null,
     result: null as QueryExecuteResponse | null,
     messages: [] as ChatMessage[],
     sessions: [] as ChatSessionSummary[],
     history: [] as QueryHistoryItem[]
   }),
+  getters: {
+    textToSqlProviderItems: (state): Array<{ label: string; value: TextToSqlProvider }> => {
+      const config = state.providerModelConfig;
+      const enabledProviders = config?.enabledProviders ?? { groq: true, openrouter: true, ollama: true };
+      const models = config?.models.textToSql;
+      const items: Array<{ label: string; value: TextToSqlProvider }> = [];
+
+      if (Object.values(enabledProviders).some(Boolean)) {
+        items.push({ label: 'Auto (modèles configurés)', value: 'auto' });
+      }
+      if (enabledProviders.groq) {
+        items.push({ label: models ? `Groq (${models.groq})` : 'Groq', value: 'groq' });
+      }
+      if (enabledProviders.openrouter) {
+        items.push({ label: models ? `OpenRouter (${models.openrouter})` : 'OpenRouter', value: 'openrouter' });
+      }
+      if (enabledProviders.ollama) {
+        items.push({ label: models ? `Ollama local (${models.ollama})` : 'Ollama local', value: 'ollama' });
+      }
+      items.push({ label: 'Statique (sans LLM)', value: 'static' });
+      return items;
+    },
+    semanticLlmProviderItems: (state): Array<{ title: string; value: 'auto' | 'groq' | 'ollama' | 'openrouter' }> => {
+      const model = state.providerModelConfig?.models.semanticLayer.groq;
+      return [
+        { title: 'Auto (détection)', value: 'auto' },
+        { title: model ? `Groq (${model})` : 'Groq', value: 'groq' },
+        { title: 'OpenRouter', value: 'openrouter' },
+        { title: 'Ollama local', value: 'ollama' }
+      ];
+    },
+    narrationModelLabel: (state) => state.providerModelConfig?.models.narration.groq || 'non configuré'
+  },
   actions: {
+    async loadProviderModelConfig() {
+      if (this.providerModelConfig || this.providerModelConfigLoading) return;
+      this.providerModelConfigLoading = true;
+      this.providerModelConfigError = '';
+      try {
+        const response = await apiClient.get<CopilotModelConfiguration>('/copilot/providers');
+        this.providerModelConfig = response.data;
+        const hasSavedProvider = Boolean(localStorage.getItem(TEXT_TO_SQL_PROVIDER_KEY));
+        const preferredProvider = hasSavedProvider
+          ? this.textToSqlProvider
+          : response.data.defaultTextToSqlProvider;
+        const providerIsEnabled = (provider: TextToSqlProvider) => {
+          if (provider === 'static') return true;
+          if (provider === 'auto') return Object.values(response.data.enabledProviders).some(Boolean);
+          return response.data.enabledProviders[provider];
+        };
+        const fallbackProvider: TextToSqlProvider = providerIsEnabled(response.data.defaultTextToSqlProvider)
+          ? response.data.defaultTextToSqlProvider
+          : Object.values(response.data.enabledProviders).some(Boolean)
+            ? 'auto'
+            : 'static';
+        this.setTextToSqlProvider(providerIsEnabled(preferredProvider) ? preferredProvider : fallbackProvider);
+      } catch {
+        this.providerModelConfigError = 'La configuration des modèles n’a pas pu être chargée.';
+      } finally {
+        this.providerModelConfigLoading = false;
+      }
+    },
+
     setTextToSqlProvider(provider: TextToSqlProvider) {
       this.textToSqlProvider = normalizeTextToSqlProvider(provider);
       localStorage.setItem(TEXT_TO_SQL_PROVIDER_KEY, this.textToSqlProvider);
+    },
+
+    async submitFeedback(traceId: string, score: 1 | -1) {
+      await apiClient.post('/monitoring/feedback', { traceId, score });
     },
 
     addMessage(
@@ -263,6 +333,7 @@ export const useCopilotStore = defineStore('copilot', {
             'assistant',
             narrative,
             {
+              traceId: generated.data.traceId,
               question,
               sql: generated.data.sql,
               status: generated.data.status === 'ok' ? 'ok' : generated.data.status,
@@ -300,6 +371,7 @@ export const useCopilotStore = defineStore('copilot', {
           'assistant',
           executed.data.narrative,
           {
+            traceId: generated.data.traceId,
             question,
             sql: generated.data.sql,
             status: executed.data.status || 'ok',

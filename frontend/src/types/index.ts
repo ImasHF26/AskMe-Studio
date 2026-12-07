@@ -3,6 +3,28 @@ export type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 export type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
 export type TextToSqlProvider = 'static' | 'ollama' | 'groq' | 'openrouter' | 'auto';
 
+export interface CopilotModelConfiguration {
+  defaultTextToSqlProvider: TextToSqlProvider;
+  enabledProviders: {
+    groq: boolean;
+    openrouter: boolean;
+    ollama: boolean;
+  };
+  models: {
+    textToSql: {
+      groq: string;
+      openrouter: string;
+      ollama: string;
+    };
+    semanticLayer: {
+      groq: string;
+    };
+    narration: {
+      groq: string;
+    };
+  };
+}
+
 export interface Datasource {
   id: string;
   name: string;
@@ -12,6 +34,7 @@ export interface Datasource {
 }
 
 export interface QueryGenerateResponse {
+  traceId?: string;
   status: 'ok' | 'cannot_answer';
   sql: string;
   language: 'sql';
@@ -65,6 +88,8 @@ export interface QueryProvenance {
 }
 
 export interface ChatAnswerInfo {
+  traceId?: string;
+  feedbackScore?: 1 | -1;
   question: string;
   sql: string;
   status?: QueryExecuteResponse['status'] | QueryGenerateResponse['status'];

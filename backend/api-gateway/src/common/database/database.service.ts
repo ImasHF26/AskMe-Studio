@@ -17,7 +17,9 @@ export class DatabaseService implements OnModuleInit {
   }
 
   async onModuleInit() {
-    if (!this.pool) return;
+    if (!this.pool) {
+      throw new Error('POSTGRES_URL is required. Start PostgreSQL and configure the connection before starting the API Gateway.');
+    }
 
     try {
       await this.pool.query('SELECT 1;');
@@ -171,26 +173,33 @@ export class DatabaseService implements OnModuleInit {
           semantic_context_status TEXT,
           feedback_score INTEGER,
           error_category TEXT,
+          session_id TEXT, -- For per-session cost tracking
           metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
         CREATE INDEX IF NOT EXISTS idx_ai_monitoring_created ON ai_monitoring_events(created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_ai_monitoring_provider ON ai_monitoring_events(provider, model);
         CREATE INDEX IF NOT EXISTS idx_ai_monitoring_trace ON ai_monitoring_events(trace_id);
+        CREATE INDEX IF NOT EXISTS idx_ai_monitoring_user ON ai_monitoring_events(user_id);
+        CREATE INDEX IF NOT EXISTS idx_ai_monitoring_session ON ai_monitoring_events(session_id);
       `);
+      await this.pool.query('ALTER TABLE ai_monitoring_events ADD COLUMN IF NOT EXISTS session_id TEXT;');
 
       await this.initializeSemanticVectorStore();
       this.dbReady = true;
     } catch (error) {
       this.dbReady = false;
-      console.error('PostgreSQL unavailable, using in-memory fallback.');
+      console.error(
+        `PostgreSQL connection or schema initialization failed: ${error instanceof Error ? error.message : 'unknown error'}`
+      );
+      throw new Error('The API Gateway requires a working PostgreSQL connection. Startup aborted.', { cause: error });
     }
   }
 
   getHealth() {
     return {
       service: 'api-gateway',
-      status: 'ok',
+      status: this.dbReady ? 'ok' : 'error',
       persistence: this.dbReady ? 'postgresql' : 'memory',
       semanticVectorSearch: this.semanticVectorReady ? 'pgvector' : 'disabled'
     };

@@ -195,3 +195,34 @@ CREATE TABLE audit_logs (
 );
 
 CREATE INDEX idx_audit_logs_created ON audit_logs(created_at DESC);
+
+-- AI Monitoring (V1.1) : performance, latence, consommation LLM et coûts
+CREATE TABLE ai_monitoring_events (
+  id TEXT PRIMARY KEY,
+  trace_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  event_type TEXT NOT NULL, -- text_to_sql | sql_execution | copilot_interaction | narrative_generation | feedback
+  status TEXT NOT NULL,    -- success | error | validation_error | rejected | cannot_answer
+  response_time_ms INTEGER NOT NULL DEFAULT 0,
+  llm_latency_ms INTEGER NOT NULL DEFAULT 0,
+  sql_execution_time_ms INTEGER NOT NULL DEFAULT 0,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  total_tokens INTEGER NOT NULL DEFAULT 0,
+  estimated_cost NUMERIC(10, 6),
+  sql_status TEXT,
+  semantic_context_status TEXT,
+  feedback_score INTEGER, -- 1 positif, -1 négatif
+  error_category TEXT,
+  session_id TEXT,        -- suivi du coût par session conversationnelle
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_ai_monitoring_created ON ai_monitoring_events(created_at DESC);
+CREATE INDEX idx_ai_monitoring_provider ON ai_monitoring_events(provider, model);
+CREATE INDEX idx_ai_monitoring_trace ON ai_monitoring_events(trace_id);
+CREATE INDEX idx_ai_monitoring_user ON ai_monitoring_events(user_id);
+CREATE INDEX idx_ai_monitoring_session ON ai_monitoring_events(session_id);

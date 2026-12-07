@@ -747,6 +747,35 @@ export class TextToSqlGeneratorService {
     ]);
   }
 
+  public getPublicModelConfiguration() {
+    const textToSqlModel = process.env.TEXT_TO_SQL_MODEL;
+    return {
+      defaultTextToSqlProvider: this.normalizeTextToSqlProvider(process.env.TEXT_TO_SQL_PROVIDER),
+      enabledProviders: {
+        groq: this.isEnvEnabled('TEXT_TO_SQL_GROQ_ENABLED', true),
+        openrouter: this.isEnvEnabled('TEXT_TO_SQL_OPENROUTER_ENABLED', true),
+        ollama: this.isEnvEnabled('TEXT_TO_SQL_OLLAMA_ENABLED', true)
+      },
+      models: {
+        textToSql: {
+          groq: process.env.GROQ_SQL_MODEL || textToSqlModel || process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+          openrouter:
+            process.env.OPENROUTER_SQL_MODEL ||
+            textToSqlModel ||
+            process.env.OPENROUTER_MODEL ||
+            'openai/gpt-4o-mini',
+          ollama: process.env.OLLAMA_SQL_MODEL || textToSqlModel || 'qwen2.5-coder:7b'
+        },
+        semanticLayer: {
+          groq: process.env.GROQ_MODEL || 'llama-3.1-8b-instant'
+        },
+        narration: {
+          groq: process.env.GROQ_NARRATIVE_MODEL || process.env.GROQ_MODEL || 'openai/gpt-oss-20b'
+        }
+      }
+    };
+  }
+
   public async generateQuery(
     user: AuthUser,
     question: string,
@@ -756,6 +785,7 @@ export class TextToSqlGeneratorService {
     dashboardId?: string
   ): Promise<GenerateQueryResult> {
     const startedAt = Date.now();
+    const traceId = newId('trace');
     try {
       const { monitoringUsage, ...result } = await this.generateQueryInternal(
         user,
@@ -766,7 +796,9 @@ export class TextToSqlGeneratorService {
         dashboardId
       );
       await this.recordMonitoringEvent({
+        traceId,
         userId: user.id,
+        sessionId,
         provider: monitoringUsage?.provider || 'semantic',
         model: monitoringUsage?.model || 'not-applicable',
         eventType: 'text_to_sql',
@@ -781,20 +813,23 @@ export class TextToSqlGeneratorService {
         metadata: {
           datasourceId: datasourceId || null,
           canExecute: result.canExecute,
-          usageReported: monitoringUsage?.usageReported ?? false
+          usageReported: monitoringUsage?.usageReported ?? false,
+          ...(sessionId ? { sessionId } : {})
         }
       });
-      return result;
+      return { ...result, traceId };
     } catch (error) {
       await this.recordMonitoringEvent({
+        traceId,
         userId: user.id,
+        sessionId,
         provider: 'semantic',
         model: 'not-applicable',
         eventType: 'text_to_sql',
         status: 'error',
         responseTimeMs: Date.now() - startedAt,
         errorCategory: 'generation_error',
-        metadata: { datasourceId: datasourceId || null }
+        metadata: { datasourceId: datasourceId || null, ...(sessionId ? { sessionId } : {}) }
       });
       throw error;
     }
@@ -883,7 +918,16 @@ export class TextToSqlGeneratorService {
       ? { warnings: [] }
       : await this.buildLlmSemanticQueryPlan(effectiveQuestion, layer, retrievalHits, textToSqlProvider, inheritedIntent);
     const plan = deterministicBusinessPlan || llmPlanResult.plan || this.buildSemanticQueryPlan(effectiveQuestion, layer, retrievalHits);
-    const planningWarnings = llmPlanResult.warnings;
+    const usedSemanticFallback =
+      providerMode !== 'static' && !deterministicBusinessPlan && !llmPlanResult.plan && Boolean(plan);
+    const planningWarnings = Array.from(
+      new Set([
+        ...llmPlanResult.warnings,
+        ...(usedSemanticFallback
+          ? ['Le modèle Text-to-SQL n’a pas fourni de SQL exploitable ; AskMe a généré une requête de secours à partir de la couche sémantique.']
+          : [])
+      ])
+    );
     const monitoringUsage = llmPlanResult.provider
       ? {
           provider: llmPlanResult.provider,
@@ -975,6 +1019,7 @@ export class TextToSqlGeneratorService {
       const result = await this.executeQueryInternal(user, question, sql, datasourceId, sessionId, dashboardId);
       await this.recordMonitoringEvent({
         userId: user.id,
+        sessionId,
         provider: 'internal',
         model: 'sql-execution',
         eventType: 'sql_execution',
@@ -987,19 +1032,20 @@ export class TextToSqlGeneratorService {
         responseTimeMs: Date.now() - startedAt,
         sqlExecutionTimeMs: result.executionMs,
         sqlStatus: result.provenance.sqlValidated ? 'valid' : 'invalid',
-        metadata: { datasourceId: datasourceId || null }
+        metadata: { datasourceId: datasourceId || null, ...(sessionId ? { sessionId } : {}) }
       });
       return result;
     } catch (error) {
       await this.recordMonitoringEvent({
         userId: user.id,
+        sessionId,
         provider: 'internal',
         model: 'sql-execution',
         eventType: 'sql_execution',
         status: 'error',
         responseTimeMs: Date.now() - startedAt,
         errorCategory: 'execution_error',
-        metadata: { datasourceId: datasourceId || null }
+        metadata: { datasourceId: datasourceId || null, ...(sessionId ? { sessionId } : {}) }
       });
       throw error;
     }
@@ -1355,17 +1401,22 @@ export class TextToSqlGeneratorService {
     > = {};
     for (const provider of providers) {
       const candidate = await this.requestLlmSqlCandidate(provider, question, layer, retrievalHits, conversationIntent);
-      monitoringUsage = {
-        provider: candidate.provider,
-        model: candidate.model,
-        inputTokens: candidate.inputTokens,
-        outputTokens: candidate.outputTokens,
-        totalTokens: candidate.totalTokens,
-        usageReported: candidate.usageReported,
-        llmLatencyMs: candidate.llmLatencyMs
-      };
+      if (candidate.requestCompleted) {
+        monitoringUsage = {
+          provider: candidate.provider,
+          model: candidate.model,
+          inputTokens: candidate.inputTokens,
+          outputTokens: candidate.outputTokens,
+          totalTokens: candidate.totalTokens,
+          usageReported: candidate.usageReported,
+          llmLatencyMs: candidate.llmLatencyMs
+        };
+      }
+      if (!candidate.sql) {
+        if (!candidate.requestCompleted) warnings.push(...candidate.warnings);
+        continue;
+      }
       warnings.push(...candidate.warnings);
-      if (!candidate.sql) continue;
 
       const planned = this.buildSemanticQueryPlanFromSql(question, candidate.sql, layer, retrievalHits, candidate);
       if (!planned?.plan) {
@@ -1394,7 +1445,6 @@ export class TextToSqlGeneratorService {
       );
     }
 
-    warnings.push('Le LLM Text-to-SQL n’a pas produit une requête validée ; le planificateur sémantique de secours a été utilisé.');
     return { ...monitoringUsage, warnings: Array.from(new Set(warnings)) };
   }
 
@@ -1452,8 +1502,11 @@ export class TextToSqlGeneratorService {
       'Return JSON only. Do not wrap it in Markdown.',
       'Default user-facing language is French. If the user explicitly asks another language, use that language.',
       'The reasoning and warnings fields must be written in the user-facing language.',
+      'Write warnings as short, actionable explanations for a non-technical BI user. Avoid internal status codes and explain missing tables or columns in plain language.',
       'Generate one read-only PostgreSQL SELECT query grounded only in the semantic context.',
       'Use only listed technical table names, technical column names, and KPI formulas.',
+      'For requests grouped by two business dimensions, select both dimensions, group by both, and return one numeric metric so the frontend can render a multi-series chart.',
+      'For a year-quarter-month drill hierarchy, select EXTRACT(YEAR FROM date_column) AS year, EXTRACT(QUARTER FROM date_column) AS quarter, EXTRACT(MONTH FROM date_column) AS month, and the metric; group by all three levels and order by year, quarter, month.',
       'Do not use table aliases, subqueries, comments, mutations, DDL, CTEs, or multiple statements.',
       'Never use SELECT *.',
       'Always include LIMIT between 1 and 500.',
@@ -1473,7 +1526,7 @@ export class TextToSqlGeneratorService {
     if (JSON.stringify(semanticContext).length > maxPromptContextChars) {
       semanticContext = {
         ...semanticContext,
-        tables: semanticContext.tables.slice(0, semanticRetrievalConfig.compactContext.maxTables).map((table) => ({
+      tables: semanticContext.tables.map((table) => ({
           ...table,
           description: '',
           columns: table.columns.slice(0, semanticRetrievalConfig.compactContext.maxColumnsPerTable)
@@ -1523,6 +1576,7 @@ export class TextToSqlGeneratorService {
         return {
           provider,
           model: actualModel,
+          requestCompleted: true,
           inputTokens: completion.inputTokens,
           outputTokens: completion.outputTokens,
           totalTokens: completion.totalTokens,
@@ -1533,7 +1587,7 @@ export class TextToSqlGeneratorService {
           reasoning: String(parsed.reasoning || `${provider} ne peut pas répondre avec le contexte sémantique disponible.`),
           warnings: [
             ...this.asStringArray(parsed.warnings),
-            `Text-to-SQL ${provider}/${model} a retourné cannot_answer.`
+            `Le modèle ${provider} (${model}) indique qu’il ne peut pas répondre avec les informations sémantiques disponibles.`
           ]
         };
       }
@@ -1541,6 +1595,7 @@ export class TextToSqlGeneratorService {
       return {
         provider,
         model: actualModel,
+        requestCompleted: true,
         inputTokens: completion.inputTokens,
         outputTokens: completion.outputTokens,
         totalTokens: completion.totalTokens,
@@ -1558,6 +1613,7 @@ export class TextToSqlGeneratorService {
       return {
         provider,
         model,
+        requestCompleted: completion !== undefined,
         inputTokens: completion?.inputTokens,
         outputTokens: completion?.outputTokens,
         totalTokens: completion?.totalTokens,
@@ -1658,7 +1714,19 @@ export class TextToSqlGeneratorService {
         usage?: LlmTokenUsage;
         x_groq?: { usage?: LlmTokenUsage };
       };
-      const usage = this.normalizeLlmUsage(body.usage || body.x_groq?.usage);
+      const standardUsage = this.normalizeLlmUsage(body.usage);
+      const groqUsage = this.normalizeLlmUsage(body.x_groq?.usage);
+      const inputTokens = standardUsage.inputTokens ?? groqUsage.inputTokens;
+      const outputTokens = standardUsage.outputTokens ?? groqUsage.outputTokens;
+      const usage = {
+        inputTokens,
+        outputTokens,
+        totalTokens:
+          standardUsage.totalTokens ??
+          groqUsage.totalTokens ??
+          (inputTokens !== undefined && outputTokens !== undefined ? inputTokens + outputTokens : undefined),
+        usageReported: standardUsage.usageReported || groqUsage.usageReported
+      };
       return {
         content: String(body.choices?.[0]?.message?.content || '').trim(),
         model: body.model,
@@ -1796,10 +1864,49 @@ export class TextToSqlGeneratorService {
           ]) + (retrievalTableNames.has(table.technicalName) ? 8 : 0)
       }))
       .sort((a, b) => b.score - a.score);
-    const selectedTables = scoredTables
-      .filter((item, index) => item.score > 0 || index < 3)
-      .slice(0, semanticRetrievalConfig.context.maxTables)
-      .map((item) => item.table);
+    const asksForSalesAnalysis = this.hasAny(normalizedQuestion, [
+      'vente',
+      'vendu',
+      'sales',
+      'revenue',
+      'chiffre affaire',
+      'quantite'
+    ]);
+    const relevantFactTable = asksForSalesAnalysis
+      ? scoredTables.find((item) => item.table.tableType === 'fact')?.table
+      : undefined;
+    const businessIntent = relevantFactTable ? this.detectBusinessIntent(question, layer) : undefined;
+    const requestedDimensionSelections = relevantFactTable
+      ? (businessIntent?.groupByEntities || [])
+          .map((entity) => this.findBusinessIntentDimension(entity, relevantFactTable, layer, relationships))
+          .filter((selection): selection is BusinessIntentDimensionSelection => Boolean(selection))
+      : [];
+    const requestedDimensionTables = requestedDimensionSelections
+      .map((selection) => selection.table)
+      .filter(
+        (table, index, tables) =>
+          tables.findIndex((candidate) => candidate.technicalName === table.technicalName) === index
+      );
+    const requestedDimensionColumnNames = new Map<string, Set<string>>();
+    for (const selection of requestedDimensionSelections) {
+      const tableName = selection.table.technicalName;
+      const columnNames = requestedDimensionColumnNames.get(tableName) || new Set<string>();
+      columnNames.add(selection.labelColumn.technicalName);
+      requestedDimensionColumnNames.set(tableName, columnNames);
+    }
+    const requestedTableCount = Number(Boolean(relevantFactTable)) + requestedDimensionTables.length;
+    const tableLimit = asksForSalesAnalysis
+      ? Math.max(3, semanticRetrievalConfig.context.maxTables, requestedTableCount)
+      : semanticRetrievalConfig.context.maxTables;
+    const selectedTables = [
+      ...(relevantFactTable ? [relevantFactTable] : []),
+      ...requestedDimensionTables,
+      ...scoredTables
+        .filter((item, index) => item.score > 0 || index < 3)
+        .map((item) => item.table)
+    ]
+      .filter((table, index, tables) => tables.findIndex((candidate) => candidate.technicalName === table.technicalName) === index)
+      .slice(0, tableLimit);
     const selectedTableNames = new Set(selectedTables.map((table) => table.technicalName));
     const selectedKpis = layer.kpis
       .map((kpi) => ({
@@ -1832,7 +1939,14 @@ export class TextToSqlGeneratorService {
         businessName: table.businessName,
         description: String(table.description || '').slice(0, 120),
         tableType: table.tableType,
-        columns: this.rankColumnsForTextToSql(normalizedQuestion, table, retrievalHits)
+        columns: [
+          ...table.columns.filter((column) => requestedDimensionColumnNames.get(table.technicalName)?.has(column.technicalName)),
+          ...this.rankColumnsForTextToSql(normalizedQuestion, table, retrievalHits)
+        ]
+          .filter(
+            (column, index, columns) =>
+              columns.findIndex((candidate) => candidate.technicalName === column.technicalName) === index
+          )
           .slice(0, semanticRetrievalConfig.context.maxColumnsPerTable)
           .map((column) => ({
             technicalName: column.technicalName,
@@ -1854,6 +1968,15 @@ export class TextToSqlGeneratorService {
       })),
       relationships: relationships
         .filter((relationship) => selectedTableNames.has(relationship.fromTableTechnicalName) || selectedTableNames.has(relationship.toTableTechnicalName))
+        .sort((a, b) => {
+          const aRequested =
+            selectedTableNames.has(a.fromTableTechnicalName) &&
+            selectedTableNames.has(a.toTableTechnicalName);
+          const bRequested =
+            selectedTableNames.has(b.fromTableTechnicalName) &&
+            selectedTableNames.has(b.toTableTechnicalName);
+          return Number(bRequested) - Number(aRequested);
+        })
         .slice(0, semanticRetrievalConfig.context.maxRelationships)
         .map((relationship) => ({
           fromTableTechnicalName: relationship.fromTableTechnicalName,
@@ -1912,9 +2035,26 @@ export class TextToSqlGeneratorService {
     const ast = this.parseSemanticSelect(sql);
     const table = this.findSemanticTableBySqlReference(layer, ast.referencedTables[0]);
     if (!table) return undefined;
+    if (!this.sqlGroupsRequestedDimensions(question, sql, table, layer)) return undefined;
 
     const referencedColumns = this.findReferencedSemanticColumns(sql, layer);
     const tableColumns = referencedColumns.filter((item) => item.table === table).map((item) => item.column);
+    const hasAggregate = ast.functions.some((name: string) => ['sum', 'avg', 'count', 'min', 'max'].includes(name));
+    const businessIntent = this.detectBusinessIntent(question, layer);
+    if (hasAggregate && businessIntent.metric !== 'count') {
+      const expectedMeasure = this.findBusinessIntentMeasure(
+        businessIntent,
+        layer.tables.flatMap((semanticTable) => semanticTable.columns.map((column) => ({ table: semanticTable, column }))),
+        table
+      );
+      if (
+        !expectedMeasure ||
+        expectedMeasure.table.technicalName !== table.technicalName ||
+        !tableColumns.some((column) => column.technicalName === expectedMeasure.column.technicalName)
+      ) {
+        return undefined;
+      }
+    }
     const matchedKpi = this.findKpiReferencedBySql(sql, layer, referencedColumns);
     const measureColumn =
       tableColumns.find((column) => column.semanticType === 'measure') ||
@@ -1924,7 +2064,6 @@ export class TextToSqlGeneratorService {
     const dimensionColumn = dimensionSelection?.column || this.findGroupedDimensionFromSql(sql, table, tableColumns);
     const dimensionTable = dimensionSelection?.table;
     const joinRelationship = dimensionTable && dimensionTable.technicalName !== table.technicalName ? this.findSemanticRelationshipBetweenTables(layer, table, dimensionTable) : undefined;
-    const hasAggregate = ast.functions.some((name: string) => ['sum', 'avg', 'count', 'min', 'max'].includes(name));
     const intent =
       candidate?.intent ||
       (dateColumn && hasAggregate
@@ -1939,14 +2078,16 @@ export class TextToSqlGeneratorService {
         ? tableColumns.filter((column) => column.semanticType !== 'identifier').slice(0, 8)
         : undefined;
     const metricAlias = this.extractMetricAliasFromSql(sql, matchedKpi, measureColumn, intent);
+    const inferredChartType = this.inferChartTypeFromSignals({
+      question,
+      intent,
+      hasDate: Boolean(dateColumn),
+      hasDimension: Boolean(dimensionColumn)
+    });
     const chartType =
-      candidate?.chartType ||
-      this.inferChartTypeFromSignals({
-        question,
-        intent,
-        hasDate: Boolean(dateColumn),
-        hasDimension: Boolean(dimensionColumn)
-      });
+      this.hasExplicitPieRequest(question) && dimensionColumn
+        ? 'pie'
+        : candidate?.chartType || inferredChartType;
     const filters = this.extractSemanticFiltersFromSql(sql, table);
     const providerDetails = candidate ? ` Généré par ${candidate.provider}/${candidate.model}.` : '';
     const reasoning = candidate?.reasoning
@@ -1974,6 +2115,28 @@ export class TextToSqlGeneratorService {
       },
       warnings: []
     };
+  }
+
+  private sqlGroupsRequestedDimensions(
+    question: string,
+    sql: string,
+    metricTable: SemanticTable,
+    layer: SemanticLayerResponse
+  ) {
+    const requestedEntities = this.detectRequestedDimensionEntities(this.normalizeSearchText(question));
+    if (requestedEntities.length < 2) return true;
+
+    const groupBy = sql.match(/\bgroup\s+by\b([\s\S]*?)(?:\border\s+by\b|\blimit\b|;|$)/i)?.[1]?.toLowerCase();
+    if (!groupBy) return false;
+
+    const relationships = this.inferSemanticRelationships(layer);
+    return requestedEntities.slice(0, 2).every((entity) => {
+      const dimension = this.findBusinessIntentDimension(entity, metricTable, layer, relationships);
+      if (!dimension) return false;
+      const qualifiedReference = this.quoteQualifiedColumn(dimension.table, dimension.labelColumn).toLowerCase();
+      const columnReference = this.quoteSqlIdentifier(dimension.labelColumn.technicalName).toLowerCase();
+      return groupBy.includes(qualifiedReference) || groupBy.includes(columnReference);
+    });
   }
 
   private findSemanticTableBySqlReference(layer: SemanticLayerResponse, reference: string | undefined) {
@@ -2122,6 +2285,24 @@ export class TextToSqlGeneratorService {
     const numericColumns = columns.filter((column) =>
       rows.some((row) => typeof row[column] === 'number' || Number.isFinite(Number(row[column])))
     );
+    const requestsComposition = this.hasAny(normalized, [
+      'repartition',
+      'ventilation',
+      'proportion',
+      'part de',
+      'part du',
+      'share',
+      'pourcentage',
+      'percentage',
+      'contribution'
+    ]);
+    if (
+      input.hasDimension &&
+      numericColumns.length <= 1 &&
+      (this.hasExplicitPieRequest(normalized) || (requestsComposition && input.intent !== 'time_series'))
+    ) {
+      return 'pie';
+    }
 
     const scores: Record<ExecuteQueryResult['chartType'], number> = {
       table: 0,
@@ -2170,6 +2351,19 @@ export class TextToSqlGeneratorService {
     );
 
     return (Object.entries(scores) as Array<[ExecuteQueryResult['chartType'], number]>).sort((a, b) => b[1] - a[1])[0][0];
+  }
+
+  private hasExplicitPieRequest(question: string) {
+    return this.hasAny(this.normalizeSearchText(question), [
+      'camembert',
+      'donut',
+      'doughnut',
+      'pie chart',
+      'diagramme circulaire',
+      'graphique circulaire',
+      'graphique en secteurs',
+      'diagramme en secteurs'
+    ]);
   }
 
   private asStringArray(value: unknown) {
@@ -2272,6 +2466,16 @@ export class TextToSqlGeneratorService {
     if (!layer.tables.length) return null;
 
     const normalized = this.normalizeSearchText(question);
+    const asksForSalesAnalysis = this.hasAny(normalized, [
+      'vente',
+      'vendu',
+      'sales',
+      'revenue',
+      'chiffre affaire',
+      'quantite'
+    ]);
+    if (asksForSalesAnalysis && !layer.tables.some((table) => table.tableType === 'fact')) return null;
+
     const retrievalHints = retrievalHits.flatMap((hit) =>
       [hit.entityName, hit.mappedValue, String(hit.metadata.technicalName || ''), String(hit.metadata.businessName || '')].filter(
         (value): value is string => Boolean(value)
@@ -2328,8 +2532,18 @@ export class TextToSqlGeneratorService {
     if (businessIntentPlan) return businessIntentPlan;
 
     const matchedKpi = this.findBestSemanticKpi(normalized, layer, semanticHints);
-    const matchedMeasure = matchedKpi
+    const requestedMeasure =
+      businessIntent.metric === 'count'
+        ? undefined
+        : this.findBusinessIntentMeasure(businessIntent, allColumns, factTable);
+    const matchedKpiMeasure = matchedKpi
       ? this.findColumnForKpiFormula(matchedKpi.sqlFormula, allColumns)
+      : undefined;
+    if (businessIntent.metric && businessIntent.metric !== 'count' && !requestedMeasure && !matchedKpiMeasure) {
+      return null;
+    }
+    const matchedMeasure = matchedKpi
+      ? matchedKpiMeasure
       : this.findBestSemanticColumn(normalized, allColumns, ['measure'], semanticHints)?.column;
     const measureColumn =
       matchedMeasure ||
@@ -2772,6 +2986,7 @@ export class TextToSqlGeneratorService {
 
     return {
       entity,
+      groupByEntities: this.detectRequestedDimensionEntities(normalized),
       metric,
       aggregation,
       ranking,
@@ -2795,8 +3010,16 @@ export class TextToSqlGeneratorService {
     const measureSelection = this.findBusinessIntentMeasure(intent, allColumns, fallbackFactTable);
     if (!measureSelection) return null;
 
-    const dimensionSelection = this.findBusinessIntentDimension(intent.entity, measureSelection.table, layer, relationships);
-    if (!dimensionSelection) return null;
+    const requestedEntities = intent.groupByEntities?.length
+      ? intent.groupByEntities.slice(0, 2)
+      : [intent.entity];
+    const dimensionSelections = requestedEntities
+      .filter((entity): entity is string => Boolean(entity))
+      .map((entity) => ({
+        entity,
+        selection: this.findBusinessIntentDimension(entity, measureSelection.table, layer, relationships)
+      }));
+    if (!dimensionSelections.length || dimensionSelections.some((item) => !item.selection)) return null;
 
     const aggregation = intent.aggregation || 'sum';
     const metricFormula =
@@ -2808,22 +3031,43 @@ export class TextToSqlGeneratorService {
           ? `AVG(${this.quoteQualifiedColumn(measureSelection.table, measureSelection.column)})`
           : `SUM(${this.quoteQualifiedColumn(measureSelection.table, measureSelection.column)})`;
     const metricAlias = this.businessIntentMetricAlias(intent);
-    const dimensionColumns = this.businessIntentDimensionColumns(intent, dimensionSelection);
-    const dimensionSelectExpr = dimensionColumns
-      .map((column) => {
-        const expression = this.quoteQualifiedColumn(dimensionSelection.table, column);
+    const dimensions = dimensionSelections.flatMap(({ entity, selection }) => {
+      if (!selection) return [];
+      const dimensionIntent = { ...intent, entity };
+      return this.businessIntentDimensionColumns(dimensionIntent, selection).map((column) => ({
+        selection,
+        column
+      }));
+    });
+    const dimensionSelectExpr = dimensions
+      .map(({ selection, column }) => {
+        const expression = this.quoteQualifiedColumn(selection.table, column);
         const alias = this.toSqlAlias(column.businessName || column.technicalName);
         return `${expression} AS ${this.quoteSqlIdentifier(alias)}`;
       })
       .join(', ');
-    const dimensionGroupExpr = dimensionColumns.map((column) => this.quoteQualifiedColumn(dimensionSelection.table, column)).join(', ');
-    const joinClause =
-      dimensionSelection.table.technicalName === measureSelection.table.technicalName
-        ? ''
-        : ` JOIN ${this.quoteQualifiedSqlName(dimensionSelection.table.technicalName)} ON ${this.quoteQualifiedColumn(
+    const dimensionGroupExpr = dimensions
+      .map(({ selection, column }) => this.quoteQualifiedColumn(selection.table, column))
+      .join(', ');
+    const joinedTableNames = new Set<string>();
+    const joinClause = dimensionSelections
+      .flatMap(({ selection }) => {
+        if (
+          !selection ||
+          selection.table.technicalName === measureSelection.table.technicalName ||
+          joinedTableNames.has(selection.table.technicalName)
+        ) {
+          return [];
+        }
+        joinedTableNames.add(selection.table.technicalName);
+        return [
+          ` JOIN ${this.quoteQualifiedSqlName(selection.table.technicalName)} ON ${this.quoteQualifiedColumn(
             measureSelection.table,
-            dimensionSelection.sourceColumn
-          )} = ${this.quoteQualifiedColumn(dimensionSelection.table, dimensionSelection.targetColumn)}`;
+            selection.sourceColumn
+          )} = ${this.quoteQualifiedColumn(selection.table, selection.targetColumn)}`
+        ];
+      })
+      .join('');
     const isForecast = this.statisticalForecast.isForecastQuestion(question);
     const isTemporalEntity = intent.entity === 'annee' || intent.entity === 'mois' || intent.entity === 'temps' || intent.entity === 'date';
     const isExplicitRanking = this.hasAny(normalizedQuestion, [
@@ -2847,7 +3091,7 @@ export class TextToSqlGeneratorService {
     ]);
     const sort = isForecast || (isTemporalEntity && !isExplicitRanking) ? 'asc' : (intent.sort || 'desc');
     const orderExpr = isForecast || (isTemporalEntity && !isExplicitRanking) ? dimensionGroupExpr : this.quoteSqlIdentifier(metricAlias);
-    const limit = intent.topN || (isTemporalEntity ? 48 : 10);
+    const limit = dimensions.length > 1 ? Math.max(intent.topN || 20, 100) : intent.topN || (isTemporalEntity ? 48 : 10);
     const sql = `SELECT ${dimensionSelectExpr}, ${metricFormula} AS ${this.quoteSqlIdentifier(
       metricAlias
     )} FROM ${this.quoteQualifiedSqlName(measureSelection.table.technicalName)}${joinClause} GROUP BY ${dimensionGroupExpr} ORDER BY ${orderExpr} ${sort.toUpperCase()} LIMIT ${limit};`;
@@ -2863,22 +3107,54 @@ export class TextToSqlGeneratorService {
             ? `Évolution chronologique par ${intent.entity}.`
             : `Intent métier détecté : classement ${sort === 'asc' ? 'ascendant' : 'descendant'} par ${intent.entity}.`,
         intent.aggregation === 'count' ? `Calcul du nombre d'enregistrements.` : `Mesure calculée : ${measureSelection.column.businessName || measureSelection.column.technicalName}.`,
-        `Regroupement par ${dimensionSelection.labelColumn.businessName || dimensionSelection.labelColumn.technicalName}.`
+        `Regroupement par ${dimensions
+          .map(({ selection, column }) => selection && (column.businessName || column.technicalName))
+          .filter(Boolean)
+          .join(' et ')}.`
       ].join(' '),
       table: measureSelection.table,
       metricAlias,
       metricFormula,
       measureColumn: measureSelection.column,
-      dimensionTable: dimensionSelection.table,
-      dimensionColumn: dimensionSelection.labelColumn,
-      joinRelationship: dimensionSelection.relationship,
-      chartType: this.inferChartTypeFromSignals({
-        question,
-        intent: isTemporalEntity ? 'time_series' : 'breakdown',
-        hasDate: isTemporalEntity,
-        hasDimension: true
-      })
+      dimensionTable: dimensionSelections[0].selection!.table,
+      dimensionColumn: dimensionSelections[0].selection!.labelColumn,
+      joinRelationship: dimensionSelections[0].selection!.relationship,
+      chartType:
+        dimensions.length > 1
+          ? 'bar'
+          : this.inferChartTypeFromSignals({
+              question,
+              intent: isTemporalEntity ? 'time_series' : 'breakdown',
+              hasDate: isTemporalEntity,
+              hasDimension: true
+            })
     };
+  }
+
+  private detectRequestedDimensionEntities(normalizedQuestion: string) {
+    const entities: Array<{ entity: string; terms: string[] }> = [
+      { entity: 'produit', terms: ['produit', 'product', 'article'] },
+      { entity: 'magasin', terms: ['magasin', 'boutique', 'store', 'point de vente'] },
+      { entity: 'client', terms: ['client', 'customer'] },
+      { entity: 'region', terms: ['region', 'geographie', 'geo'] },
+      { entity: 'moyen_paiement', terms: ['moyen de paiement', 'methode de paiement', 'payment method'] },
+      { entity: 'promotion', terms: ['promotion', 'promo'] },
+      { entity: 'employe', terms: ['employe', 'employee', 'vendeur', 'commercial'] },
+      { entity: 'annee', terms: ['annee', 'year'] },
+      { entity: 'mois', terms: ['mois', 'month'] }
+    ];
+
+    return entities
+      .map((item) => ({
+        entity: item.entity,
+        position: item.terms.reduce((earliest, term) => {
+          const index = normalizedQuestion.indexOf(term);
+          return index >= 0 && (earliest < 0 || index < earliest) ? index : earliest;
+        }, -1)
+      }))
+      .filter((item) => item.position >= 0)
+      .sort((a, b) => a.position - b.position)
+      .map(({ entity }) => entity);
   }
 
   private businessIntentDimensionColumns(intent: BusinessIntent, dimensionSelection: BusinessIntentDimensionSelection) {
@@ -2915,13 +3191,13 @@ export class TextToSqlGeneratorService {
   ) {
     if (intent.metric === 'count' || intent.aggregation === 'count') {
       const factCandidates = allColumns.filter((item) => item.table.tableType === 'fact');
-      const pool = factCandidates.length ? factCandidates : allColumns;
+      if (!factCandidates.length) return undefined;
       const idCandidate =
-        pool.find(
+        factCandidates.find(
           (item) => item.column.semanticType === 'identifier' && this.isLikelyKeyColumn(item.column.technicalName)
         ) ||
-        pool.find((item) => item.column.semanticType === 'identifier') ||
-        pool[0];
+        factCandidates.find((item) => item.column.semanticType === 'identifier') ||
+        factCandidates[0];
       return idCandidate;
     }
 
@@ -2941,21 +3217,17 @@ export class TextToSqlGeneratorService {
         'marge_brute', 'marge brute', 'marge', 'margin', 'gross_margin', 'gross margin', 'profit', 'benefice'
       ]
     };
+    const factColumns = allColumns.filter((item) => item.table.tableType === 'fact');
+    if (!factColumns.length) return undefined;
     const validNames = new Set(
       (metricSynonyms[metric] || [metric]).map((item) => this.normalizeSearchText(item))
     );
 
-    const candidates = allColumns
+    const candidates = factColumns
       .filter((item) => validNames.has(this.normalizeSearchText(item.column.technicalName)) || validNames.has(this.normalizeSearchText(item.column.businessName)))
       .filter((item) => !(intent.entity === 'produit' && forbiddenForSoldProducts.has(item.column.technicalName)));
 
-    const pool = candidates.length > 0
-      ? candidates
-      : allColumns
-          .filter((item) => item.column.semanticType === 'measure' || this.isNumericType(item.column.dataType))
-          .filter((item) => !(intent.entity === 'produit' && forbiddenForSoldProducts.has(item.column.technicalName)));
-
-    return pool
+    return candidates
       .map((item) => {
         let score = 0;
         if (item.table.tableType === 'fact') score += 5;
@@ -3233,11 +3505,34 @@ export class TextToSqlGeneratorService {
     const listWords = ['affiche', 'afficher', 'liste', 'lister', 'show', 'list', 'donne', 'donner', 'display'];
     const columnWords = ['nom', 'noms', 'prenom', 'prenoms', 'first name', 'last name', 'email', 'telephone', 'phone'];
     const recordWords = ['client', 'clients', 'customer', 'customers', 'produit', 'produits', 'product', 'products'];
-    const metricWords = ['chiffre', 'affaire', 'revenue', 'sales', 'total', 'moyenne', 'average', 'nombre de', 'count'];
+    const analyticalWords = [
+      'distribution',
+      'repartition',
+      'ventilation',
+      'vente',
+      'vendu',
+      'quantite',
+      'chiffre affaire',
+      'revenue',
+      'sales',
+      'total',
+      'moyenne',
+      'average',
+      'nombre de',
+      'count',
+      'par annee',
+      'par an',
+      'par mois',
+      'par categorie',
+      'par magasin',
+      'par region',
+      'year',
+      'annee'
+    ];
     return (
       this.hasAny(normalizedQuestion, listWords) &&
       (this.hasAny(normalizedQuestion, columnWords) || this.hasAny(normalizedQuestion, recordWords)) &&
-      !this.hasAny(normalizedQuestion, metricWords)
+      !this.hasAny(normalizedQuestion, analyticalWords)
     );
   }
 
@@ -3917,7 +4212,7 @@ export class TextToSqlGeneratorService {
 
       return {
         narrative: narrative.slice(0, 1200),
-        warnings: ['Narration générée par LLM à partir des lignes exécutées et validées uniquement.']
+        warnings: []
       };
     } catch (error) {
       return {

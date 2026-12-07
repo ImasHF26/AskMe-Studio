@@ -26,3 +26,7 @@ PLAN.md
 AskMe_Studio_Architecture_Logicielle.docx
 rapport-pfe-askmestudio/
 rapport-pfe-askmestudio
+docs/
+scripts/
+.agents/
+.claude/

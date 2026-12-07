@@ -44,7 +44,7 @@
 
         <v-select
           v-model="selectedTextToSqlProvider"
-          :items="textToSqlProviderItems"
+          :items="copilot.textToSqlProviderItems"
           item-title="label"
           item-value="value"
           density="compact"
@@ -55,8 +55,18 @@
           aria-label="Choix LLM"
           class="provider-combo ml-2"
         />
+        <v-tooltip v-if="copilot.providerModelConfig" location="bottom">
+          <template #activator="{ props }">
+            <v-icon v-bind="props" icon="mdi-information-outline" size="18" class="ml-1" />
+          </template>
+          <span>Modèle de narration Groq : {{ copilot.narrationModelLabel }}</span>
+        </v-tooltip>
       </div>
     </header>
+
+    <v-alert v-if="copilot.providerModelConfigError" type="warning" variant="tonal" density="compact" class="ma-3">
+      {{ copilot.providerModelConfigError }}
+    </v-alert>
 
     <nav
       v-if="promptNavigationItems.length"
@@ -152,6 +162,32 @@
                 :chart-type="getMessageChartType(message)"
               />
             </div>
+            <div v-if="message.answerInfo?.traceId" class="answer-feedback">
+              <span>{{ message.answerInfo.feedbackScore ? 'Merci pour votre évaluation.' : 'Cette réponse vous a-t-elle aidé ?' }}</span>
+              <v-btn
+                icon="mdi-thumb-up-outline"
+                size="x-small"
+                variant="text"
+                :color="message.answerInfo.feedbackScore === 1 ? 'teal' : undefined"
+                :loading="feedbackSubmittingTraceId === message.answerInfo.traceId"
+                :disabled="feedbackSubmittingTraceId !== null"
+                aria-label="Réponse utile"
+                @click="submitAnswerFeedback(message, 1)"
+              />
+              <v-btn
+                icon="mdi-thumb-down-outline"
+                size="x-small"
+                variant="text"
+                :color="message.answerInfo.feedbackScore === -1 ? 'red' : undefined"
+                :loading="feedbackSubmittingTraceId === message.answerInfo.traceId"
+                :disabled="feedbackSubmittingTraceId !== null"
+                aria-label="Réponse non utile"
+                @click="submitAnswerFeedback(message, -1)"
+              />
+            </div>
+            <v-alert v-if="feedbackErrorForMessage === message.id" type="error" variant="tonal" density="compact">
+              Le feedback n’a pas pu être enregistré. Réessayez.
+            </v-alert>
           </div>
         </article>
       </div>
@@ -286,7 +322,7 @@
             </div>
             <div class="warning-list">
               <v-alert
-                v-for="warning in selectedAnswerInfo.warnings"
+                v-for="warning in formatWarnings(selectedAnswerInfo.warnings)"
                 :key="warning"
                 type="info"
                 variant="tonal"
@@ -418,14 +454,6 @@ const { t, tm } = useI18n();
 const copilot = useCopilotStore();
 const datasource = useDatasourceStore();
 
-const textToSqlProviderItems: Array<{ label: string; value: TextToSqlProvider }> = [
-  { label: 'Auto (Ollama/Groq)', value: 'auto' },
-  { label: 'Groq (Llama-3.3)', value: 'groq' },
-  { label: 'OpenRouter (Gemma/GPT)', value: 'openrouter' },
-  { label: 'Ollama local', value: 'ollama' },
-  { label: 'Statique (Deterministic)', value: 'static' }
-];
-
 const selectedTextToSqlProvider = computed<TextToSqlProvider>({
   get: () => copilot.textToSqlProvider,
   set: (provider) => copilot.setTextToSqlProvider(provider)
@@ -441,6 +469,8 @@ const threadRef = ref<HTMLElement | null>(null);
 const bottomRef = ref<HTMLElement | null>(null);
 const infoDialogOpen = ref(false);
 const selectedInfoMessage = ref<ChatMessage | null>(null);
+const feedbackSubmittingTraceId = ref<string | null>(null);
+const feedbackErrorForMessage = ref('');
 const sqlCopied = ref(false);
 const activeMessageId = ref('');
 const showScrollToBottom = ref(false);
@@ -462,6 +492,32 @@ const resultRows = computed(() => copilot.result?.rows || []);
 const resultWarnings = computed(() => copilot.result?.warnings || []);
 const visualTitle = computed(() => (copilot.result?.chartType === 'table' ? 'Tableau de résultats' : 'Visualisation générée'));
 const selectedAnswerInfo = computed(() => selectedInfoMessage.value?.answerInfo);
+const formatWarnings = (warnings: string[] = []) =>
+  Array.from(new Set(warnings.map((warning) => {
+    const table = warning.match(/table\s+['"`]([^'"`]+)['"`]\s+absente du contexte sémantique/i);
+    if (table) {
+      return `La table « ${table[1]} » n’est pas déclarée dans la couche sémantique de cette source. Vérifiez la source sélectionnée ou ajoutez cette table au modèle métier.`;
+    }
+
+    const column = warning.match(/colonne\s+['"`]([^'"`]+)['"`]\s+non définie dans les tables disponibles/i);
+    if (column) {
+      return `La colonne « ${column[1]} » n’est pas connue dans le modèle métier de cette source. Vérifiez son nom ou ajoutez-la à la couche sémantique.`;
+    }
+
+    if (/a retourné cannot_answer|returned cannot_answer/i.test(warning)) {
+      return 'Le modèle n’a pas trouvé dans la couche sémantique les informations nécessaires pour répondre.';
+    }
+
+    if (/planificateur sémantique de secours|requête de secours/i.test(warning)) {
+      return 'La requête proposée par le modèle n’a pas pu être utilisée. AskMe a créé une requête de secours à partir de la couche sémantique ; certains détails peuvent donc manquer.';
+    }
+
+    if (/narration générée par llm à partir des lignes exécutées et validées uniquement/i.test(warning)) {
+      return 'Le résumé est fondé uniquement sur les résultats SQL vérifiés.';
+    }
+
+    return warning;
+  })));
 const promptNavigationItems = computed(() =>
   displayedMessages.value
     .filter((message) => message.role === 'user')
@@ -599,6 +655,7 @@ const formatDate = (isoString?: string) => {
 };
 
 onMounted(async () => {
+  await copilot.loadProviderModelConfig();
   await copilot.loadCurrentSession();
   await copilot.loadSessions();
 });
@@ -611,6 +668,23 @@ const openAnswerInfo = (message: ChatMessage) => {
   selectedInfoMessage.value = message;
   sqlCopied.value = false;
   infoDialogOpen.value = true;
+};
+
+const submitAnswerFeedback = async (message: ChatMessage, score: 1 | -1) => {
+  const traceId = message.answerInfo?.traceId;
+  if (!traceId || feedbackSubmittingTraceId.value) return;
+
+  feedbackSubmittingTraceId.value = traceId;
+  feedbackErrorForMessage.value = '';
+  try {
+    await copilot.submitFeedback(traceId, score);
+    if (message.answerInfo) message.answerInfo.feedbackScore = score;
+    await copilot.persistActiveSession(message.answerInfo?.datasourceId);
+  } catch {
+    feedbackErrorForMessage.value = message.id;
+  } finally {
+    feedbackSubmittingTraceId.value = null;
+  }
 };
 
 const copySql = async () => {
@@ -663,12 +737,14 @@ const getMessageWarnings = (message: ChatMessage) => {
 
 const getMessageRows = (message: ChatMessage) => {
   const res = getMessageResult(message);
-  return (res?.rows as Array<Record<string, string | number>>) || message.answerInfo?.rows || [];
+  return res?.rows?.length
+    ? (res.rows as Array<Record<string, string | number>>)
+    : message.answerInfo?.rows || [];
 };
 
 const getMessageColumns = (message: ChatMessage) => {
   const res = getMessageResult(message);
-  return res?.columns || message.answerInfo?.columns || [];
+  return res?.columns?.length ? res.columns : message.answerInfo?.columns || [];
 };
 
 const getMessageChartType = (message: ChatMessage) => {
@@ -998,6 +1074,19 @@ watch(
 .answer-info-trigger:hover {
   color: var(--askme-primary);
   background: rgba(32, 242, 182, 0.1);
+}
+
+.answer-feedback {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--askme-muted);
+  font-size: 0.8rem;
+}
+
+.answer-feedback span {
+  margin-inline-end: 4px;
 }
 
 .bubble p {

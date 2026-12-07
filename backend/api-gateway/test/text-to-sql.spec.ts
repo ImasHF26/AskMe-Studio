@@ -257,8 +257,10 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     const result = await generator.generateQuery(mockUser, 'Combien de ventes ?');
 
     expect(result.status).toBe('cannot_answer');
+    expect(result.traceId).toBeTruthy();
     expect(recordMonitoringEvent).toHaveBeenCalledWith(
       expect.objectContaining({
+        traceId: result.traceId,
         userId: mockUser.id,
         eventType: 'text_to_sql',
         status: 'cannot_answer'
@@ -279,6 +281,83 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
         model: 'sql-execution'
       })
     );
+  });
+
+  it('validates multi-dimension breakdowns and year-quarter-month drill queries', () => {
+    const layer = {
+      ...sampleSemanticLayer,
+      tables: sampleSemanticLayer.tables.map((table) =>
+        table.technicalName === 'dim_date'
+          ? {
+              ...table,
+              columns: [
+                ...table.columns,
+                {
+                  id: 'scl_full_date',
+                  technicalName: 'full_date',
+                  businessName: 'Date complète',
+                  semanticType: 'date' as const,
+                  dataType: 'date',
+                  isNullable: false
+                }
+              ]
+            }
+          : table
+      )
+    };
+
+    const multiDimension = sqlGuard.validateSemanticSql(
+      'SELECT "f_ventes"."payment_method_id" AS "methode", "dim_date"."year" AS "year", COUNT(*) AS "nombre_ventes" FROM "f_ventes" JOIN "dim_date" ON "f_ventes"."date_id" = "dim_date"."date_id" GROUP BY "f_ventes"."payment_method_id", "dim_date"."year" LIMIT 20;',
+      layer
+    );
+    const timeHierarchy = sqlGuard.validateSemanticSql(
+      'SELECT EXTRACT(YEAR FROM "full_date") AS year, EXTRACT(QUARTER FROM "full_date") AS quarter, EXTRACT(MONTH FROM "full_date") AS month, COUNT(*) AS "nombre_ventes" FROM "dim_date" GROUP BY 1, 2, 3 ORDER BY year, quarter, month LIMIT 20;',
+      layer
+    );
+
+    expect(multiDimension.ok).toBe(true);
+    expect(timeHierarchy.ok).toBe(true);
+  });
+
+  it('exposes configured model IDs and enabled providers without exposing credentials', () => {
+    const envNames = [
+      'TEXT_TO_SQL_PROVIDER',
+      'TEXT_TO_SQL_OLLAMA_ENABLED',
+      'TEXT_TO_SQL_GROQ_ENABLED',
+      'TEXT_TO_SQL_OPENROUTER_ENABLED',
+      'GROQ_SQL_MODEL',
+      'OPENROUTER_SQL_MODEL',
+      'OLLAMA_SQL_MODEL',
+      'GROQ_MODEL',
+      'GROQ_NARRATIVE_MODEL'
+    ];
+    const previousEnv = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
+    Object.assign(process.env, {
+      TEXT_TO_SQL_PROVIDER: 'groq',
+      TEXT_TO_SQL_OLLAMA_ENABLED: 'true',
+      TEXT_TO_SQL_GROQ_ENABLED: 'false',
+      TEXT_TO_SQL_OPENROUTER_ENABLED: '0',
+      GROQ_SQL_MODEL: 'qwen/qwen3.8-27b',
+      OPENROUTER_SQL_MODEL: 'openai/gpt-4o-mini',
+      OLLAMA_SQL_MODEL: 'qwen2.5-coder:7b',
+      GROQ_MODEL: 'qwen/qwen3.8-27b',
+      GROQ_NARRATIVE_MODEL: 'openai/gpt-oss-120b'
+    });
+
+    try {
+      const config = (generator as any).getPublicModelConfiguration();
+
+      expect(config.defaultTextToSqlProvider).toBe('groq');
+      expect(config.enabledProviders).toEqual({ groq: false, openrouter: false, ollama: true });
+      expect(config.models.textToSql.groq).toBe('qwen/qwen3.8-27b');
+      expect(config.models.narration.groq).toBe('openai/gpt-oss-120b');
+      expect(config).not.toHaveProperty('apiKey');
+    } finally {
+      for (const [name, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
   });
 
   it('records actual LLM provider and token usage without exposing monitoring metadata in the response', async () => {
@@ -354,11 +433,276 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     }
   });
 
+  it('falls back to Groq-specific usage when standard usage is empty', async () => {
+    const previousApiKey = process.env.GROQ_API_KEY;
+    process.env.GROQ_API_KEY = 'test-key';
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: '{"sql":"SELECT 1"}' } }],
+        model: 'llama-3.1-8b-instant',
+        usage: {},
+        x_groq: { usage: { prompt_tokens: 123, completion_tokens: 17, total_tokens: 140 } }
+      })
+    } as Response);
+
+    try {
+      const completion = await (generator as any).callGroqTextToSql('llama-test', 'system', 'user');
+
+      expect(completion).toEqual(
+        expect.objectContaining({
+          inputTokens: 123,
+          outputTokens: 17,
+          totalTokens: 140,
+          usageReported: true
+        })
+      );
+    } finally {
+      fetchSpy.mockRestore();
+      if (previousApiKey === undefined) delete process.env.GROQ_API_KEY;
+      else process.env.GROQ_API_KEY = previousApiKey;
+    }
+  });
+
   it('should detect business intent correctly for revenue queries', () => {
     const intent = (generator as any).detectBusinessIntent('Quel est le chiffre d affaires par client ?');
     expect(intent).toBeDefined();
     expect(intent.metric).toBeDefined();
     expect(intent.entity).toBe('client');
+  });
+
+  it('recommends pie for a requested donut or composition breakdown', () => {
+    const inferChartType = (generator as any).inferChartTypeFromSignals.bind(generator);
+    const data = {
+      intent: 'breakdown',
+      hasDimension: true,
+      columns: ['produit', 'chiffre_affaires'],
+      rows: [
+        { produit: 'A', chiffre_affaires: 60 },
+        { produit: 'B', chiffre_affaires: 40 }
+      ]
+    };
+
+    expect(inferChartType({ ...data, question: 'Montre les ventes par produit en donut' })).toBe('pie');
+    expect(inferChartType({ ...data, question: 'Montre la répartition des ventes par produit' })).toBe('pie');
+    expect(inferChartType({ ...data, question: 'Compare les ventes par catégorie' })).toBe('bar');
+  });
+
+  it('does not treat product sales distributions as record-list requests', () => {
+    expect((generator as any).isListRecordsQuestion('donne moi distribution des ventes par produits et par annee')).toBe(false);
+    expect((generator as any).isListRecordsQuestion('donne moi la liste des produits')).toBe(true);
+
+    const dimensionsOnlyLayer = {
+      ...sampleSemanticLayer,
+      tables: sampleSemanticLayer.tables.filter((table) => table.tableType !== 'fact')
+    };
+    expect(
+      generator.buildSemanticQueryPlan(
+        'donne moi distribution des ventes par produits et par annee',
+        dimensionsOnlyLayer
+      )
+    ).toBeNull();
+  });
+
+  it('keeps the sales fact and both requested dimensions in the SQL prompt context', () => {
+    const salesFact = sampleSemanticLayer.tables.find((table) => table.tableType === 'fact')!;
+    const layer: SemanticLayerResponse = {
+      ...sampleSemanticLayer,
+      tables: [
+        {
+          ...salesFact,
+          columns: [
+            ...salesFact.columns,
+            {
+              id: 'scl_product_fk',
+              technicalName: 'product_id',
+              businessName: 'ID Produit',
+              semanticType: 'identifier',
+              dataType: 'integer',
+              isNullable: false,
+              isForeignKey: true
+            },
+            {
+              id: 'scl_store_fk',
+              technicalName: 'store_id',
+              businessName: 'ID Magasin',
+              semanticType: 'identifier',
+              dataType: 'integer',
+              isNullable: false,
+              isForeignKey: true
+            }
+          ]
+        },
+        {
+          id: 'stb_products',
+          technicalName: 'dim_product',
+          businessName: 'Dim Produit',
+          description: 'Catalogue des produits',
+          tableType: 'dimension',
+          columns: [
+            {
+              id: 'scl_product_id',
+              technicalName: 'product_id',
+              businessName: 'ID Produit',
+              semanticType: 'identifier',
+              dataType: 'integer',
+              isNullable: false
+            },
+            {
+              id: 'scl_product_name',
+              technicalName: 'product_name',
+              businessName: 'Nom Produit',
+              semanticType: 'dimension',
+              dataType: 'varchar',
+              isNullable: false
+            }
+          ]
+        },
+        {
+          id: 'stb_stores',
+          technicalName: 'dim_store',
+          businessName: 'Dim Store',
+          description: 'Magasins',
+          tableType: 'dimension',
+          columns: [
+            {
+              id: 'scl_store_id',
+              technicalName: 'store_id',
+              businessName: 'ID Magasin',
+              semanticType: 'identifier',
+              dataType: 'integer',
+              isNullable: false
+            },
+            {
+              id: 'scl_store_name',
+              technicalName: 'store_name',
+              businessName: 'Nom Magasin',
+              semanticType: 'dimension',
+              dataType: 'varchar',
+              isNullable: false
+            }
+          ]
+        },
+        sampleSemanticLayer.tables.find((table) => table.technicalName === 'dim_date')!
+      ],
+      relationships: [
+        ...(sampleSemanticLayer.relationships || []),
+        {
+          fromTableTechnicalName: 'f_ventes',
+          fromColumnTechnicalName: 'product_id',
+          toTableTechnicalName: 'dim_product',
+          toColumnTechnicalName: 'product_id',
+          joinType: 'inner',
+          cardinality: 'n:1',
+          confidence: 0.98
+        },
+        {
+          fromTableTechnicalName: 'f_ventes',
+          fromColumnTechnicalName: 'store_id',
+          toTableTechnicalName: 'dim_store',
+          toColumnTechnicalName: 'store_id',
+          joinType: 'inner',
+          cardinality: 'n:1',
+          confidence: 0.98
+        }
+      ]
+    };
+    const context = (generator as any).buildTextToSqlPromptContext(
+      'donne moi distribution des ventes par produits et par magasin',
+      layer,
+      []
+    );
+
+    expect(context.tables.map((table: { technicalName: string }) => table.technicalName)).toEqual(
+      expect.arrayContaining(['f_ventes', 'dim_product', 'dim_store'])
+    );
+    expect(context.relationships).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ toTableTechnicalName: 'dim_product' }),
+        expect.objectContaining({ toTableTechnicalName: 'dim_store' })
+      ])
+    );
+    const multiDimensionPlan = generator.buildSemanticQueryPlan(
+      'donne moi distribution des ventes par produits et par magasin',
+      layer
+    );
+    expect(multiDimensionPlan?.sql).toContain('"dim_product"."product_name"');
+    expect(multiDimensionPlan?.sql).toContain('"dim_store"."store_name"');
+    expect(multiDimensionPlan?.sql).toContain('GROUP BY');
+
+    const dateTable = layer.tables.find((table) => table.technicalName === 'dim_date')!;
+    const distractorTables = Array.from({ length: 5 }, (_, index) => ({
+      id: `stb_extra_${index}`,
+      technicalName: `dim_extra_${index}`,
+      businessName: `Extra Dimension ${index}`,
+      description: 'Unrelated attributes',
+      tableType: 'dimension' as const,
+      columns: [
+        {
+          id: `scl_extra_id_${index}`,
+          technicalName: `extra_${index}_id`,
+          businessName: 'ID',
+          semanticType: 'identifier' as const,
+          dataType: 'integer',
+          isNullable: false
+        },
+        {
+          id: `scl_extra_label_${index}`,
+          technicalName: `extra_${index}_label`,
+          businessName: 'Label',
+          semanticType: 'dimension' as const,
+          dataType: 'varchar',
+          isNullable: false
+        }
+      ]
+    }));
+    const crowdedLayer: SemanticLayerResponse = {
+      ...layer,
+      tables: [
+        ...layer.tables.filter((table) => table.technicalName !== 'dim_date'),
+        ...distractorTables,
+        {
+          ...dateTable,
+          businessName: 'Calendar',
+          description: 'Calendar dimension',
+          columns: dateTable.columns.map((column) =>
+            column.technicalName === 'year'
+              ? { ...column, businessName: 'Year' }
+              : column.technicalName === 'month'
+                ? { ...column, businessName: 'Month' }
+                : column
+          )
+        }
+      ]
+    };
+    const timeContext = (generator as any).buildTextToSqlPromptContext(
+      'donne moi distribution des ventes par produits et par annee',
+      crowdedLayer,
+      []
+    );
+    expect(timeContext.tables.map((table: { technicalName: string }) => table.technicalName)).toEqual(
+      expect.arrayContaining(['f_ventes', 'dim_product', 'dim_date'])
+    );
+    expect(
+      timeContext.tables
+        .find((table: { technicalName: string }) => table.technicalName === 'dim_date')
+        ?.columns.map((column: { technicalName: string }) => column.technicalName)
+    ).toContain('year');
+    expect(timeContext.relationships).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          fromTableTechnicalName: 'f_ventes',
+          toTableTechnicalName: 'dim_date'
+        })
+      ])
+    );
+
+    const incompleteLlmPlan = (generator as any).buildSemanticQueryPlanFromSql(
+      'donne moi distribution des ventes par produits et par magasin',
+      'SELECT "dim_product"."product_name" AS "product", SUM("f_ventes"."montant_total") AS "sales" FROM "f_ventes" JOIN "dim_product" ON "f_ventes"."product_id" = "dim_product"."product_id" GROUP BY "dim_product"."product_name" LIMIT 100;',
+      layer
+    );
+    expect(incompleteLlmPlan).toBeUndefined();
   });
 
   it('should build a deterministic semantic query plan from business intent', () => {
@@ -374,6 +718,38 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     expect(plan?.sql).toContain('montant_total');
     expect(plan?.sql).toContain('GROUP BY');
     expect(plan?.sql).toContain('LIMIT');
+  });
+
+  it('does not label a quantity sum as revenue when the semantic layer has no revenue measure', () => {
+    const factTable = sampleSemanticLayer.tables.find((table) => table.tableType === 'fact')!;
+    const layerWithoutRevenue: SemanticLayerResponse = {
+      ...sampleSemanticLayer,
+      kpis: [],
+      tables: sampleSemanticLayer.tables.map((table) =>
+        table.technicalName === factTable.technicalName
+          ? {
+              ...table,
+              columns: [
+                ...table.columns.filter((column) => column.technicalName !== 'montant_total'),
+                {
+                  id: 'scl_quantity',
+                  technicalName: 'quantity',
+                  businessName: 'Quantity',
+                  semanticType: 'measure' as const,
+                  dataType: 'numeric',
+                  isNullable: false
+                }
+              ]
+            }
+          : table
+      )
+    };
+    const question = 'Quel est le chiffre d affaires par client ?';
+    const incorrectSql =
+      'SELECT "dim_client"."nom_client" AS "client", SUM("f_ventes"."quantity") AS "chiffre_affaires" FROM "f_ventes" JOIN "dim_client" ON "f_ventes"."id_client" = "dim_client"."id" GROUP BY "dim_client"."nom_client" LIMIT 20;';
+
+    expect(generator.buildSemanticQueryPlan(question, layerWithoutRevenue)).toBeNull();
+    expect((generator as any).buildSemanticQueryPlanFromSql(question, incorrectSql, layerWithoutRevenue)).toBeUndefined();
   });
 
   it('should generate query successfully in static mode without external LLM', async () => {
@@ -413,6 +789,7 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
       connectionConfig: {},
       createdAt: new Date().toISOString()
     });
+
     semanticModeling.inMemorySemantic[`${mockUser.id}::ds_groq`] = sampleSemanticLayer;
     const llmPlanSpy = jest.spyOn(generator as any, 'buildLlmSemanticQueryPlan').mockResolvedValue({
       warnings: [],
@@ -435,6 +812,67 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
         outputTokens: 17
       })
     );
+  });
+
+  it('does not present unverified model explanations as facts when falling back to semantic SQL', async () => {
+    const previousEnabled = process.env.TEXT_TO_SQL_GROQ_ENABLED;
+    process.env.TEXT_TO_SQL_GROQ_ENABLED = 'true';
+    datasourceManager.inMemoryDatasources.push({
+      id: 'ds_groq_fallback',
+      name: 'Data Warehouse',
+      type: 'postgresql',
+      userId: mockUser.id,
+      encryptedCredentials: '',
+      connectionConfig: {},
+      createdAt: new Date().toISOString()
+    });
+    semanticModeling.inMemorySemantic[`${mockUser.id}::ds_groq_fallback`] = sampleSemanticLayer;
+    const candidateSpy = jest.spyOn(generator as any, 'requestLlmSqlCandidate').mockResolvedValue({
+      provider: 'groq',
+      model: 'qwen/qwen3.8-27b',
+      requestCompleted: true,
+      sql: '',
+      warnings: [
+        'La table dim_date est manquante dans le contexte.',
+        'Le modèle indique qu’il ne peut pas répondre avec les informations sémantiques disponibles.'
+      ]
+    });
+
+    try {
+      const result = await generator.generateQuery(mockUser, 'Total des ventes', 'ds_groq_fallback', 'groq');
+
+      expect(result.status).toBe('ok');
+      expect(result.warnings).toContain(
+        'Le modèle Text-to-SQL n’a pas fourni de SQL exploitable ; AskMe a généré une requête de secours à partir de la couche sémantique.'
+      );
+      expect(result.warnings.join(' ')).not.toContain('dim_date est manquante');
+      expect(result.warnings.join(' ')).not.toContain('ne peut pas répondre avec les informations sémantiques');
+      expect(candidateSpy).toHaveBeenCalled();
+    } finally {
+      candidateSpy.mockRestore();
+      if (previousEnabled === undefined) delete process.env.TEXT_TO_SQL_GROQ_ENABLED;
+      else process.env.TEXT_TO_SQL_GROQ_ENABLED = previousEnabled;
+    }
+  });
+
+  it('does not report a provider as used when its API key is missing', async () => {
+    const previousApiKey = process.env.GROQ_API_KEY;
+    process.env.GROQ_API_KEY = 'change-me';
+
+    try {
+      const result = await (generator as any).buildLlmSemanticQueryPlan(
+        'Total des ventes',
+        sampleSemanticLayer,
+        [],
+        'groq'
+      );
+
+      expect(result).not.toHaveProperty('provider');
+      expect(result.warnings.join(' ')).toContain('GROQ_API_KEY is not configured');
+    } finally {
+      if (previousApiKey === undefined) delete process.env.GROQ_API_KEY;
+      else process.env.GROQ_API_KEY = previousApiKey;
+    }
   });
 
   it('should reject out of scope / creative requests gracefully', async () => {

@@ -56,7 +56,7 @@
             <p class="control-label">{{ t('workspace.providerTitle') }}</p>
             <v-select
               v-model="selectedTextToSqlProvider"
-              :items="textToSqlProviderItems"
+              :items="copilot.textToSqlProviderItems"
               item-title="label"
               item-value="value"
               density="compact"
@@ -139,13 +139,6 @@ const selectedDatasourceId = computed({
     datasource.setSelected(value);
   }
 });
-const textToSqlProviderItems: Array<{ label: string; value: TextToSqlProvider }> = [
-  { label: 'Groq', value: 'groq' },
-  { label: 'OpenRouter', value: 'openrouter' },
-  { label: 'Ollama local', value: 'ollama' },
-  { label: 'Auto', value: 'auto' },
-  { label: 'Static', value: 'static' }
-];
 const selectedTextToSqlProvider = computed<TextToSqlProvider>({
   get: () => copilot.textToSqlProvider,
   set: (provider) => copilot.setTextToSqlProvider(provider)
@@ -167,6 +160,7 @@ const onSessionSelected = () => {
 };
 
 onMounted(async () => {
+  await copilot.loadProviderModelConfig();
   if (!datasource.items.length) {
     await datasource.fetchAll();
   }
