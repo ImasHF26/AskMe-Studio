@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Headers, Query, Param } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Body, Headers, NotFoundException, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AppService } from '../app.service';
 import { AIMonitoringService } from './ai-monitoring.service';
@@ -42,6 +42,26 @@ export class AIMonitoringController {
     return this.monitoringService.getQueryAnalytics(period || '7d');
   }
 
+  @Get('/performance')
+  @ApiOperation({ summary: 'Récupérer les métriques de performance et latence (P50, P95, P99)' })
+  async getPerformance(
+    @Headers('authorization') authorization: string | undefined,
+    @Query('period') period: string | undefined
+  ) {
+    this.appService.requireAuthUser(this.extractBearer(authorization));
+    return this.monitoringService.getPerformanceMetrics(period || '7d');
+  }
+
+  @Get('/cost-metrics')
+  @ApiOperation({ summary: 'Récupérer les métriques de coût et consommation de tokens' })
+  async getCostMetrics(
+    @Headers('authorization') authorization: string | undefined,
+    @Query('period') period: string | undefined
+  ) {
+    this.appService.requireAuthUser(this.extractBearer(authorization));
+    return this.monitoringService.getCostMetrics(period || '7d');
+  }
+
   @Get('/feedback')
   @ApiOperation({ summary: 'Récupérer les statistiques de satisfaction et feedback' })
   async getFeedback(
@@ -69,8 +89,12 @@ export class AIMonitoringController {
     @Headers('authorization') authorization: string | undefined,
     @Body() body: { traceId: string; score: number }
   ) {
-    this.appService.requireAuthUser(this.extractBearer(authorization));
-    await this.monitoringService.recordUserFeedback(body.traceId, body.score);
+    const user = this.appService.requireAuthUser(this.extractBearer(authorization));
+    if (typeof body?.traceId !== 'string' || !body.traceId.trim() || ![1, -1].includes(body.score)) {
+      throw new BadRequestException('Le feedback doit inclure un identifiant de trace et une note de 1 ou -1.');
+    }
+    const recorded = await this.monitoringService.recordUserFeedback(body.traceId.trim(), body.score, user.id);
+    if (!recorded) throw new NotFoundException('Cette réponse ne peut pas être évaluée.');
     return { success: true };
   }
 

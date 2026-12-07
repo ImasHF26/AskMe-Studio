@@ -30,13 +30,18 @@ Base path: `/api/v1`
 - `POST /semantic/:datasourceId/synonyms`
 
 ## 5) Copilot + Query Playground
+- `GET /copilot/providers` (authenticated; returns configured public model IDs for Text-to-SQL, semantic modeling, and narration)
 - `POST /copilot/query/generate`
 - `POST /copilot/query/validate`
 - `POST /copilot/query/execute`
 - `POST /copilot/chart/recommend`
 - `POST /copilot/narrative/generate`
 
-## 6) Dashboards
+## 6) AI Monitoring and Feedback
+- `GET /monitoring/feedback` returns the positive/negative rating counts and satisfaction rate for the requested period.
+- `POST /monitoring/feedback` accepts `{ "traceId": "...", "score": 1 }` for helpful or `{ "traceId": "...", "score": -1 }` for not helpful. A rating is scoped to the authenticated user's Text-to-SQL trace.
+
+## 7) Dashboards
 - `GET /dashboards`
 - `POST /dashboards`
 - `GET /dashboards/:id`
@@ -46,11 +51,11 @@ Base path: `/api/v1`
 - `PUT /dashboards/:id/widgets/:widgetId`
 - `DELETE /dashboards/:id/widgets/:widgetId`
 
-## 7) Analytics
+## 8) Analytics
 - `POST /analytics/anomalies/detect`
 - `POST /analytics/forecast`
 
-## 8) Standard Response Envelope
+## 9) Standard Response Envelope
 ```json
 {
   "success": true,
@@ -63,7 +68,7 @@ Base path: `/api/v1`
 }
 ```
 
-## 9) Role Access Matrix
+## 10) Role Access Matrix
 - `Admin`: full access
 - `Analyst`: all except user/role management
 - `Viewer`: read dashboards, run approved saved queries

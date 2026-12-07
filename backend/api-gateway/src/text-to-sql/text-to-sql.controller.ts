@@ -9,6 +9,13 @@ import { ExecuteQueryDto, GenerateQueryDto, SaveChatSessionDto } from './dto/tex
 export class TextToSqlController {
   constructor(private readonly appService: AppService) {}
 
+  @Get('/api/v1/copilot/providers')
+  @ApiOperation({ summary: 'Récupérer les modèles configurés pour le Copilot' })
+  async getProviderConfiguration(@Headers('authorization') authorization: string | undefined) {
+    this.appService.requireAuthUser(this.extractBearer(authorization));
+    return this.appService.textToSql.getPublicModelConfiguration();
+  }
+
   @Post('/api/v1/copilot/query/generate')
   @ApiOperation({ summary: 'Générer une requête SQL sécurisée et validée à partir d’une question en langage naturel' })
   @ApiHeader({ name: 'x-session-id', required: false, description: 'ID de session conversationnelle' })

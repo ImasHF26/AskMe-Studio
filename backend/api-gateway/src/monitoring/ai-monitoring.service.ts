@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../common/database/database.service';
 import { newId } from '../common/utils/id.utils';
 
@@ -21,10 +21,37 @@ export interface AIMonitoringEventInput {
   feedbackScore?: number; // 1 for positive, -1 for negative
   errorCategory?: string;
   metadata?: Record<string, unknown>;
+  sessionId?: string; // For per-session cost tracking
+}
+
+interface StoredAIMonitoringEvent {
+  id: string;
+  traceId: string;
+  userId: string;
+  provider: string;
+  model: string;
+  eventType: AIMonitoringEventInput['eventType'];
+  status: AIMonitoringEventInput['status'];
+  responseTimeMs: number;
+  llmLatencyMs: number;
+  sqlExecutionTimeMs: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  estimatedCost: number | null;
+  sqlStatus: string;
+  semanticContextStatus: string;
+  feedbackScore: number | null;
+  errorCategory: string | null;
+  sessionId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: Date;
 }
 
 @Injectable()
 export class AIMonitoringService {
+  private readonly memoryEvents: StoredAIMonitoringEvent[] = [];
+
   constructor(private readonly database: DatabaseService) {}
 
   private getModelCostPerThousandTokens(provider: string, model: string): { inputPer1k: number; outputPer1k: number } {
@@ -53,8 +80,6 @@ export class AIMonitoringService {
   }
 
   public async recordEvent(input: AIMonitoringEventInput): Promise<void> {
-    if (!this.database.dbReady || !this.database.pool) return;
-
     try {
       const traceId = input.traceId || newId('trace');
       const userId = input.userId || 'system';
@@ -65,38 +90,307 @@ export class AIMonitoringService {
           ? input.estimatedCost
           : this.calculateEstimatedCost(provider, model, input.inputTokens || 0, input.outputTokens || 0);
 
+      const event: StoredAIMonitoringEvent = {
+        id: newId('evt'),
+        traceId,
+        userId,
+        provider,
+        model,
+        eventType: input.eventType,
+        status: input.status,
+        responseTimeMs: input.responseTimeMs || 0,
+        llmLatencyMs: input.llmLatencyMs || 0,
+        sqlExecutionTimeMs: input.sqlExecutionTimeMs || 0,
+        inputTokens: input.inputTokens || 0,
+        outputTokens: input.outputTokens || 0,
+        totalTokens: input.totalTokens || (input.inputTokens || 0) + (input.outputTokens || 0),
+        estimatedCost: estimatedCost !== undefined ? estimatedCost : null,
+        sqlStatus: input.sqlStatus || 'none',
+        semanticContextStatus: input.semanticContextStatus || 'ok',
+        feedbackScore: input.feedbackScore !== undefined ? input.feedbackScore : null,
+        errorCategory: input.errorCategory || null,
+        sessionId: input.sessionId || null,
+        metadata: input.metadata || {},
+        createdAt: new Date()
+      };
+
+      if (!this.database.dbReady || !this.database.pool) {
+        this.memoryEvents.push(event);
+        if (this.memoryEvents.length > 5000) this.memoryEvents.shift();
+        return;
+      }
+
       await this.database.pool.query(
         `INSERT INTO ai_monitoring_events (
           id, trace_id, user_id, provider, model, event_type, status,
           response_time_ms, llm_latency_ms, sql_execution_time_ms,
           input_tokens, output_tokens, total_tokens, estimated_cost,
-          sql_status, semantic_context_status, feedback_score, error_category, metadata
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+          sql_status, semantic_context_status, feedback_score, error_category, session_id, metadata
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
         [
-          newId('evt'),
-          traceId,
-          userId,
-          provider,
-          model,
-          input.eventType,
-          input.status,
-          input.responseTimeMs || 0,
-          input.llmLatencyMs || 0,
-          input.sqlExecutionTimeMs || 0,
-          input.inputTokens || 0,
-          input.outputTokens || 0,
-          input.totalTokens || (input.inputTokens || 0) + (input.outputTokens || 0),
-          estimatedCost !== undefined ? estimatedCost : null,
-          input.sqlStatus || 'none',
-          input.semanticContextStatus || 'ok',
-          input.feedbackScore !== undefined ? input.feedbackScore : null,
-          input.errorCategory || null,
-          JSON.stringify(input.metadata || {})
+          event.id,
+          event.traceId,
+          event.userId,
+          event.provider,
+          event.model,
+          event.eventType,
+          event.status,
+          event.responseTimeMs,
+          event.llmLatencyMs,
+          event.sqlExecutionTimeMs,
+          event.inputTokens,
+          event.outputTokens,
+          event.totalTokens,
+          event.estimatedCost,
+          event.sqlStatus,
+          event.semanticContextStatus,
+          event.feedbackScore,
+          event.errorCategory,
+          event.sessionId,
+          JSON.stringify(event.metadata)
         ]
       );
     } catch (error) {
       console.warn(`[ai-monitoring] Failed to record event: ${error instanceof Error ? error.message : 'unknown error'}`);
     }
+  }
+
+  private getMemoryEvents(period: string): StoredAIMonitoringEvent[] {
+    if (period === 'all') return this.memoryEvents;
+
+    const cutoff = new Date();
+    if (period === '24h') {
+      cutoff.setHours(cutoff.getHours() - 24);
+    } else if (period === '30d') {
+      cutoff.setDate(cutoff.getDate() - 30);
+    } else {
+      cutoff.setDate(cutoff.getDate() - 7);
+    }
+
+    return this.memoryEvents.filter((event) => event.createdAt >= cutoff);
+  }
+
+  private getMemoryPerformanceMetrics(period: string) {
+    const events = this.getMemoryEvents(period);
+    const responseTimes = events.map((event) => event.responseTimeMs).filter((time) => time > 0).sort((a, b) => a - b);
+    const percentile = (p: number) =>
+      responseTimes.length > 0 ? responseTimes[Math.min(Math.floor(responseTimes.length * p), responseTimes.length - 1)] : 0;
+    const sqlEvents = events.filter((event) => event.eventType === 'text_to_sql');
+    const average = (select: (event: StoredAIMonitoringEvent) => number) =>
+      sqlEvents.length > 0 ? Math.round(sqlEvents.reduce((sum, event) => sum + select(event), 0) / sqlEvents.length) : 0;
+    const modelGroups = new Map<string, StoredAIMonitoringEvent[]>();
+
+    for (const event of sqlEvents) {
+      const key = `${event.provider}\u0000${event.model}`;
+      modelGroups.set(key, [...(modelGroups.get(key) || []), event]);
+    }
+
+    return {
+      averageLatencyMs: average((event) => event.responseTimeMs),
+      p50LatencyMs: percentile(0.5),
+      p95LatencyMs: percentile(0.95),
+      p99LatencyMs: percentile(0.99),
+      averageLlmLatencyMs: average((event) => event.llmLatencyMs),
+      averageSqlExecutionTimeMs: average((event) => event.sqlExecutionTimeMs),
+      modelPerformance: Array.from(modelGroups.values())
+        .map((group) => ({
+          model: group[0].model,
+          provider: group[0].provider,
+          requestCount: group.length,
+          avgResponseMs: Math.round(group.reduce((sum, event) => sum + event.responseTimeMs, 0) / group.length),
+          avgLlmLatencyMs: Math.round(group.reduce((sum, event) => sum + event.llmLatencyMs, 0) / group.length),
+          avgSqlExecutionMs: Math.round(group.reduce((sum, event) => sum + event.sqlExecutionTimeMs, 0) / group.length)
+        }))
+        .sort((a, b) => b.requestCount - a.requestCount),
+      persistence: 'memory'
+    };
+  }
+
+  private getMemoryCostMetrics(period: string) {
+    const events = this.getMemoryEvents(period).filter(
+      (event) => event.eventType === 'text_to_sql' && event.provider !== 'ollama'
+    );
+    const totalInputTokens = events.reduce((sum, event) => sum + event.inputTokens, 0);
+    const totalOutputTokens = events.reduce((sum, event) => sum + event.outputTokens, 0);
+    const totalTokens = events.reduce((sum, event) => sum + event.totalTokens, 0);
+    const totalCost = events.reduce((sum, event) => sum + (event.estimatedCost || 0), 0);
+    const groupBy = <T>(keyFor: (event: StoredAIMonitoringEvent) => string, mapGroup: (key: string, group: StoredAIMonitoringEvent[]) => T) => {
+      const groups = new Map<string, StoredAIMonitoringEvent[]>();
+      for (const event of events) {
+        const key = keyFor(event);
+        groups.set(key, [...(groups.get(key) || []), event]);
+      }
+      return Array.from(groups, ([key, group]) => mapGroup(key, group));
+    };
+
+    const costPerUser = groupBy(
+      (event) => event.userId,
+      (userId, group) => ({
+        userId,
+        costUsd: Number(group.reduce((sum, event) => sum + (event.estimatedCost || 0), 0).toFixed(4)),
+        inputTokens: group.reduce((sum, event) => sum + event.inputTokens, 0),
+        outputTokens: group.reduce((sum, event) => sum + event.outputTokens, 0),
+        requestCount: group.length
+      })
+    ).sort((a, b) => b.costUsd - a.costUsd);
+    const costPerModel = groupBy(
+      (event) => `${event.provider}\u0000${event.model}`,
+      (_, group) => ({
+        provider: group[0].provider,
+        model: group[0].model,
+        costUsd: Number(group.reduce((sum, event) => sum + (event.estimatedCost || 0), 0).toFixed(4)),
+        inputTokens: group.reduce((sum, event) => sum + event.inputTokens, 0),
+        outputTokens: group.reduce((sum, event) => sum + event.outputTokens, 0),
+        requestCount: group.length
+      })
+    ).sort((a, b) => b.costUsd - a.costUsd);
+    const costPerSession = groupBy(
+      (event) => (event.sessionId ? `${event.sessionId}\u0000${event.userId}` : ''),
+      (key, group) => {
+        const [sessionId, userId] = key.split('\u0000');
+        const start = Math.min(...group.map((event) => event.createdAt.getTime()));
+        const end = Math.max(...group.map((event) => event.createdAt.getTime()));
+        return {
+          sessionId,
+          userId,
+          costUsd: Number(group.reduce((sum, event) => sum + (event.estimatedCost || 0), 0).toFixed(4)),
+          totalTokens: group.reduce((sum, event) => sum + event.totalTokens, 0),
+          requestCount: group.length,
+          sessionStart: new Date(start).toISOString(),
+          sessionEnd: new Date(end).toISOString(),
+          durationMinutes: Math.round((end - start) / 60000)
+        };
+      }
+    )
+      .filter((session) => session.sessionId)
+      .sort((a, b) => b.costUsd - a.costUsd);
+
+    return {
+      totalCostUsd: Number(totalCost.toFixed(4)),
+      costPerRequest: events.length > 0 ? Number((totalCost / events.length).toFixed(6)) : 0,
+      costPerUser,
+      costPerModel,
+      costPerSession,
+      tokenMetrics: {
+        totalInputTokens,
+        totalOutputTokens,
+        totalTokens,
+        avgInputTokensPerRequest: events.length > 0 ? Math.round(totalInputTokens / events.length) : 0,
+        avgOutputTokensPerRequest: events.length > 0 ? Math.round(totalOutputTokens / events.length) : 0
+      },
+      persistence: 'memory'
+    };
+  }
+
+  private getMemoryOverview(period: string) {
+    const events = this.getMemoryEvents(period);
+    const questions = events.filter((event) => event.eventType === 'text_to_sql');
+    const successfulExecutions = events.filter(
+      (event) => event.eventType === 'sql_execution' && event.status === 'success'
+    ).length;
+    const responseTimes = events.map((event) => event.responseTimeMs).sort((a, b) => a - b);
+    const totalTokens = events.reduce((sum, event) => sum + event.totalTokens, 0);
+    const totalCost = events.reduce((sum, event) => sum + (event.estimatedCost || 0), 0);
+    return {
+      totalQuestions: questions.length,
+      successRate: questions.length > 0 ? Number(((successfulExecutions / questions.length) * 100).toFixed(1)) : 0,
+      averageResponseTimeMs: events.length > 0 ? Math.round(events.reduce((sum, event) => sum + event.responseTimeMs, 0) / events.length) : 0,
+      p95ResponseTimeMs:
+        responseTimes.length > 0 ? responseTimes[Math.min(Math.floor(responseTimes.length * 0.95), responseTimes.length - 1)] : 0,
+      totalTokens,
+      usageNotReportedCount: questions.filter(
+        (event) =>
+          ['groq', 'openrouter', 'ollama'].includes(event.provider) && event.metadata.usageReported !== true
+      ).length,
+      totalErrors: events.filter((event) =>
+        ['error', 'validation_error', 'execution_error'].includes(event.status)
+      ).length,
+      estimatedCostUsd: Number(totalCost.toFixed(4)),
+      persistence: 'memory'
+    };
+  }
+
+  private getMemoryLlmAnalytics(period: string) {
+    const events = this.getMemoryEvents(period).filter(
+      (event) =>
+        event.eventType === 'text_to_sql' && ['groq', 'openrouter', 'ollama'].includes(event.provider)
+    );
+    const groupBy = (keyFor: (event: StoredAIMonitoringEvent) => string) => {
+      const groups = new Map<string, StoredAIMonitoringEvent[]>();
+      for (const event of events) {
+        const key = keyFor(event);
+        groups.set(key, [...(groups.get(key) || []), event]);
+      }
+      return groups;
+    };
+    const summarize = (group: StoredAIMonitoringEvent[]) => ({
+      requests: group.length,
+      tokens: group.reduce((sum, event) => sum + event.totalTokens, 0),
+      usageNotReportedRequests: group.filter((event) => event.metadata.usageReported !== true).length,
+      costUsd: Number(group.reduce((sum, event) => sum + (event.estimatedCost || 0), 0).toFixed(4)),
+      avgLatencyMs: Math.round(group.reduce((sum, event) => sum + event.llmLatencyMs, 0) / group.length)
+    });
+
+    return {
+      providers: Array.from(groupBy((event) => event.provider), ([provider, group]) => ({
+        provider,
+        ...summarize(group)
+      })),
+      models: Array.from(groupBy((event) => `${event.provider}\u0000${event.model}`), ([key, group]) => {
+        const [provider, model] = key.split('\u0000');
+        return { provider, model, ...summarize(group) };
+      })
+    };
+  }
+
+  private getMemoryQueryAnalytics(period: string) {
+    const events = this.getMemoryEvents(period);
+    return {
+      sqlGenerated: events.filter((event) => event.eventType === 'text_to_sql' && event.sqlStatus !== 'none').length,
+      sqlValidated: events.filter((event) => event.eventType === 'text_to_sql' && event.sqlStatus === 'valid').length,
+      sqlExecuted: events.filter((event) => event.eventType === 'sql_execution' && event.status === 'success').length,
+      sqlErrors: events.filter(
+        (event) => event.eventType === 'sql_execution' && ['error', 'execution_error'].includes(event.status)
+      ).length,
+      rejectedQueries: events.filter((event) => event.status === 'rejected').length,
+      emptyResults: events.filter(
+        (event) => event.metadata.emptyResult === true || event.metadata.emptyResult === 'true'
+      ).length
+    };
+  }
+
+  private getMemoryFeedbackAnalytics(period: string) {
+    const feedbackEvents = this.getMemoryEvents(period).filter((event) => event.feedbackScore !== null);
+    const positive = feedbackEvents.filter((event) => event.feedbackScore === 1).length;
+    const negative = feedbackEvents.filter((event) => event.feedbackScore === -1).length;
+    const total = positive + negative;
+    return { positive, negative, total, satisfactionRate: total > 0 ? Number(((positive / total) * 100).toFixed(1)) : 0 };
+  }
+
+  private getMemoryHistory(period: string, limit: number) {
+    return this.getMemoryEvents(period)
+      .slice()
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map((event) => ({
+        id: event.id,
+        traceId: event.traceId,
+        userId: event.userId,
+        provider: event.provider,
+        model: event.model,
+        eventType: event.eventType,
+        status: event.status,
+        responseTimeMs: event.responseTimeMs,
+        llmLatencyMs: event.llmLatencyMs,
+        sqlExecutionTimeMs: event.sqlExecutionTimeMs,
+        totalTokens: event.totalTokens,
+        estimatedCostUsd: event.estimatedCost !== null ? Number(event.estimatedCost.toFixed(4)) : null,
+        sqlStatus: event.sqlStatus,
+        feedbackScore: event.feedbackScore,
+        errorCategory: event.errorCategory,
+        createdAt: event.createdAt,
+        metadata: event.metadata
+      }));
   }
 
   private getTimeFilterClause(period = '7d'): { clause: string; params: any[] } {
@@ -115,19 +409,197 @@ export class AIMonitoringService {
     return { clause: 'created_at >= $1', params: [cutoff.toISOString()] };
   }
 
+  private async computePercentiles(period: string): Promise<{p50: number; p95: number; p99: number}> {
+    if (!this.database.dbReady || !this.database.pool) return { p50: 0, p95: 0, p99: 0 };
+
+    const tf = this.getTimeFilterClause(period);
+    const query = `
+      SELECT response_time_ms, llm_latency_ms, sql_execution_time_ms
+      FROM ai_monitoring_events
+      WHERE ${tf.clause} AND response_time_ms > 0
+      ORDER BY response_time_ms ASC
+    `;
+    const res = await this.database.pool.query(query, tf.params);
+    const responseTimes = res.rows.map((r) => Number(r.response_time_ms || 0));
+
+    const percentile = (arr: number[], p: number): number => {
+      if (arr.length === 0) return 0;
+      const idx = Math.floor(arr.length * p);
+      return arr[Math.min(idx, arr.length - 1)];
+    };
+
+    return {
+      p50: percentile(responseTimes, 0.5),
+      p95: percentile(responseTimes, 0.95),
+      p99: percentile(responseTimes, 0.99)
+    };
+  }
+
+  public async getPerformanceMetrics(period = '7d') {
+    if (!this.database.dbReady || !this.database.pool) {
+      return this.getMemoryPerformanceMetrics(period);
+    }
+
+    const tf = this.getTimeFilterClause(period);
+    const percentiles = await this.computePercentiles(period);
+
+    // Model-specific performance
+    const modelQuery = `
+      SELECT model, provider,
+             COUNT(*) as request_count,
+             AVG(response_time_ms) as avg_response_ms,
+             AVG(llm_latency_ms) as avg_llm_ms,
+             AVG(sql_execution_time_ms) as avg_sql_ms
+      FROM ai_monitoring_events
+      WHERE ${tf.clause} AND event_type = 'text_to_sql'
+      GROUP BY model, provider
+      ORDER BY request_count DESC
+    `;
+    const modelRes = await this.database.pool.query(modelQuery, tf.params);
+    const modelPerformance = modelRes.rows.map((r) => ({
+      model: r.model,
+      provider: r.provider,
+      requestCount: Number(r.request_count),
+      avgResponseMs: Math.round(Number(r.avg_response_ms || 0)),
+      avgLlmLatencyMs: Math.round(Number(r.avg_llm_ms || 0)),
+      avgSqlExecutionMs: Math.round(Number(r.avg_sql_ms || 0))
+    }));
+
+    // Overall averages
+    const avgQuery = `
+      SELECT AVG(response_time_ms) as avg_response,
+             AVG(llm_latency_ms) as avg_llm,
+             AVG(sql_execution_time_ms) as avg_sql
+      FROM ai_monitoring_events
+      WHERE ${tf.clause} AND event_type = 'text_to_sql'
+    `;
+    const avgRes = await this.database.pool.query(avgQuery, tf.params);
+    const avgRow = avgRes.rows[0] || {};
+
+    return {
+      averageLatencyMs: Math.round(Number(avgRow.avg_response || 0)),
+      p50LatencyMs: Math.round(percentiles.p50),
+      p95LatencyMs: Math.round(percentiles.p95),
+      p99LatencyMs: Math.round(percentiles.p99),
+      averageLlmLatencyMs: Math.round(Number(avgRow.avg_llm || 0)),
+      averageSqlExecutionTimeMs: Math.round(Number(avgRow.avg_sql || 0)),
+      modelPerformance,
+      persistence: 'postgresql'
+    };
+  }
+
+  public async getCostMetrics(period = '7d') {
+    if (!this.database.dbReady || !this.database.pool) {
+      return this.getMemoryCostMetrics(period);
+    }
+
+    const tf = this.getTimeFilterClause(period);
+
+    // Total tokens & cost
+    const totalQuery = `
+      SELECT SUM(input_tokens) as total_input,
+             SUM(output_tokens) as total_output,
+             SUM(total_tokens) as total_tokens,
+             SUM(estimated_cost) as total_cost,
+             COUNT(*) as request_count
+      FROM ai_monitoring_events
+      WHERE ${tf.clause} AND event_type = 'text_to_sql' AND provider != 'ollama'
+    `;
+    const totalRes = await this.database.pool.query(totalQuery, tf.params);
+    const totalRow = totalRes.rows[0] || {};
+    const totalInput = Number(totalRow.total_input || 0);
+    const totalOutput = Number(totalRow.total_output || 0);
+    const totalTokens = Number(totalRow.total_tokens || 0);
+    const totalCost = Number(totalRow.total_cost || 0);
+    const requestCount = Number(totalRow.request_count || 0);
+
+    // Cost per user
+    const userCostQuery = `
+      SELECT user_id,
+             SUM(estimated_cost) as user_cost,
+             SUM(input_tokens) as user_input_tokens,
+             SUM(output_tokens) as user_output_tokens,
+             COUNT(*) as user_request_count
+      FROM ai_monitoring_events
+      WHERE ${tf.clause} AND event_type = 'text_to_sql' AND provider != 'ollama'
+      GROUP BY user_id
+      ORDER BY user_cost DESC
+    `;
+    const userRes = await this.database.pool.query(userCostQuery, tf.params);
+
+    // Cost per model
+    const modelCostQuery = `
+      SELECT provider, model,
+             SUM(estimated_cost) as model_cost,
+             SUM(input_tokens) as model_input_tokens,
+             SUM(output_tokens) as model_output_tokens,
+             COUNT(*) as model_request_count
+      FROM ai_monitoring_events
+      WHERE ${tf.clause} AND event_type = 'text_to_sql' AND provider != 'ollama'
+      GROUP BY provider, model
+      ORDER BY model_cost DESC
+    `;
+    const modelRes = await this.database.pool.query(modelCostQuery, tf.params);
+
+    // Cost per session
+    const sessionCostQuery = `
+      SELECT session_id, user_id,
+             SUM(estimated_cost) as session_cost,
+             SUM(total_tokens) as session_tokens,
+             COUNT(*) as session_request_count,
+             MIN(created_at) as session_start,
+             MAX(created_at) as session_end
+      FROM ai_monitoring_events
+      WHERE ${tf.clause} AND event_type = 'text_to_sql' AND session_id IS NOT NULL AND provider != 'ollama'
+      GROUP BY session_id, user_id
+      ORDER BY session_cost DESC
+    `;
+    const sessionRes = await this.database.pool.query(sessionCostQuery, tf.params);
+
+    return {
+      totalCostUsd: Number(totalCost.toFixed(4)),
+      costPerRequest: requestCount > 0 ? Number((totalCost / requestCount).toFixed(6)) : 0,
+      costPerUser: userRes.rows.map((r) => ({
+        userId: r.user_id,
+        costUsd: Number(Number(r.user_cost || 0).toFixed(4)),
+        inputTokens: Number(r.user_input_tokens || 0),
+        outputTokens: Number(r.user_output_tokens || 0),
+        requestCount: Number(r.user_request_count)
+      })),
+      costPerModel: modelRes.rows.map((r) => ({
+        provider: r.provider,
+        model: r.model,
+        costUsd: Number(Number(r.model_cost || 0).toFixed(4)),
+        inputTokens: Number(r.model_input_tokens || 0),
+        outputTokens: Number(r.model_output_tokens || 0),
+        requestCount: Number(r.model_request_count)
+      })),
+      costPerSession: sessionRes.rows.map((r) => ({
+        sessionId: r.session_id,
+        userId: r.user_id,
+        costUsd: Number(Number(r.session_cost || 0).toFixed(4)),
+        totalTokens: Number(r.session_tokens || 0),
+        requestCount: Number(r.session_request_count),
+        sessionStart: r.session_start,
+        sessionEnd: r.session_end,
+        durationMinutes: r.session_start && r.session_end
+          ? Math.round((new Date(r.session_end).getTime() - new Date(r.session_start).getTime()) / (1000 * 60))
+          : 0
+      })),
+      tokenMetrics: {
+        totalInputTokens: totalInput,
+        totalOutputTokens: totalOutput,
+        totalTokens: totalTokens,
+        avgInputTokensPerRequest: requestCount > 0 ? Math.round(totalInput / requestCount) : 0,
+        avgOutputTokensPerRequest: requestCount > 0 ? Math.round(totalOutput / requestCount) : 0
+      },
+      persistence: 'postgresql'
+    };
+  }
+
   public async getOverview(period = '7d') {
     if (!this.database.dbReady || !this.database.pool) {
-      return {
-        totalQuestions: 0,
-        successRate: 0,
-        averageResponseTimeMs: 0,
-        p95ResponseTimeMs: 0,
-        totalTokens: 0,
-        usageNotReportedCount: 0,
-        totalErrors: 0,
-        estimatedCostUsd: 0,
-        persistence: 'memory'
-      };
+      return this.getMemoryOverview(period);
     }
 
     const tf = this.getTimeFilterClause(period);
@@ -183,7 +655,7 @@ export class AIMonitoringService {
   }
 
   public async getLlmAnalytics(period = '7d') {
-    if (!this.database.dbReady || !this.database.pool) return { providers: [], models: [], latency: [] };
+    if (!this.database.dbReady || !this.database.pool) return this.getMemoryLlmAnalytics(period);
 
     const tf = this.getTimeFilterClause(period);
     const providerQuery = `
@@ -231,7 +703,7 @@ export class AIMonitoringService {
 
   public async getQueryAnalytics(period = '7d') {
     if (!this.database.dbReady || !this.database.pool) {
-      return { sqlGenerated: 0, sqlValidated: 0, sqlExecuted: 0, sqlErrors: 0, rejectedQueries: 0, emptyResults: 0 };
+      return this.getMemoryQueryAnalytics(period);
     }
 
     const tf = this.getTimeFilterClause(period);
@@ -260,7 +732,7 @@ export class AIMonitoringService {
   }
 
   public async getFeedbackAnalytics(period = '7d') {
-    if (!this.database.dbReady || !this.database.pool) return { positive: 0, negative: 0, satisfactionRate: 0 };
+    if (!this.database.dbReady || !this.database.pool) return this.getMemoryFeedbackAnalytics(period);
 
     const tf = this.getTimeFilterClause(period);
     const query = `
@@ -278,11 +750,11 @@ export class AIMonitoringService {
     const total = positive + negative;
     const satisfactionRate = total > 0 ? Number(((positive / total) * 100).toFixed(1)) : 0;
 
-    return { positive, negative, satisfactionRate };
+    return { positive, negative, total, satisfactionRate };
   }
 
   public async getHistory(period = '7d', limit = 50) {
-    if (!this.database.dbReady || !this.database.pool) return [];
+    if (!this.database.dbReady || !this.database.pool) return this.getMemoryHistory(period, limit);
 
     const tf = this.getTimeFilterClause(period);
     const query = `
@@ -317,11 +789,21 @@ export class AIMonitoringService {
     }));
   }
 
-  public async recordUserFeedback(traceId: string, score: number) {
-    if (!this.database.dbReady || !this.database.pool) return;
-    await this.database.pool.query(
-      `UPDATE ai_monitoring_events SET feedback_score = $1 WHERE trace_id = $2 OR id = $2`,
-      [score, traceId]
+  public async recordUserFeedback(traceId: string, score: number, userId: string): Promise<boolean> {
+    if (!this.database.dbReady || !this.database.pool) {
+      const event = this.memoryEvents.find(
+        (item) => item.traceId === traceId && item.userId === userId && item.eventType === 'text_to_sql'
+      );
+      if (!event) return false;
+      event.feedbackScore = score;
+      return true;
+    }
+    const result = await this.database.pool.query(
+      `UPDATE ai_monitoring_events
+       SET feedback_score = $1
+       WHERE trace_id = $2 AND user_id = $3 AND event_type = 'text_to_sql'`,
+      [score, traceId, userId]
     );
+    return (result.rowCount || 0) > 0;
   }
 }

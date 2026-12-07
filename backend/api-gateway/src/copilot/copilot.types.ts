@@ -56,6 +56,7 @@ export interface QueryProvenance {
 }
 
 export interface GenerateQueryResult {
+  traceId?: string;
   status: 'ok' | 'cannot_answer';
   sql: string;
   language: 'sql';
@@ -108,6 +109,7 @@ export interface SemanticQueryPlan {
 
 export interface BusinessIntent {
   entity?: string;
+  groupByEntities?: string[];
   metric?: string;
   aggregation?: 'sum' | 'avg' | 'count';
   ranking?: boolean;
@@ -134,6 +136,7 @@ export interface BusinessIntentDimensionSelection {
 export interface LlmSqlCandidate {
   provider: LlmTextToSqlProvider;
   model: string;
+  requestCompleted?: boolean;
   inputTokens?: number;
   outputTokens?: number;
   totalTokens?: number;

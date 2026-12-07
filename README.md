@@ -42,6 +42,7 @@ flowchart LR
 - Text-to-SQL and Text-to-MongoQuery with anti-hallucination guardrails
 - Secure read-only execution with automatic `LIMIT`, timeout, and validation
 - Visualization and dashboard widget generation
+- Multi-dimension bar/line comparisons and year → quarter → month chart drill-down/roll-up when those fields are returned by the query
 - Narrative BI summaries and anomaly signals
 - AI monitoring for question counts, execution reliability, LLM provider/model usage, token totals, estimated cost, and trace history
 
@@ -101,15 +102,20 @@ flowchart LR
 ```bash
 pnpm install
 ```
-3. Start local monorepo in development mode:
+3. Start PostgreSQL before the local API. Set `POSTGRES_URL` in the root `.env` to the VM's reachable address and the PostgreSQL port published by Docker, with matching database credentials. For example, `postgres://askme:askme@127.0.0.2:5432/askme`:
+```bash
+docker compose up -d postgres
+```
+4. Start local monorepo in development mode:
 ```bash
 pnpm dev
 ```
-4. Or run full docker stack:
+5. Or run the full Docker stack, which connects the API directly to the Compose PostgreSQL service:
 ```bash
 docker compose up -d
 ```
-5. Open app:
+When both services run in Docker Compose, the API should use the Compose hostname `postgres` and container port `5432` instead. The API Gateway loads the root `.env` for local development and does not start without a working PostgreSQL connection.
+6. Open app:
 - Frontend: `http://localhost:15173`
 - API Gateway: `http://localhost:8080`
 
@@ -129,6 +135,8 @@ docker compose up -d
 - `POST /api/v1/monitoring/feedback`
 
 Text-to-SQL generation and SQL execution are recorded as separate trace events. Provider token usage is recorded when the provider includes usage statistics in its response; estimated cost is calculated from available token counts. Monitoring events are persisted in the platform PostgreSQL `ai_monitoring_events` table. The API must have a PostgreSQL connection for persistence; `persistence: "memory"` in the overview indicates that the database is not ready and events are not being saved.
+
+Users can rate each Copilot response with a thumbs-up or thumbs-down. Feedback is linked to its Text-to-SQL trace and contributes to the satisfaction analytics; no percentage is shown until at least one rating is received.
 
 ## Dataset Profiling Endpoints
 - `GET /api/v1/datasets/:datasourceId/tables`

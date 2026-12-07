@@ -1,9 +1,16 @@
 import 'reflect-metadata';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { validateEnvironment } from './config/env.validator';
+
+const envFilePath = resolve(__dirname, '../../../.env');
+if (existsSync(envFilePath)) {
+  process.loadEnvFile(envFilePath);
+}
 
 async function bootstrap() {
   // 1. Validation stricte des variables d'environnement critiques
@@ -73,4 +80,3 @@ async function bootstrap() {
 }
 
 bootstrap();
-
