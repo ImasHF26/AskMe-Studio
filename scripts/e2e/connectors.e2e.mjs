@@ -1,4 +1,5 @@
-// Même jeu de données sur PostgreSQL, MySQL, MariaDB et SQL Server : mêmes chiffres (optionCSV_XLSX.md §12.2).
+// Même jeu de données sur PostgreSQL et sur chaque autre moteur : mêmes chiffres (optionCSV_XLSX.md §12.2).
+// E2E_ENGINES=mysql,oracle… limite les moteurs comparés (PostgreSQL, la référence, est toujours joué).
 // Pré-requis :
 //  - bases « connecteurs » chargées avec seed-connectors.mjs (voir scripts/e2e/README.md) ;
 //  - gateway compilée (dist) et démarrée avec TZ=UTC, TEXT_TO_SQL_PROVIDER=static, ADMIN_EMAILS=admin@askme.test.
@@ -12,8 +13,17 @@ const ENGINES = {
   mysql: { port: Number(process.env.E2E_MYSQL_PORT || 3306), ssl: true, sslRejectUnauthorized: false },
   mariadb: { port: Number(process.env.E2E_MARIADB_PORT || 3307) },
   // Chiffrement par défaut ; le conteneur de test a un certificat auto-signé.
-  sqlserver: { port: Number(process.env.E2E_SQLSERVER_PORT || 1433), schema: 'dbo', sslRejectUnauthorized: false }
+  sqlserver: { port: Number(process.env.E2E_SQLSERVER_PORT || 1433), schema: 'dbo', sslRejectUnauthorized: false },
+  // Tables du propriétaire CX dans le service FREEPDB1 (Oracle 23ai Free).
+  oracle: { port: Number(process.env.E2E_ORACLE_PORT || 1521), database: 'FREEPDB1', schema: 'CX' },
+  clickhouse: { port: Number(process.env.E2E_CLICKHOUSE_PORT || 8123) },
+  // Préréglage « CockroachDB » : enregistré comme une source PostgreSQL (serveur de test non sécurisé).
+  cockroachdb: { type: 'postgresql', port: Number(process.env.E2E_COCKROACH_PORT || 26257), schema: 'public' }
 };
+const selected = process.env.E2E_ENGINES ? process.env.E2E_ENGINES.split(',').map((e) => e.trim()) : Object.keys(ENGINES);
+for (const engine of Object.keys(ENGINES)) if (engine !== 'postgresql' && !selected.includes(engine)) delete ENGINES[engine];
+const typeOf = (engine) => ENGINES[engine].type || engine;
+const has = (engine) => Boolean(ENGINES[engine]);
 const credentials = { username: 'lecteur_cx', password: 'lecteur_cx' };
 const require = createRequire(new URL('../../backend/api-gateway/package.json', import.meta.url));
 const { getConnector } = require('./dist/connectors/index.js');
@@ -35,13 +45,15 @@ const call = async (method, path, body, token) => {
   return { status: res.status, data };
 };
 const configFor = (engine) => {
-  const { port, ...rest } = ENGINES[engine];
+  const { port, type: _type, ...rest } = ENGINES[engine];
   return { host: HOST, port, database: 'connecteurs', ...rest };
 };
 const show = (value, n) => String(JSON.stringify(value)).slice(0, n);
 // Nombres comparés à 1e-6 près (précision des DECIMAL différente selon le moteur), le reste à l'identique.
 const same = (a, b) => JSON.stringify(a, (_k, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v)) ===
   JSON.stringify(b, (_k, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v));
+
+const sorted = (rows) => [...rows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
 // AskMe-SQL : un cas par ligne du tableau de traduction (§6.1).
 const QUERIES = {
@@ -81,13 +93,17 @@ const admin =
 check('compte Admin', Boolean(admin));
 
 const engines = await call('GET', '/datasources/engines', null, admin);
-check('catalogue : PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB, fichiers', JSON.stringify(engines.data?.map((e) => e.id)) === JSON.stringify(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb', 'file']),
+const expectedCatalog = ['postgresql', 'supabase', 'neon', 'aurora-postgresql', 'azure-postgresql', 'cloudsql-postgresql', 'timescaledb', 'cockroachdb',
+  'redshift', 'yugabytedb', 'mysql', 'mariadb', 'sqlserver', 'oracle', 'snowflake', 'bigquery', 'clickhouse', 'mongodb', 'file'];
+check('catalogue : moteurs et préréglages', JSON.stringify(engines.data?.map((e) => e.id)) === JSON.stringify(expectedCatalog),
   JSON.stringify(engines.data?.map((e) => `${e.id}:${e.defaultPort ?? '-'}`)));
 
-const wrongType = await call('POST', '/datasources/test', { name: 'x', type: 'mysql', connectionConfig: configFor('mariadb'), credentials }, admin);
-check('MariaDB déclaré comme MySQL → refusé avec un message clair', wrongType.data?.ok === false && /MariaDB/.test(wrongType.data?.message), wrongType.data?.message);
+if (has('mariadb')) {
+  const wrongType = await call('POST', '/datasources/test', { name: 'x', type: 'mysql', connectionConfig: configFor('mariadb'), credentials }, admin);
+  check('MariaDB déclaré comme MySQL → refusé avec un message clair', wrongType.data?.ok === false && /MariaDB/.test(wrongType.data?.message), wrongType.data?.message);
+}
 // SQL Server n'a pas de transaction en lecture seule : un compte qui peut écrire est refusé dès le test (§7.2).
-for (const username of ['ecrivain_cx', 'objet_cx']) {
+for (const username of has('sqlserver') ? ['ecrivain_cx', 'objet_cx'] : []) {
   const writer = await call('POST', '/datasources/test', { name: 'x', type: 'sqlserver', connectionConfig: configFor('sqlserver'), credentials: { username, password: username } }, admin);
   check(`SQL Server : compte ${username} qui peut écrire → refusé`, writer.data?.ok === false && /peut écrire/.test(writer.data?.message), writer.data?.message);
 }
@@ -95,7 +111,7 @@ for (const username of ['ecrivain_cx', 'objet_cx']) {
 // --- Une source par moteur : profilage, requêtes, questions ----------------------------
 const outputs = {};
 for (const engine of Object.keys(ENGINES)) {
-  const ds = await call('POST', '/datasources', { name: `Connecteur ${engine}`, type: engine, connectionConfig: configFor(engine), credentials }, admin);
+  const ds = await call('POST', '/datasources', { name: `Connecteur ${engine}`, type: typeOf(engine), connectionConfig: configFor(engine), credentials }, admin);
   check(`${engine} : source créée`, ds.status === 201, `HTTP ${ds.status} ${ds.status === 201 ? '' : JSON.stringify(ds.data).slice(0, 160)}`);
   const id = ds.data?.id;
   outputs[engine] = { queries: {}, questions: {} };
@@ -109,7 +125,7 @@ for (const engine of Object.keys(ENGINES)) {
   const fk = columns.data?.columns?.find((c) => c.name === 'client_id');
   // shortcut: metadata-service (PostgreSQL) lit les FK dans information_schema.constraint_column_usage, visible du seul
   // propriétaire des tables : avec un compte lecteur, aucune FK. Passer à pg_constraint pour la vérifier aussi ici.
-  const fkExpected = engine !== 'postgresql';
+  const fkExpected = !['postgresql', 'cockroachdb', 'clickhouse'].includes(engine); // ClickHouse n'a pas de clés étrangères
   check(`${engine} : profilage, colonnes${fkExpected ? ' et clé étrangère' : ''}`, columns.data?.columns?.length === 7 && (!fkExpected || (fk?.isForeignKey && /clients$/.test(fk?.references?.table || ''))),
     `${JSON.stringify(columns.data?.columns?.map((c) => `${c.name}:${c.dataType}`))} fk=${show(fk, 200)}`);
   const stats = await call('GET', `/datasets/${id}/tables/${encodeURIComponent(qualified)}/profile`, null, admin);
@@ -135,7 +151,7 @@ for (const engine of Object.keys(ENGINES)) {
 }
 
 // --- Comparaison avec PostgreSQL ------------------------------------------------------
-for (const engine of ['mysql', 'mariadb', 'sqlserver']) {
+for (const engine of Object.keys(ENGINES).filter((e) => e !== 'postgresql')) {
   for (const name of Object.keys(QUERIES)) {
     const ref = outputs.postgresql?.queries[name];
     const got = outputs[engine]?.queries[name];
@@ -145,7 +161,8 @@ for (const engine of ['mysql', 'mariadb', 'sqlserver']) {
   for (const question of QUESTIONS) {
     const ref = outputs.postgresql?.questions[question];
     const got = outputs[engine]?.questions[question];
-    check(`${engine} = PostgreSQL : « ${question} »`, Array.isArray(ref) && same(ref, got),
+    // Le SQL généré trie sur une mesure qui a des ex aequo : l'ordre entre eux n'est pas défini, on compare les ensembles.
+    check(`${engine} = PostgreSQL : « ${question} »`, Array.isArray(ref) && Array.isArray(got) && same(sorted(ref), sorted(got)),
       Array.isArray(ref) && Array.isArray(got) ? `${got.length} ligne(s)` : `pg=${show(ref, 100)} | ${engine}=${show(got, 120)}`);
   }
 }
@@ -153,17 +170,21 @@ for (const engine of ['mysql', 'mariadb', 'sqlserver']) {
 // --- Connecteurs : lecture seule, délai, validation à blanc ----------------------------
 const executor = new QueryExecutionService();
 for (const engine of Object.keys(ENGINES)) {
-  const ctx = { type: engine, connectionConfig: configFor(engine), credentials };
-  const connector = getConnector(engine);
-  const insert = await connector.executeReadOnly(ctx, "INSERT INTO audit_probe (v) VALUES ('x')", { timeoutMs: 5000 }).then(() => 'écrit', (e) => e.message);
+  const ctx = { type: typeOf(engine), connectionConfig: configFor(engine), credentials };
+  const connector = getConnector(typeOf(engine));
+  const insertSql = engine === 'oracle' ? `INSERT INTO "audit_probe" ("v") VALUES ('x')` : "INSERT INTO audit_probe (v) VALUES ('x')";
+  const insert = await connector.executeReadOnly(ctx, insertSql, { timeoutMs: 5000 }).then(() => 'écrit', (e) => e.message);
   if (engine === 'sqlserver') {
     check('sqlserver : écriture refusée (compte db_datareader seulement)', /permission was denied/i.test(insert), insert.slice(0, 100));
   } else {
-    check(`${engine} : écriture refusée par la transaction (le compte a le droit INSERT)`, /read.only/i.test(insert), insert.slice(0, 100));
+    check(`${engine} : écriture refusée par la transaction (le compte a le droit INSERT)`, /read.?only/i.test(insert), insert.slice(0, 100));
   }
   const sleep = {
     postgresql: 'SELECT pg_sleep(3)',
-    sqlserver: "WAITFOR DELAY '00:00:03'; SELECT 1 AS s"
+    cockroachdb: 'SELECT pg_sleep(3)',
+    sqlserver: "WAITFOR DELAY '00:00:03'; SELECT 1 AS s",
+    oracle: 'SELECT COUNT(*) AS n FROM all_objects a, all_objects b, all_objects c',
+    clickhouse: 'SELECT count() AS n FROM ventes a, ventes b, ventes c, ventes d'
   }[engine] ?? 'SELECT SLEEP(3) AS s FROM ventes LIMIT 1';
   const started = Date.now();
   const slow = await connector.executeReadOnly(ctx, sleep, { timeoutMs: 1000 }).then((r) => JSON.stringify(r.rows), (e) => e.message);

@@ -9,11 +9,12 @@ import { DatasourceCryptoService } from '../common/crypto/datasource-crypto.serv
 import { newId } from '../common/utils/id.utils';
 import { DatasourceConnectionService } from './datasource-connection.service';
 import { FileImportService, IMPORT_TYPES } from './file-import/file-import.service';
-import { defaultPortFor } from '../connectors/catalog';
+import { QUERYABLE_ENGINES, defaultPortFor, sourceSchemaFor } from '../connectors/catalog';
+import type { EngineId } from '../connectors/connector';
 import type { AuthUser, UserRole } from '../auth/auth.service';
 
 /** `csv` / `excel` : sources importées, créées seulement par les routes d'import (optionCSV_XLSX.md §9). */
-export type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'mongodb' | 'csv' | 'excel';
+export type DatasourceType = EngineId | 'mongodb' | 'csv' | 'excel';
 
 export interface Datasource {
   id: string;
@@ -123,9 +124,7 @@ export class DatasourceManagerService {
   async createDatasource(user: AuthUser, payload: DatasourceCreateInput): Promise<Datasource> {
     this.assertRole(user.role, ['Admin', 'Analyst']);
 
-    const safeType: DatasourceType = ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb'].includes(payload.type)
-      ? payload.type
-      : 'postgresql';
+    const safeType: DatasourceType = QUERYABLE_ENGINES.includes(payload.type) || payload.type === 'mongodb' ? payload.type : 'postgresql';
 
     const safeName = payload.name?.trim();
     if (!safeName) {
@@ -154,13 +153,9 @@ export class DatasourceManagerService {
 
     const credentials = payload.credentials || {};
     const connectionConfig: Record<string, unknown> = { ...(payload.connectionConfig || {}) };
-    if (safeType === 'mysql' || safeType === 'mariadb') {
-      // Côté MySQL, le « schéma » est la base ; la version choisit la syntaxe du délai (optionCSV_XLSX.md §6.2).
-      connectionConfig.schema = String(connectionConfig.database || '').trim();
-      connectionConfig.serverVersion = testResult.details?.serverVersion;
-    }
-    if (safeType === 'sqlserver') {
-      connectionConfig.schema = String(connectionConfig.schema || '').trim() || 'dbo';
+    if (safeType !== 'postgresql' && safeType !== 'mongodb') {
+      // Schéma où vivent les tables (base MySQL, dbo, propriétaire Oracle, dataset BigQuery…) et version du serveur.
+      connectionConfig.schema = sourceSchemaFor(safeType, connectionConfig, credentials);
       connectionConfig.serverVersion = testResult.details?.serverVersion;
     }
     const encryptedCredentials =

@@ -8,8 +8,9 @@ import {
 import { Pool } from 'pg';
 import { getConnector } from '../connectors';
 import { defaultPortFor } from '../connectors/catalog';
+import type { EngineId } from '../connectors/connector';
 
-type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'mongodb' | 'csv' | 'excel';
+type DatasourceType = EngineId | 'mongodb' | 'csv' | 'excel';
 
 interface DatasourceCreateInput {
   name: string;

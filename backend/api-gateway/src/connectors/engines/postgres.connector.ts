@@ -4,7 +4,7 @@
  */
 import { BadRequestException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { Pool, types } from 'pg';
+import { Pool, PoolClient, types } from 'pg';
 import { buildPgSslOptions, resolveDatasourceRuntimeHost } from '../../datasources/datasource-host.policy';
 import {
   POOL_IDLE_TTL_MS,
@@ -25,6 +25,15 @@ types.setTypeParser(1700, (value) => Number(value)); // numeric : ~15 chiffres s
 
 const quoteIdent = (value: string) => `"${value.replace(/"/g, '""')}"`;
 
+// Connexions déjà préparées. CockroachDB trie les NULL en premier en ASC : on l'aligne sur PostgreSQL.
+const preparedClients = new WeakSet<object>();
+async function prepareSession(client: PoolClient) {
+  if (preparedClients.has(client)) return;
+  const { rows } = await client.query('SELECT version() AS v');
+  if (/CockroachDB/i.test(String(rows[0]?.v || ''))) await client.query('SET null_ordered_last = true');
+  preparedClients.add(client);
+}
+
 export class PostgresConnector implements SqlConnector {
   readonly engine = 'postgresql' as const;
   readonly poolCache = new Map<string, { pool: Pool; lastUsed: number }>();
@@ -37,6 +46,7 @@ export class PostgresConnector implements SqlConnector {
   async executeReadOnly(ctx: ConnectorContext, sql: string, opts: { timeoutMs: number }): Promise<ExecuteResult> {
     const client = await this.getCachedPool(ctx).connect();
     try {
+      await prepareSession(client);
       await client.query('BEGIN TRANSACTION READ ONLY');
       await client.query(`SET LOCAL statement_timeout = ${Math.trunc(opts.timeoutMs)}`);
 

@@ -1,7 +1,9 @@
 export type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 
 /** `csv` / `excel` : sources alimentées par import de fichier (tables PostgreSQL côté serveur). */
-export type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'mongodb' | 'csv' | 'excel';
+export type DatasourceType =
+  | 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'oracle' | 'snowflake' | 'bigquery' | 'clickhouse'
+  | 'mongodb' | 'csv' | 'excel';
 
 /** Entrée du catalogue des sources (GET /datasources/engines) ; `file` = dépôt CSV / XLSX. */
 export interface EngineDescriptor {
@@ -11,7 +13,12 @@ export interface EngineDescriptor {
   mode: 'direct' | 'import' | 'profiling';
   queryable: boolean;
   defaultPort?: number;
-  fields: Array<{ key: string; label: string; required: boolean; secret?: boolean }>;
+  fields: Array<{ key: string; label: string; required: boolean; secret?: boolean; multiline?: boolean; placeholder?: string }>;
+  /** Préréglage : type réellement enregistré (ex. supabase → postgresql). */
+  engine?: string;
+  sslRequired?: boolean;
+  note?: string;
+  verified?: boolean;
 }
 
 export const isImportedDatasource = (type: DatasourceType) => type === 'csv' || type === 'excel';

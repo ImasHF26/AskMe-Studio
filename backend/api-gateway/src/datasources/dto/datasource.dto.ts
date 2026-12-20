@@ -10,11 +10,11 @@ export class CreateDatasourceDto {
 
   @ApiProperty({
     example: 'postgresql',
-    enum: ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb'],
+    enum: ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle', 'snowflake', 'bigquery', 'clickhouse', 'mongodb'],
     description: 'Type de source supportée'
   })
-  @IsEnum(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb'], {
-    message: 'Type non supporté (postgresql, mysql, mariadb, sqlserver, mongodb)'
+  @IsEnum(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle', 'snowflake', 'bigquery', 'clickhouse', 'mongodb'], {
+    message: 'Type non supporté (postgresql, mysql, mariadb, sqlserver, oracle, snowflake, bigquery, clickhouse, mongodb)'
   })
   type!: DatasourceType;
 
@@ -44,11 +44,11 @@ export class UpdateDatasourceDto {
 
   @ApiPropertyOptional({
     example: 'postgresql',
-    enum: ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb'],
+    enum: ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle', 'snowflake', 'bigquery', 'clickhouse', 'mongodb'],
     description: 'Type de source'
   })
   @IsOptional()
-  @IsEnum(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb'])
+  @IsEnum(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle', 'snowflake', 'bigquery', 'clickhouse', 'mongodb'])
   type?: DatasourceType;
 
   @ApiPropertyOptional({

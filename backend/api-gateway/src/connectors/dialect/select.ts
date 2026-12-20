@@ -22,14 +22,22 @@ export interface Dialect {
   extract(field: string, d: string): string;
   round(args: string[]): string;
   aggregate(name: string, inner: string, distinct: boolean): string;
+  /** `a || b` de PostgreSQL : NULL si l'un des deux est NULL. Défaut : CONCAT(a, b). */
+  concat?(left: string, right: string): string;
+  /** `%` s'écrit MOD(a, b) (Oracle, BigQuery). */
+  modFunction?: boolean;
+  /** Alias de table sans « AS » (Oracle). */
+  tableAliasWithoutAs?: boolean;
   /** false : GROUP BY par alias ou position remplacé par l'expression (SQL Server, Oracle). */
   groupByAlias: boolean;
-  /** Clé de tri qui range les NULL comme PostgreSQL ; `nullsLast` : NULL après les valeurs. */
-  nullsKey(target: string, nullsLast: boolean): string;
+  /** Le moteur accepte « NULLS FIRST / LAST » : on l'écrit toujours, sans clé de tri ajoutée. */
+  nativeNulls?: boolean;
+  /** Sinon, clé de tri qui range les NULL comme PostgreSQL ; `nullsLast` : NULL après les valeurs. */
+  nullsKey?(target: string, nullsLast: boolean): string;
   /** Ce que teste nullsKey quand l'ORDER BY cite un alias ou une position. */
-  orderTarget(column: Selected): string | undefined;
+  orderTarget?(column: Selected): string | undefined;
   /** false : pas d'émulation des NULL avec DISTINCT (SQL Server exige les clés de tri dans la liste). */
-  nullsKeyWithDistinct: boolean;
+  nullsKeyWithDistinct?: boolean;
   /** Assemble la limite (AskMe-SQL en impose toujours une). */
   limit(parts: SelectParts, limit?: string, offset?: string): string;
 }
@@ -86,7 +94,7 @@ export function renderSelect(ast: Node, d: Dialect): string {
       case 'NOT ILIKE':
         return `(LOWER(${left}) NOT LIKE LOWER(${expr(node.right)}))`;
       case '||':
-        return `CONCAT(${left}, ${expr(node.right)})`;
+        return d.concat ? d.concat(left, expr(node.right)) : `CONCAT(${left}, ${expr(node.right)})`;
       case 'BETWEEN':
       case 'NOT BETWEEN': {
         const [low, high] = node.right?.value ?? [];
@@ -100,6 +108,7 @@ export function renderSelect(ast: Node, d: Dialect): string {
         return `(${left} ${op} ${expr(node.right)})`;
       default:
         if (!COMPARISONS.has(op)) unsupported(`opérateur ${op}`);
+        if (op === '%' && d.modFunction) return `MOD(${left}, ${expr(node.right)})`;
         return `(${left} ${op} ${expr(node.right)})`;
     }
   };
@@ -166,7 +175,7 @@ export function renderSelect(ast: Node, d: Dialect): string {
   const tableRef = (item: Node): string => {
     if (item.expr || !item.table) unsupported('sous-requête ou source sans table');
     const name = [item.db, item.table].filter(Boolean).map(d.ident).join('.');
-    return item.as ? `${name} AS ${d.ident(item.as)}` : name;
+    return item.as ? `${name}${d.tableAliasWithoutAs ? '' : ' AS'} ${d.ident(item.as)}` : name;
   };
 
   const fromClause = (items: Node[]): string =>
@@ -220,12 +229,15 @@ export function renderSelect(ast: Node, d: Dialect): string {
   const orderItem = (item: Node): string => {
     const direction = String(item.type || 'ASC').toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
     const rendered = expr(item.expr);
+    const nulls = String(item.nulls || '').toUpperCase();
+    // PostgreSQL : NULL en dernier en ASC, en premier en DESC, sauf NULLS FIRST / LAST explicite.
+    const nullsLast = nulls ? nulls === 'NULLS LAST' : direction === 'ASC';
+    if (d.nativeNulls) return `${rendered} ${direction} NULLS ${nullsLast ? 'LAST' : 'FIRST'}`;
+    if (!d.nullsKey || !d.orderTarget) return unsupported('tri des NULL');
     const column = selectedFor(item.expr);
     const target = column && column.rendered !== '*' ? d.orderTarget(column) : undefined;
     const isPosition = item.expr?.type === 'number';
     if ((isPosition && !target) || (distinct && !d.nullsKeyWithDistinct)) return `${rendered} ${direction}`;
-    const nulls = String(item.nulls || '').toUpperCase();
-    const nullsLast = nulls ? nulls === 'NULLS LAST' : direction === 'ASC';
     return `${d.nullsKey(target ?? rendered, nullsLast)}, ${rendered} ${direction}`;
   };
 

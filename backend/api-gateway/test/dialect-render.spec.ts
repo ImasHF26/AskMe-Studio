@@ -104,7 +104,7 @@ describe('Traducteur de dialecte — MySQL / MariaDB', () => {
   });
 
   it('refuse un moteur sans traducteur', () => {
-    expect(() => renderSql('SELECT 1', 'oracle' as never)).toThrow(DialectError);
+    expect(() => renderSql('SELECT 1', 'db2' as never)).toThrow(DialectError);
   });
 });
 
@@ -155,7 +155,7 @@ describe('Traducteur de dialecte — SQL Server (T-SQL)', () => {
     expect(
       tsql(`SELECT ROUND(AVG("a")) AS r, CAST("b" AS numeric) AS c, "x" || "y" AS s FROM "t" WHERE "c" ILIKE '%fès%' AND "d" >= DATE '2024-01-01' LIMIT 3`)
     ).toBe(
-      'SELECT TOP (3) ROUND(AVG(CAST([a] AS FLOAT)), 0) AS [r], CAST([b] AS DECIMAL(38, 10)) AS [c], CONCAT([x], [y]) AS [s] FROM [t] ' +
+      'SELECT TOP (3) ROUND(AVG(CAST([a] AS FLOAT)), 0) AS [r], CAST([b] AS DECIMAL(38, 10)) AS [c], (CASE WHEN [x] IS NULL OR [y] IS NULL THEN NULL ELSE CONCAT([x], [y]) END) AS [s] FROM [t] ' +
         "WHERE ((LOWER([c]) LIKE LOWER(N'%fès%')) AND ([d] >= CAST(N'2024-01-01' AS DATE)))"
     );
   });
@@ -174,5 +174,90 @@ describe('Traducteur de dialecte — SQL Server (T-SQL)', () => {
     ['sous-requête', 'SELECT COUNT(*) AS n FROM (SELECT "a" FROM "t") AS s LIMIT 1']
   ])('refuse : %s', (_label, sql) => {
     expect(() => tsql(sql)).toThrow(DialectError);
+  });
+});
+
+// Même requête « série + jointure + filtre + NULL » sur les moteurs des lots 4 et 5.
+const SERIES = `SELECT date_trunc('quarter', "v"."d") AS period, SUM("v"."m") AS "total" FROM "s"."ventes" AS "v" LEFT JOIN "s"."clients" AS "c" ON "v"."cid" = "c"."id" WHERE "c"."nom" ILIKE '%o''b%' AND "v"."d" >= DATE '2024-01-01' GROUP BY period ORDER BY period DESC LIMIT 10 OFFSET 5`;
+const MISC = `SELECT EXTRACT(WEEK FROM "d") AS w, EXTRACT(QUARTER FROM "d") AS q, "a" || "b" AS s, "n" % 3 AS r, ROUND(CAST("x" AS numeric), 2) AS x FROM "t" GROUP BY 1, 2, 3, 4, 5 ORDER BY 1 LIMIT 3`;
+
+describe('Traducteur de dialecte — Oracle', () => {
+  const oracle = (sql: string) => renderSql(sql, 'oracle');
+  it('TRUNC, GROUP BY par expression, alias de table sans AS, NULLS natif, OFFSET … FETCH', () => {
+    expect(oracle(SERIES)).toBe(
+      `SELECT TRUNC("v"."d", 'Q') AS "period", SUM("v"."m") AS "total" FROM "s"."ventes" "v" LEFT JOIN "s"."clients" "c" ON ("v"."cid" = "c"."id") ` +
+        `WHERE ((LOWER("c"."nom") LIKE LOWER('%o''b%')) AND ("v"."d" >= DATE '2024-01-01')) GROUP BY TRUNC("v"."d", 'Q') ` +
+        'ORDER BY "period" DESC NULLS FIRST OFFSET 5 ROWS FETCH NEXT 10 ROWS ONLY'
+    );
+  });
+  it('semaine ISO, trimestre, concaténation NULL comme PostgreSQL, MOD, CAST', () => {
+    expect(oracle(MISC)).toBe(
+      `SELECT TO_NUMBER(TO_CHAR("d", 'IW')) AS "w", TO_NUMBER(TO_CHAR("d", 'Q')) AS "q", ` +
+        '(CASE WHEN "a" IS NULL OR "b" IS NULL THEN NULL ELSE "a" || "b" END) AS "s", MOD("n", 3) AS "r", ROUND(CAST("x" AS NUMBER), 2) AS "x" FROM "t" ' +
+        `GROUP BY TO_NUMBER(TO_CHAR("d", 'IW')), TO_NUMBER(TO_CHAR("d", 'Q')), (CASE WHEN "a" IS NULL OR "b" IS NULL THEN NULL ELSE "a" || "b" END), MOD("n", 3), ROUND(CAST("x" AS NUMBER), 2) ` +
+        'ORDER BY 1 ASC NULLS LAST FETCH FIRST 3 ROWS ONLY'
+    );
+  });
+  it.each(['day:DD', 'week:IW', 'month:MM', 'year:YYYY'])('date_trunc %s', (pair) => {
+    const [unit, format] = pair.split(':');
+    expect(oracle(`SELECT date_trunc('${unit}', "d") AS p FROM "t" LIMIT 1`)).toBe(`SELECT TRUNC("d", '${format}') AS "p" FROM "t" FETCH FIRST 1 ROWS ONLY`);
+  });
+  it('refuse les littéraux booléens', () => {
+    expect(() => oracle('SELECT COUNT(*) AS n FROM "t" WHERE "a" = TRUE LIMIT 1')).toThrow(DialectError);
+  });
+});
+
+describe('Traducteur de dialecte — ClickHouse', () => {
+  const ch = (sql: string) => renderSql(sql, 'clickhouse');
+  it('fonctions de date, NULLS natif, LIMIT/OFFSET, littéral date', () => {
+    expect(ch(SERIES)).toBe(
+      'SELECT toStartOfQuarter(`v`.`d`) AS `period`, SUM(`v`.`m`) AS `total` FROM `s`.`ventes` AS `v` LEFT JOIN `s`.`clients` AS `c` ON (`v`.`cid` = `c`.`id`) ' +
+        "WHERE ((LOWER(`c`.`nom`) LIKE LOWER('%o''b%')) AND (`v`.`d` >= toDate('2024-01-01'))) GROUP BY `period` " +
+        'ORDER BY `period` DESC NULLS FIRST LIMIT 10 OFFSET 5'
+    );
+  });
+  it('toISOWeek, toQuarter, ||, %, CAST Decimal', () => {
+    expect(ch(MISC)).toBe(
+      'SELECT toISOWeek(`d`) AS `w`, toQuarter(`d`) AS `q`, (`a` || `b`) AS `s`, (`n` % 3) AS `r`, round(CAST(`x` AS Decimal(38, 10)), 2) AS `x` FROM `t` ' +
+        'GROUP BY 1, 2, 3, 4, 5 ORDER BY 1 ASC NULLS LAST LIMIT 3'
+    );
+  });
+  it.each(['day:toDate', 'week:toMonday', 'month:toStartOfMonth', 'year:toStartOfYear'])('date_trunc %s', (pair) => {
+    const [unit, fn] = pair.split(':');
+    expect(ch(`SELECT date_trunc('${unit}', "d") AS p FROM "t" LIMIT 1`)).toBe(`SELECT ${fn}(\`d\`) AS \`p\` FROM \`t\` LIMIT 1`);
+  });
+});
+
+describe('Traducteur de dialecte — Snowflake', () => {
+  const sf = (sql: string) => renderSql(sql, 'snowflake');
+  it('quasi identique à PostgreSQL, NULLS explicite', () => {
+    expect(sf(SERIES)).toBe(
+      `SELECT DATE_TRUNC('QUARTER', "v"."d") AS "period", SUM("v"."m") AS "total" FROM "s"."ventes" AS "v" LEFT JOIN "s"."clients" AS "c" ON ("v"."cid" = "c"."id") ` +
+        `WHERE ((LOWER("c"."nom") LIKE LOWER('%o''b%')) AND ("v"."d" >= DATE '2024-01-01')) GROUP BY "period" ` +
+        'ORDER BY "period" DESC NULLS FIRST LIMIT 10 OFFSET 5'
+    );
+  });
+  it('WEEKISO, CAST NUMBER', () => {
+    expect(sf(MISC)).toBe(
+      'SELECT WEEKISO("d") AS "w", EXTRACT(QUARTER FROM "d") AS "q", ("a" || "b") AS "s", ("n" % 3) AS "r", ROUND(CAST("x" AS NUMBER(38, 10)), 2) AS "x" FROM "t" ' +
+        'GROUP BY 1, 2, 3, 4, 5 ORDER BY 1 ASC NULLS LAST LIMIT 3'
+    );
+  });
+});
+
+describe('Traducteur de dialecte — BigQuery', () => {
+  const bq = (sql: string) => renderSql(sql, 'bigquery');
+  it('TIMESTAMP_TRUNC, apostrophe échappée, NULLS explicite', () => {
+    expect(bq(SERIES)).toBe(
+      'SELECT TIMESTAMP_TRUNC(CAST(`v`.`d` AS TIMESTAMP), QUARTER) AS `period`, SUM(`v`.`m`) AS `total` FROM `s`.`ventes` AS `v` LEFT JOIN `s`.`clients` AS `c` ON (`v`.`cid` = `c`.`id`) ' +
+        "WHERE ((LOWER(`c`.`nom`) LIKE LOWER('%o\\'b%')) AND (`v`.`d` >= DATE '2024-01-01')) GROUP BY `period` " +
+        'ORDER BY `period` DESC NULLS FIRST LIMIT 10 OFFSET 5'
+    );
+  });
+  it('ISOWEEK, CONCAT, MOD, NUMERIC', () => {
+    expect(bq(MISC)).toBe(
+      'SELECT EXTRACT(ISOWEEK FROM `d`) AS `w`, EXTRACT(QUARTER FROM `d`) AS `q`, CONCAT(`a`, `b`) AS `s`, MOD(`n`, 3) AS `r`, ROUND(CAST(`x` AS NUMERIC), 2) AS `x` FROM `t` ' +
+        'GROUP BY 1, 2, 3, 4, 5 ORDER BY 1 ASC NULLS LAST LIMIT 3'
+    );
   });
 });
