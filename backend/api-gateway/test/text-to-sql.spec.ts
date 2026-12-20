@@ -282,6 +282,31 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     );
   });
 
+  it('diffuse les étapes de génération et les garde dans la trace de supervision', async () => {
+    const steps: string[] = [];
+    await generator.generateQuery(mockUser, 'Combien de ventes ?', undefined, undefined, undefined, undefined, (event) =>
+      steps.push(`${event.graph}:${event.node}`)
+    );
+
+    expect(steps).toEqual(['generate:context']);
+    expect(recordMonitoringEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'text_to_sql',
+        metadata: expect.objectContaining({ steps: [expect.objectContaining({ graph: 'generate', node: 'context', durationMs: expect.any(Number) })] })
+      })
+    );
+  });
+
+  it('diffuse les étapes d’exécution et les garde dans la trace de supervision', async () => {
+    const steps: string[] = [];
+    await generator.executeQuery(mockUser, 'Combien de ventes ?', 'SELECT 1', undefined, undefined, undefined, (event) => steps.push(event.node));
+
+    expect(steps).toEqual(['guard', 'persist']);
+    expect(recordMonitoringEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'sql_execution', metadata: expect.objectContaining({ steps: expect.any(Array) }) })
+    );
+  });
+
   it('records SQL execution requests for monitoring', async () => {
     const result = await generator.executeQuery(mockUser, 'Combien de ventes ?', 'SELECT 1');
 

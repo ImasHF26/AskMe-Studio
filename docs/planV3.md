@@ -272,3 +272,17 @@ tables du checkpointer après l'e2e.
 
 L'interruption avant exécution reste l'API en deux temps (`generate` puis `execute`). Une vraie interruption LangGraph
 obligerait à changer le contrat des routes, ce que le plan exclut.
+
+### V3-3 — Étapes en direct et trace (20/12/2026)
+
+`generateQuery` et `executeQuery` acceptent un écouteur d'étapes (`{graph, node, durationMs}`). Les étapes sont gardées
+dans `metadata.steps` de l'événement de supervision, en cas de succès comme d'échec. Deux routes en flux (SSE) envoient
+les événements `step`, `result` et `error` : `POST /api/v1/copilot/query/generate/stream` et `/execute/stream`.
+L'authentification a lieu avant l'envoi des en-têtes, donc un appel sans jeton reçoit un 401 ordinaire.
+
+| Mesure | Résultat |
+|---|---|
+| Jest | 214/214 |
+| Évaluations | 51/51 ; `generateQuery` p50 0,7 ms, p95 15,5 ms |
+| e2e `pipeline.e2e.mjs` | 11/11 (deux passages) |
+| e2e PostgreSQL (`connectors.e2e.mjs`) | 12/12 |

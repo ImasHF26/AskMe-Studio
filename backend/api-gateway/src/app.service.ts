@@ -1,3 +1,4 @@
+import type { StepEvent } from './copilot/pipeline/graph';
 import {
   BadRequestException,
   ForbiddenException,
@@ -1029,9 +1030,10 @@ export class AppService {
     datasourceId?: string,
     textToSqlProvider?: TextToSqlProvider,
     sessionId?: string,
-    dashboardId?: string
+    dashboardId?: string,
+    onStep?: (event: StepEvent) => void
   ): Promise<GenerateQueryResult> {
-    return this.textToSql.generateQuery(user, question, datasourceId, textToSqlProvider, sessionId, dashboardId);
+    return this.textToSql.generateQuery(user, question, datasourceId, textToSqlProvider, sessionId, dashboardId, onStep);
   }
 
   async executeQuery(
@@ -1040,9 +1042,10 @@ export class AppService {
     sql: string,
     datasourceId?: string,
     sessionId?: string,
-    dashboardId?: string
+    dashboardId?: string,
+    onStep?: (event: StepEvent) => void
   ): Promise<ExecuteQueryResult> {
-    return this.textToSql.executeQuery(user, question, sql, datasourceId, sessionId, dashboardId);
+    return this.textToSql.executeQuery(user, question, sql, datasourceId, sessionId, dashboardId, onStep);
   }
 
   buildSemanticQueryPlan(

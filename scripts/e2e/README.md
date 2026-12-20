@@ -48,7 +48,7 @@ ClickHouse 25.8 et CockroachDB 25.2 (préréglage PostgreSQL). Le scénario vér
 - le catalogue des moteurs et des préréglages ;
 - le refus de MariaDB déclaré comme MySQL ;
 - le refus des comptes SQL Server qui peuvent écrire (`db_datawriter`, `INSERT` sur une table) ;
-- le profilage (tables, colonnes, clés étrangères sauf PostgreSQL/CockroachDB/ClickHouse, statistiques, aperçu) et la couche sémantique ;
+- le profilage (tables, colonnes, clés étrangères sauf CockroachDB/ClickHouse, statistiques, aperçu) et la couche sémantique ;
 - 15 requêtes AskMe-SQL et 5 questions (fournisseur `static`) dont les résultats sont identiques à PostgreSQL (les questions
   sont comparées sans tenir compte de l'ordre, car elles trient sur une mesure qui a des ex aequo) ;
 - le refus d'écriture par la transaction en lecture seule alors que le compte a le droit `INSERT` (SQL Server : refus
@@ -90,6 +90,18 @@ moteurs. Sur un serveur MySQL neuf, la connexion sans TLS a bien été refusée 
 n'est pas dans le script : une fois le mot de passe en cache, MySQL accepte la connexion.
 Snowflake et BigQuery ne sont pas couverts : ils n'ont pas d'équivalent local. Seuls leurs traducteurs et leurs fonctions
 de conversion sont testés (`dialect-render.spec.ts`, `connector-helpers.spec.ts`).
+
+## Scénario « Étapes du pipeline » (pipeline.e2e.mjs)
+Vérifie les routes en flux (SSE) `POST /api/v1/copilot/query/generate/stream` et `/execute/stream` sur la base
+`connecteurs` (PostgreSQL, compte `lecteur_cx`) :
+- les événements `step` arrivent avant `result`, avec le nom du graphe, du nœud et la durée ;
+- le SQL produit est le même que par la route classique ;
+- 401 sans jeton, refus d'une table hors couche sémantique ;
+- les étapes sont gardées dans la trace de supervision (`metadata.steps`).
+```bash
+TZ=UTC ASKME_API_URL=http://127.0.0.1:18080/api/v1 E2E_PG_PORT=15432 node scripts/e2e/pipeline.e2e.mjs   # 11 vérifications
+```
+Dernier résultat (20/12/2026) : **11/11** (deux passages), gateway hors Docker, fournisseur `static`.
 
 ## Derniers résultats (14/12/2026)
 

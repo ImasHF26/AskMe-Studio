@@ -112,8 +112,6 @@ export class TextToSqlGeneratorService {
   ) {}
 
   private fallbackLlmRegistry?: LlmRegistryService;
-  /** Étapes du pipeline (graphe, nœud, durée) ; branché sur la trace et la diffusion. */
-  private pipelineStepListener?: (event: StepEvent) => void;
 
   /** Registre des modèles ; hors Nest (tests, outils) il est construit depuis les variables d'environnement. */
   private get llm(): LlmRegistryService {
@@ -744,10 +742,17 @@ export class TextToSqlGeneratorService {
     datasourceId?: string,
     textToSqlProvider?: TextToSqlProvider,
     sessionId?: string,
-    dashboardId?: string
+    dashboardId?: string,
+    onStep?: (event: StepEvent) => void
   ): Promise<GenerateQueryResult> {
     const startedAt = Date.now();
     const traceId = newId('trace');
+    // Trace par nœud (graphe, nœud, durée) : diffusée au client et gardée dans l'événement de supervision.
+    const steps: StepEvent[] = [];
+    const listener = (event: StepEvent) => {
+      steps.push(event);
+      onStep?.(event);
+    };
     try {
       const { monitoringUsage, ...result } = await this.generateQueryInternal(
         user,
@@ -755,7 +760,8 @@ export class TextToSqlGeneratorService {
         datasourceId,
         textToSqlProvider,
         sessionId,
-        dashboardId
+        dashboardId,
+        listener
       );
       if (result.status === 'ok' && result.canExecute && result.sql && datasourceId) {
         await this.approvedQueries?.approve(user.id, datasourceId, result.sql);
@@ -779,6 +785,7 @@ export class TextToSqlGeneratorService {
           datasourceId: datasourceId || null,
           canExecute: result.canExecute,
           usageReported: monitoringUsage?.usageReported ?? false,
+          steps,
           ...(sessionId ? { sessionId } : {})
         }
       });
@@ -794,7 +801,7 @@ export class TextToSqlGeneratorService {
         status: 'error',
         responseTimeMs: Date.now() - startedAt,
         errorCategory: 'generation_error',
-        metadata: { datasourceId: datasourceId || null, ...(sessionId ? { sessionId } : {}) }
+        metadata: { datasourceId: datasourceId || null, steps, ...(sessionId ? { sessionId } : {}) }
       });
       throw error;
     }
@@ -806,18 +813,19 @@ export class TextToSqlGeneratorService {
     datasourceId?: string,
     textToSqlProvider?: TextToSqlProvider,
     sessionId?: string,
-    dashboardId?: string
+    dashboardId?: string,
+    onStep?: (event: StepEvent) => void
   ): Promise<MonitoredGenerateQueryResult> {
     const final = await runPipeline(
-      buildGenerateGraph(this.generatePorts()),
+      buildGenerateGraph(this.generatePorts(onStep)),
       initialGenerateState({ user, question, datasourceId, provider: textToSqlProvider, sessionId, dashboardId }),
-      { onStep: this.pipelineStepListener, checkpoint: true }
+      { onStep, checkpoint: true }
     );
     return final.result!;
   }
 
   /** Accès du graphe de génération au service ; appels différés (`this.x(...)`) pour rester espionnables en test. */
-  private generatePorts(): GeneratePorts {
+  private generatePorts(onStep?: (event: StepEvent) => void): GeneratePorts {
     const unique = (values: string[]) => Array.from(new Set(values));
     return {
       resolveSession: (userId, datasourceId, sessionId) => this.resolveConversationSessionId(userId, datasourceId, sessionId),
@@ -840,7 +848,8 @@ export class TextToSqlGeneratorService {
       invalidResult: (datasourceId, scope, warnings) => this.invalidGenerateQueryResult(datasourceId, scope, warnings),
       preferBusinessPlan: (q, layer, inherited) => this.shouldPreferBusinessIntentPlan(q, layer, inherited),
       semanticPlan: (q, layer, hits) => this.buildSemanticQueryPlan(q, layer, hits),
-      llmPlan: (q, layer, hits, provider, inherited, context) => this.buildLlmSemanticQueryPlan(q, layer, hits, provider, inherited, context),
+      llmPlan: (q, layer, hits, provider, inherited, context) =>
+        this.buildLlmSemanticQueryPlan(q, layer, hits, provider, inherited, context, onStep),
       datasourceContext: (userId, datasourceId) => this.resolveDatasourceContext(userId, datasourceId),
       validate: (sql, layer, plan) => this.validateSemanticSql(sql, layer, plan),
       saveContext: (state) =>
@@ -942,11 +951,17 @@ export class TextToSqlGeneratorService {
     sql: string,
     datasourceId?: string,
     sessionId?: string,
-    dashboardId?: string
+    dashboardId?: string,
+    onStep?: (event: StepEvent) => void
   ): Promise<ExecuteQueryResult> {
     const startedAt = Date.now();
+    const steps: StepEvent[] = [];
+    const listener = (event: StepEvent) => {
+      steps.push(event);
+      onStep?.(event);
+    };
     try {
-      const result = await this.executeQueryInternal(user, question, sql, datasourceId, sessionId, dashboardId);
+      const result = await this.executeQueryInternal(user, question, sql, datasourceId, sessionId, dashboardId, listener);
       await this.recordMonitoringEvent({
         userId: user.id,
         sessionId,
@@ -962,7 +977,7 @@ export class TextToSqlGeneratorService {
         responseTimeMs: Date.now() - startedAt,
         sqlExecutionTimeMs: result.executionMs,
         sqlStatus: result.provenance.sqlValidated ? 'valid' : 'invalid',
-        metadata: { datasourceId: datasourceId || null, ...(sessionId ? { sessionId } : {}) }
+        metadata: { datasourceId: datasourceId || null, steps, ...(sessionId ? { sessionId } : {}) }
       });
       return result;
     } catch (error) {
@@ -975,7 +990,7 @@ export class TextToSqlGeneratorService {
         status: 'error',
         responseTimeMs: Date.now() - startedAt,
         errorCategory: 'execution_error',
-        metadata: { datasourceId: datasourceId || null, ...(sessionId ? { sessionId } : {}) }
+        metadata: { datasourceId: datasourceId || null, steps, ...(sessionId ? { sessionId } : {}) }
       });
       throw error;
     }
@@ -987,12 +1002,13 @@ export class TextToSqlGeneratorService {
     sql: string,
     datasourceId?: string,
     sessionId?: string,
-    dashboardId?: string
+    dashboardId?: string,
+    onStep?: (event: StepEvent) => void
   ): Promise<ExecuteQueryResult> {
     const final = await runPipeline(
       buildExecuteGraph(this.executePorts()),
       initialExecuteState({ user, question, sql, datasourceId, sessionId, dashboardId }),
-      { onStep: this.pipelineStepListener }
+      { onStep }
     );
     return final.result!;
   }
@@ -1269,7 +1285,8 @@ export class TextToSqlGeneratorService {
     retrievalHits: SemanticSearchHit[] = [],
     requestedProvider?: TextToSqlProvider,
     conversationIntent?: ConversationIntent,
-    datasourceContext?: DatasourceResolvedContext
+    datasourceContext?: DatasourceResolvedContext,
+    onStep?: (event: StepEvent) => void
   ): Promise<LlmSqlPlanResult> {
     const final = await runPipeline(
       buildLlmPlanGraph({
@@ -1291,7 +1308,7 @@ export class TextToSqlGeneratorService {
         usage: {},
         warnings: []
       },
-      { onStep: this.pipelineStepListener }
+      { onStep }
     );
     return final.result || { warnings: [] };
   }

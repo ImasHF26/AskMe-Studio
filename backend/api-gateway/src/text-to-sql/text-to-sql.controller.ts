@@ -1,7 +1,17 @@
-import { Body, Controller, Delete, Get, Headers, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpException, Param, Post, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AppService } from '../app.service';
 import { ExecuteQueryDto, GenerateQueryDto, SaveChatSessionDto } from './dto/text-to-sql.dto';
+import type { StepEvent } from '../copilot/pipeline/graph';
+
+/** Réponse HTTP minimale utilisée pour le flux SSE (Express, sans dépendre de ses types). */
+interface SseResponse {
+  status(code: number): unknown;
+  setHeader(name: string, value: string): unknown;
+  write(chunk: string): unknown;
+  end(): unknown;
+  flushHeaders?(): unknown;
+}
 
 @ApiTags('Copilot & Text-to-SQL')
 @ApiBearerAuth()
@@ -54,6 +64,61 @@ export class TextToSqlController {
       body.sessionId || sessionHeader,
       body.dashboardId
     );
+  }
+
+  @Post('/api/v1/copilot/query/generate/stream')
+  @ApiOperation({ summary: 'Générer une requête en diffusant les étapes du pipeline (Server-Sent Events : step, result, error)' })
+  async generateStream(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('x-session-id') sessionHeader: string | undefined,
+    @Body() body: GenerateQueryDto,
+    @Res() res: SseResponse
+  ) {
+    const user = this.appService.requireAuthUser(this.extractBearer(authorization));
+    await this.streamSteps(res, (onStep) =>
+      this.appService.generateQuery(
+        user,
+        body.question,
+        body.datasourceId,
+        body.textToSqlProvider,
+        body.sessionId || sessionHeader,
+        body.dashboardId,
+        onStep
+      )
+    );
+  }
+
+  @Post('/api/v1/copilot/query/execute/stream')
+  @ApiOperation({ summary: 'Exécuter une requête en diffusant les étapes du pipeline (Server-Sent Events : step, result, error)' })
+  async executeStream(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('x-session-id') sessionHeader: string | undefined,
+    @Body() body: ExecuteQueryDto,
+    @Res() res: SseResponse
+  ) {
+    const user = this.appService.requireAuthUser(this.extractBearer(authorization));
+    await this.streamSteps(res, (onStep) =>
+      this.appService.executeQuery(user, body.question, body.sql, body.datasourceId, body.sessionId || sessionHeader, body.dashboardId, onStep)
+    );
+  }
+
+  /** Un événement `step` par nœud du pipeline, puis `result` (ou `error`). L'authentification a lieu avant l'ouverture du flux. */
+  private async streamSteps(res: SseResponse, run: (onStep: (event: StepEvent) => void) => Promise<unknown>) {
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    try {
+      send('result', await run((step) => send('step', step)));
+    } catch (error) {
+      send('error', {
+        status: error instanceof HttpException ? error.getStatus() : 500,
+        message: error instanceof HttpException ? error.message : 'Erreur interne pendant le traitement de la question.'
+      });
+    }
+    res.end();
   }
 
   @Get('/api/v1/query/history')
