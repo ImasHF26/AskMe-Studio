@@ -8,6 +8,8 @@
     "build": "pnpm -r run build",
     "lint": "pnpm -r run lint",
     "test": "pnpm -r run test",
-    "seed:postgres:test": "PGPASSWORD=askme psql -h localhost -p 15432 -U askme -d askme -v ON_ERROR_STOP=1 -f scripts/seed-postgres-test.sql"
+    "test:contracts": "pnpm --dir backend/libs/common run build && node scripts/run-query-contract-evals.cjs",
+    "seed:postgres:test": "PGPASSWORD=askme psql -h localhost -p 15432 -U askme -d askme -v ON_ERROR_STOP=1 -f scripts/seed-postgres-test.sql",
+    "typecheck": "pnpm --filter @askme/api-gateway --filter @askme/frontend --filter @askme/common run typecheck"
   }
 }

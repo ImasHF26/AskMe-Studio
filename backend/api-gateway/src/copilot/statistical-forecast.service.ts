@@ -12,13 +12,21 @@ export interface ForecastComputation {
   slope?: number;
   cagrPercent?: number;
   explanation: string;
-  enrichedRows: Array<Record<string, string | number>>;
+  enrichedRows: Array<Record<string, string | number | null>>;
   enrichedColumns: string[];
 }
 
 @Injectable()
 export class StatisticalForecastService {
+  // Comparés au texte normalisé (sans accents) : « prévoir », « prédis-moi »… doivent déclencher la prévision.
   private readonly forecastKeywords = [
+    'prevoir',
+    'prevois',
+    'prevoit',
+    'predis',
+    'predit',
+    'predict',
+    'anticiper',
     'predire',
     'prédire',
     'prediction',
@@ -57,7 +65,7 @@ export class StatisticalForecastService {
   public applyForecast(
     question: string,
     columns: string[],
-    rows: Array<Record<string, string | number>>
+    rows: Array<Record<string, string | number | null>>
   ): ForecastComputation {
     if (!this.isForecastQuestion(question) || !rows.length) {
       return {
@@ -85,13 +93,13 @@ export class StatisticalForecastService {
     }
 
     // Extraire les points ordonnés (x, y)
-    const points: Array<{ rawX: string | number; numX: number; numY: number; originalRow: Record<string, string | number> }> = [];
+    const points: Array<{ rawX: string | number; numX: number; numY: number; originalRow: Record<string, string | number | null> }> = [];
     for (const row of rows) {
       const valX = row[timeCol];
       const valY = parseFloat(String(row[metricCol]).replace(/[^0-9.-]/g, ''));
       const numX = this.parseNumericTime(valX);
       if (numX !== undefined && !isNaN(valY)) {
-        points.push({ rawX: valX, numX, numY: valY, originalRow: row });
+        points.push({ rawX: valX as string | number, numX, numY: valY, originalRow: row });
       }
     }
 
@@ -167,12 +175,12 @@ export class StatisticalForecastService {
     const explanation = `Projection statistique pour ${targetLabel} : sur la base de l'historique ${firstPoint.numX}-${lastPoint.numX} (tendance de ${slopeDirection} par période, R² = ${rSquared.toFixed(2)}), le volume estimé s'établit à ${predictedValue.toLocaleString('fr-FR')}.`;
 
     // Enrichir les lignes pour affichage dans le tableau et le graphique
-    const enrichedRows: Array<Record<string, string | number>> = rows.map((row) => ({
+    const enrichedRows: Array<Record<string, string | number | null>> = rows.map((row) => ({
       ...row,
       Type: 'Historique'
     }));
 
-    const forecastRow: Record<string, string | number> = {
+    const forecastRow: Record<string, string | number | null> = {
       [timeCol]: `${targetLabel} (Prévision)`,
       [metricCol]: predictedValue,
       Type: 'Prévision'
@@ -199,7 +207,7 @@ export class StatisticalForecastService {
     };
   }
 
-  private findTimeColumn(columns: string[], rows: Array<Record<string, string | number>>): string | undefined {
+  private findTimeColumn(columns: string[], rows: Array<Record<string, string | number | null>>): string | undefined {
     const timeCandidates = ['annee', 'year', 'date', 'mois', 'month', 'period', 'full_date'];
     for (const cand of timeCandidates) {
       const found = columns.find((c) => this.normalizeText(c).includes(cand));

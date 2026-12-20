@@ -3,7 +3,9 @@ import {
   ForbiddenException,
   Injectable,
   Optional,
-  UnauthorizedException
+  UnauthorizedException,
+  HttpException,
+  ServiceUnavailableException
 } from '@nestjs/common';
 import { Pool, type PoolClient } from 'pg';
 import bcrypt from 'bcryptjs';
@@ -66,8 +68,9 @@ type SemanticBusinessSector =
   | 'real_estate_construction';
 type DashboardWidgetType = 'kpi' | 'chart' | 'table' | 'text';
 type DashboardChartType = 'line' | 'bar' | 'pie' | 'table';
-type TextToSqlProvider = 'static' | 'ollama' | 'groq' | 'openrouter' | 'auto';
-type LlmTextToSqlProvider = Exclude<TextToSqlProvider, 'static' | 'auto'>;
+// 'auto', 'static', nom de fournisseur ou identifiant de modèle du registre (voir LlmRegistryService)
+type TextToSqlProvider = string;
+type LlmTextToSqlProvider = string;
 type IntentCategory =
   | 'IN_SCOPE_BI'
   | 'OUT_OF_SCOPE'
@@ -131,7 +134,7 @@ interface GenerateQueryResult {
 interface ExecuteQueryResult {
   status: 'ok' | 'cannot_answer' | 'validation_error' | 'execution_error';
   columns: string[];
-  rows: Array<Record<string, string | number>>;
+  rows: Array<Record<string, string | number | null>>;
   chartType: 'line' | 'bar' | 'pie' | 'table';
   narrative: string;
   executionMs: number;
@@ -771,6 +774,7 @@ export class AppService {
     payload: CreateDashboardWidgetInput
   ): Promise<Dashboard> {
     this.assertRole(user.role, ['Admin', 'Analyst']);
+    await this.assertWidgetSqlApproved(user, dashboardId, payload.query, payload.config);
     return this.callDashboardService<Dashboard>(
       `/dashboards/${encodeURIComponent(dashboardId)}/widgets`,
       'POST',
@@ -787,6 +791,7 @@ export class AppService {
     payload: UpdateDashboardWidgetInput
   ): Promise<Dashboard> {
     this.assertRole(user.role, ['Admin', 'Analyst']);
+    await this.assertWidgetSqlApproved(user, dashboardId, payload.query, payload.config);
     return this.callDashboardService<Dashboard>(
       `/dashboards/${encodeURIComponent(dashboardId)}/widgets/${encodeURIComponent(widgetId)}`,
       'PUT',
@@ -1040,6 +1045,13 @@ export class AppService {
     return this.textToSql.buildSemanticQueryPlan(question, layer, retrievalHits);
   }
 
+  structuralResultChartType(
+    columns: string[],
+    rows: Array<Record<string, string | number | null>>
+  ): ExecuteQueryResult['chartType'] | undefined {
+    return this.textToSql.structuralResultChartType(columns, rows);
+  }
+
   semanticFallbackResult(
     question: string,
     sql: string,
@@ -1126,7 +1138,7 @@ export class AppService {
     return this.queryExecution.normalizeDatasourceRuntimeHost(host);
   }
 
-  normalizeResultRow(row: Record<string, unknown>): Record<string, string | number> {
+  normalizeResultRow(row: Record<string, unknown>): Record<string, string | number | null> {
     return this.queryExecution.normalizeResultRow(row);
   }
 
@@ -1223,7 +1235,9 @@ export class AppService {
            title = EXCLUDED.title,
            datasource_id = COALESCE(EXCLUDED.datasource_id, app_chat_sessions.datasource_id),
            messages = EXCLUDED.messages,
-           updated_at = EXCLUDED.updated_at`,
+           updated_at = EXCLUDED.updated_at
+         -- Une session n'est modifiable que par son propriétaire (identifiant de session fourni par le client).
+         WHERE app_chat_sessions.user_id = EXCLUDED.user_id`,
         [id, userId, datasourceId, title, JSON.stringify(input.messages), now]
       );
       return {
@@ -1271,6 +1285,22 @@ export class AppService {
       return true;
     }
     return false;
+  }
+
+  /** Un widget ne peut enregistrer que du SQL généré par AskMe (sauf Admin), sinon il contournerait /execute. */
+  private async assertWidgetSqlApproved(
+    user: AuthUser,
+    dashboardId: string,
+    query?: string,
+    config?: Record<string, unknown>
+  ) {
+    const sql = String(query || '').trim();
+    if (!sql || user.role === 'Admin') return;
+    const dashboard = await this.getDashboard(user, dashboardId);
+    const datasourceId = String(config?.datasourceId || dashboard.datasourceId || '');
+    if (!(await this.textToSql.isApprovedSql(user.id, datasourceId, sql))) {
+      throw new ForbiddenException('Ce SQL n’a pas été généré par AskMe pour cette source : régénérez le widget depuis une question.');
+    }
   }
 
   private assertRole(role: UserRole, allowed: UserRole[]) {
@@ -1391,6 +1421,16 @@ export class AppService {
         if (!response.ok) {
           const details = await response.text();
           lastError = details || `Service error (${response.status}).`;
+          // 4xx : la requête elle-même est refusée, inutile de réessayer sur une autre adresse.
+          if (response.status < 500) {
+            let body: string | Record<string, unknown> = lastError;
+            try {
+              body = JSON.parse(details);
+            } catch {
+              // corps texte : transmis tel quel
+            }
+            throw new HttpException(body, response.status);
+          }
           continue;
         }
 
@@ -1405,13 +1445,14 @@ export class AppService {
 
         return JSON.parse(text) as T;
       } catch (error) {
+        if (error instanceof HttpException) throw error;
         lastError = error instanceof Error ? error.message : 'Service request failed.';
       } finally {
         clearTimeout(timeout);
       }
     }
 
-    throw new BadRequestException(lastError);
+    throw new ServiceUnavailableException(lastError);
   }
 
   private newId(prefix: string) {

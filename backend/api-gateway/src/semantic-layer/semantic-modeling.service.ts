@@ -2,11 +2,13 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
-  BadRequestException
-} from '@nestjs/common';
+  BadRequestException,
+  HttpException,
+  ServiceUnavailableException, Optional } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseService } from '../common/database/database.service';
 import { DatasourceManagerService, type DatasourceType } from '../datasources/datasource-manager.service';
+import { LlmRegistryService, type LlmCandidate } from '../llm/llm-registry.service';
 import { SemanticVectorService } from './semantic-vector.service';
 import { newId } from '../common/utils/id.utils';
 import type { AuthUser, UserRole } from '../auth/auth.service';
@@ -48,7 +50,8 @@ export class SemanticModelingService {
   constructor(
     private readonly database: DatabaseService,
     private readonly datasourceManager: DatasourceManagerService,
-    private readonly semanticVector: SemanticVectorService
+    private readonly semanticVector: SemanticVectorService,
+    @Optional() private readonly llmRegistry?: LlmRegistryService
   ) {}
 
   private newId(prefix: string): string {
@@ -93,6 +96,16 @@ export class SemanticModelingService {
         if (!response.ok) {
           const details = await response.text();
           lastError = details || `Metadata service error (${response.status}).`;
+          // 4xx : la requête elle-même est refusée, inutile de réessayer sur une autre adresse.
+          if (response.status < 500) {
+            let body: string | Record<string, unknown> = lastError;
+            try {
+              body = JSON.parse(details);
+            } catch {
+              // corps texte : transmis tel quel
+            }
+            throw new HttpException(body, response.status);
+          }
           continue;
         }
 
@@ -103,13 +116,14 @@ export class SemanticModelingService {
 
         return JSON.parse(text) as Record<string, unknown>;
       } catch (error) {
+        if (error instanceof HttpException) throw error;
         lastError = error instanceof Error ? error.message : 'Metadata service request failed.';
       } finally {
         clearTimeout(timeout);
       }
     }
 
-    throw new BadRequestException(lastError);
+    throw new ServiceUnavailableException(lastError);
   }
 
   async getSemanticLayer(user: AuthUser, datasourceId: string): Promise<SemanticLayerResponse> {
@@ -733,6 +747,14 @@ export class SemanticModelingService {
 
     if (!name.trim() || !sqlFormula.trim()) {
       throw new BadRequestException('KPI name and formula are required.');
+    }
+
+    // Une formule KPI est insérée telle quelle dans le SQL généré : elle doit se limiter aux colonnes connues.
+    const currentLayer = await this.getSemanticLayer(user, datasourceId);
+    const knownColumns = currentLayer.tables.flatMap((table) => table.columns.map((column) => column.technicalName));
+    const formulaCheck = this.validateKpiFormula(sqlFormula, knownColumns);
+    if (!formulaCheck.ok) {
+      throw new BadRequestException(`Formule KPI refusée : ${formulaCheck.reason}.`);
     }
 
     if (this.database.dbReady && this.database.pool) {
@@ -1667,11 +1689,12 @@ export class SemanticModelingService {
     semanticLanguage: SemanticLayerLanguage = 'en',
     businessSector: SemanticBusinessSector = 'sales_distribution'
   ): Promise<SemanticProposalResponse> {
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey || apiKey === 'change-me') {
+    const registry = this.llmRegistry ?? new LlmRegistryService();
+    const llmCandidates = await registry.candidates('semantic');
+    if (!llmCandidates.length) {
       return {
         ...proposal,
-        warnings: [...proposal.warnings, 'AI enrichment skipped because GROQ_API_KEY is not configured.']
+        warnings: [...proposal.warnings, 'Enrichissement IA ignoré : aucun modèle « semantic » activé (Admin → Modèles IA).']
       };
     }
 
@@ -1679,11 +1702,11 @@ export class SemanticModelingService {
     const businessPromptContext = this.buildBusinessSectorPromptContext(businessProfile);
     let next = proposal;
     try {
-      next = await this.classifyTables(next, metadata, semanticLanguage, businessPromptContext, apiKey);
-      next = await this.classifyColumns(next, metadata, semanticLanguage, businessPromptContext, apiKey);
-      next = await this.generateKPIs(next, metadata, semanticLanguage, businessPromptContext, apiKey);
-      next = await this.generateSynonyms(next, semanticLanguage, businessPromptContext, apiKey);
-      next = await this.validateSemanticLayer(next, semanticLanguage, businessPromptContext, apiKey);
+      next = await this.classifyTables(next, metadata, semanticLanguage, businessPromptContext, llmCandidates);
+      next = await this.classifyColumns(next, metadata, semanticLanguage, businessPromptContext, llmCandidates);
+      next = await this.generateKPIs(next, metadata, semanticLanguage, businessPromptContext, llmCandidates);
+      next = await this.generateSynonyms(next, semanticLanguage, businessPromptContext, llmCandidates);
+      next = await this.validateSemanticLayer(next, semanticLanguage, businessPromptContext, llmCandidates);
       next.warnings = Array.from(new Set(next.warnings));
       return next;
     } catch (error) {
@@ -1702,11 +1725,11 @@ export class SemanticModelingService {
     metadata: MetadataTable[],
     semanticLanguage: SemanticLayerLanguage,
     businessContext: ReturnType<SemanticModelingService['buildBusinessSectorPromptContext']>,
-    apiKey: string
+    llmCandidates: LlmCandidate[]
   ) {
     let next = proposal;
     for (const chunk of this.chunkArray(metadata, 25)) {
-      const ai = await this.callSemanticLayerLlmStep(apiKey, 'classifyTables', {
+      const ai = await this.callSemanticLayerLlmStep(llmCandidates, 'classifyTables', {
         task:
           'Generate a business-oriented table description and improve table businessName. Do not describe technical implementation, source metadata inference, or table classification mechanics. Never use generic wording such as "table inferred from datasource metadata" or "table dimension inferée depuis les metadonnees". Preserve technicalName and tableType unless the local inferred role is clearly stronger.',
         targetLanguage: this.semanticLanguageName(semanticLanguage),
@@ -1743,9 +1766,12 @@ export class SemanticModelingService {
     metadata: MetadataTable[],
     semanticLanguage: SemanticLayerLanguage,
     businessContext: ReturnType<SemanticModelingService['buildBusinessSectorPromptContext']>,
-    apiKey: string
+    llmCandidates: LlmCandidate[]
   ) {
     let next = proposal;
+    const SENSITIVE_NAME = /(e?mail|phone|tel|mobile|cin|passport|iban|address|adresse|nom|prenom|first_?name|last_?name)/i;
+    const allowSamples = process.env.LLM_SEND_SAMPLE_VALUES === 'true';
+
     const compactColumns = metadata.flatMap((table) =>
       table.columns.map((column) => ({
         tableTechnicalName: table.name,
@@ -1758,14 +1784,16 @@ export class SemanticModelingService {
         nullRatio: column.profile.nullRatio,
         min: column.profile.min,
         max: column.profile.max,
-        sampleValues: column.profile.sampleValues,
+        sampleValues: allowSamples && column.inferredBusinessRole !== 'sensitive' && !SENSITIVE_NAME.test(column.name)
+          ? column.profile.sampleValues
+          : [],
         inferredBusinessRole: column.inferredBusinessRole,
         proposed: proposal.columns.find((item) => item.tableTechnicalName === table.name && item.technicalName === column.name)
       }))
     );
 
     for (const chunk of this.chunkArray(compactColumns, 30)) {
-      const ai = await this.callSemanticLayerLlmStep(apiKey, 'classifyColumns', {
+      const ai = await this.callSemanticLayerLlmStep(llmCandidates, 'classifyColumns', {
         task:
           'Validate and improve column businessName and semanticType. Do not change tableTechnicalName, technicalName, or dataType. Respect sensitive data, identifiers, technical timestamps, boolean flags, business dates, measures, dimensions, and attributes.',
         targetLanguage: this.semanticLanguageName(semanticLanguage),
@@ -1782,14 +1810,14 @@ export class SemanticModelingService {
     metadata: MetadataTable[],
     semanticLanguage: SemanticLayerLanguage,
     businessContext: ReturnType<SemanticModelingService['buildBusinessSectorPromptContext']>,
-    apiKey: string
+    llmCandidates: LlmCandidate[]
   ) {
     const profileByColumn = new Map(
       metadata.flatMap((table) =>
         table.columns.map((column) => [`${table.name}.${column.name}`, column.inferredBusinessRole])
       )
     );
-    const ai = await this.callSemanticLayerLlmStep(apiKey, 'generateKPIs', {
+    const ai = await this.callSemanticLayerLlmStep(llmCandidates, 'generateKPIs', {
       task:
         'Refine KPI names and descriptions. You may suggest additional KPIs only if formulas use available columns exactly. Prefer domain KPI rules.',
       targetLanguage: this.semanticLanguageName(semanticLanguage),
@@ -1812,7 +1840,7 @@ export class SemanticModelingService {
     proposal: SemanticProposalResponse,
     semanticLanguage: SemanticLayerLanguage,
     businessContext: ReturnType<SemanticModelingService['buildBusinessSectorPromptContext']>,
-    apiKey: string
+    llmCandidates: LlmCandidate[]
   ) {
     const allowedTargets = [
       ...proposal.kpis.map((kpi) => ({ type: 'kpi', mappedValue: kpi.name, name: kpi.name })),
@@ -1824,7 +1852,7 @@ export class SemanticModelingService {
           name: column.businessName
         }))
     ];
-    const ai = await this.callSemanticLayerLlmStep(apiKey, 'generateSynonyms', {
+    const ai = await this.callSemanticLayerLlmStep(llmCandidates, 'generateSynonyms', {
       task:
         'Suggest synonym terms only for allowedTargets. Never map synonyms to sk_*, id_*, created_at, updated_at, unknown columns, or tables.',
       targetLanguage: this.semanticLanguageName(semanticLanguage),
@@ -1839,9 +1867,9 @@ export class SemanticModelingService {
     proposal: SemanticProposalResponse,
     semanticLanguage: SemanticLayerLanguage,
     businessContext: ReturnType<SemanticModelingService['buildBusinessSectorPromptContext']>,
-    apiKey: string
+    llmCandidates: LlmCandidate[]
   ) {
-    const ai = await this.callSemanticLayerLlmStep(apiKey, 'validateSemanticLayer', {
+    const ai = await this.callSemanticLayerLlmStep(llmCandidates, 'validateSemanticLayer', {
       task:
         'Validate coherence. Return JSON with optional warnings only, plus optional corrected kpis/synonyms that obey all constraints.',
       targetLanguage: this.semanticLanguageName(semanticLanguage),
@@ -1862,43 +1890,32 @@ export class SemanticModelingService {
     return next;
   }
 
+  /** Une étape d'enrichissement : premier modèle « semantic » disponible, bascule sur le suivant en cas d'échec. */
   private async callSemanticLayerLlmStep(
-    apiKey: string,
+    candidates: LlmCandidate[],
     step: string,
     payload: Record<string, unknown>
   ): Promise<Record<string, unknown>> {
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        'content-type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
-        temperature: 0,
-        max_tokens: 1200,
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'system',
-            content: this.semanticArchitectSystemPrompt()
-          },
-          {
-            role: 'user',
-            content: JSON.stringify({ step, ...payload })
-          }
-        ]
-      })
-    });
-
-    if (!response.ok) {
-      return { warnings: [`AI step ${step} skipped: Groq returned ${response.status}.`] };
+    const registry = this.llmRegistry ?? new LlmRegistryService();
+    const errors: string[] = [];
+    for (const candidate of candidates) {
+      if (registry.isCoolingDown(candidate.provider.id)) continue;
+      try {
+        const result = await registry.chat(candidate, {
+          system: this.semanticArchitectSystemPrompt(),
+          user: JSON.stringify({ step, ...payload }),
+          temperature: 0,
+          maxTokens: 1200,
+          jsonMode: true
+        });
+        return JSON.parse(result.content || '{}') as Record<string, unknown>;
+      } catch (error) {
+        errors.push(`${candidate.provider.name}/${candidate.model.model} : ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
-
-    const body = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const content = body.choices?.[0]?.message?.content || '{}';
-    return JSON.parse(content) as Record<string, unknown>;
+    return { warnings: [`AI step ${step} skipped: ${errors.join(' | ') || 'aucun modèle disponible'}.`] };
   }
+
 
   private semanticArchitectSystemPrompt() {
     return [
@@ -2185,6 +2202,9 @@ export class SemanticModelingService {
   private validateKpiFormula(sqlFormula: string, existingColumns: string[]): { ok: boolean; reason?: string } {
     if (!sqlFormula.trim()) return { ok: false, reason: 'formula is empty' };
     const trimmedFormula = sqlFormula.trim();
+    if (/;|--|\/\*|"/.test(trimmedFormula)) {
+      return { ok: false, reason: 'formula must not contain ";", comments or quoted identifiers' };
+    }
     const summedRate = trimmedFormula.match(/\bsum\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)/i)?.[1];
     if (summedRate && /^taux_/i.test(summedRate)) {
       return { ok: false, reason: `rate column ${summedRate} must not be summed` };

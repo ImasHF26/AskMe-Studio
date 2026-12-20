@@ -35,10 +35,10 @@ export function validateEnvironment(): EnvValidationResult {
   }
 
   // 2. Validation du DATASOURCE_SECRET (chiffrement AES-256-GCM)
-  if (datasourceSecret === 'change-me') {
-    const msg = 'DATASOURCE_SECRET is set to "change-me". Encrypted datasource credentials can be decrypted by attackers.';
+  if (!datasourceSecret || datasourceSecret === 'change-me' || datasourceSecret.length < 16) {
+    const msg = 'DATASOURCE_SECRET is missing, set to "change-me", or too short (< 16 chars).';
     if (isProd) {
-      errors.push(`[FATAL SECURITY] ${msg}`);
+      errors.push(`[FATAL SECURITY] ${msg} Required in production for credential encryption.`);
     } else {
       warnings.push(`[SECURITY WARNING] ${msg}`);
     }

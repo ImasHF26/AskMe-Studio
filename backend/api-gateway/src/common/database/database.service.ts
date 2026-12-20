@@ -1,10 +1,12 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Pool } from 'pg';
 import { newId } from '../utils/id.utils';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit {
+  private readonly logger = new Logger('DatabaseService');
   readonly pool?: Pool;
   dbReady = false;
   semanticVectorReady = false;
@@ -32,17 +34,46 @@ export class DatabaseService implements OnModuleInit {
           role TEXT NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
+        -- Jetons émis avant cette date refusés (changement de rôle, désactivation, mot de passe réinitialisé).
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS tokens_valid_after TIMESTAMPTZ;
       `);
 
-      const demoUserEmail = 'demo@askme.studio';
-      const demoPasswordHash = await bcrypt.hash('password123', 10);
-      const demoId = newId('usr');
-      await this.pool.query(
-        `INSERT INTO app_users (id, email, full_name, password_hash, role)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash`,
-        [demoId, demoUserEmail, 'Demo User', demoPasswordHash, 'Analyst']
-      );
+      await this.seedBootstrapAdmin();
+
+      // Compte de démonstration : uniquement sur demande explicite et jamais en production.
+      if (process.env.SEED_DEMO_USER === 'true' && process.env.NODE_ENV !== 'production') {
+        const demoPassword = String(process.env.DEMO_USER_PASSWORD || '');
+        if (demoPassword.length < 8) {
+          throw new Error('DEMO_USER_PASSWORD (8 caractères minimum) est requis quand SEED_DEMO_USER=true.');
+        }
+        await this.pool.query(
+          `INSERT INTO app_users (id, email, full_name, password_hash, role)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (email) DO NOTHING`,
+          [newId('usr'), process.env.DEMO_USER_EMAIL || 'demo@askme.studio', 'Demo User', await bcrypt.hash(demoPassword, 12), 'Analyst']
+        );
+      }
+
+      // Promotion Admin explicite (aucun compte n'est Admin à l'inscription).
+      const adminEmails = String(process.env.ADMIN_EMAILS || '')
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean);
+      if (adminEmails.length) {
+        await this.pool.query("UPDATE app_users SET role = 'Admin' WHERE email = ANY($1::text[])", [adminEmails]);
+      }
+
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS app_refresh_tokens (
+          jti TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          expires_at TIMESTAMPTZ NOT NULL,
+          revoked_at TIMESTAMPTZ,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user ON app_refresh_tokens(user_id);
+      `);
 
       await this.pool.query(`
         CREATE TABLE IF NOT EXISTS app_datasources (
@@ -59,6 +90,16 @@ export class DatabaseService implements OnModuleInit {
       await this.pool.query(
         "ALTER TABLE app_datasources ADD COLUMN IF NOT EXISTS connection_config JSONB NOT NULL DEFAULT '{}'::jsonb;"
       );
+
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS app_approved_queries (
+          user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          datasource_id TEXT NOT NULL REFERENCES app_datasources(id) ON DELETE CASCADE,
+          sql_hash TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (user_id, datasource_id, sql_hash)
+        );
+      `);
 
       await this.pool.query(`
         CREATE TABLE IF NOT EXISTS app_query_history (
@@ -79,6 +120,7 @@ export class DatabaseService implements OnModuleInit {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
         CREATE INDEX IF NOT EXISTS idx_chat_sessions_user ON app_chat_sessions(user_id, updated_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_query_history_user ON app_query_history(user_id, created_at DESC);
       `);
 
       await this.pool.query(`
@@ -227,14 +269,21 @@ export class DatabaseService implements OnModuleInit {
           UNIQUE (datasource_id, user_id, entity_type, entity_id)
         );
       `);
+      // Vecteurs denses (modèle d'embedding du registre, ex. bge-m3 = 1024 dimensions) : dimension libre,
+      // le modèle qui les a produits est mémorisé pour ne jamais comparer deux espaces vectoriels différents.
+      await this.pool.query(`
+        ALTER TABLE app_semantic_search_entries
+          ADD COLUMN IF NOT EXISTS dense_embedding vector,
+          ADD COLUMN IF NOT EXISTS dense_model TEXT;
+      `);
       await this.pool.query(`
         CREATE INDEX IF NOT EXISTS idx_semantic_search_owner
         ON app_semantic_search_entries (user_id, datasource_id, entity_type);
       `);
       await this.pool.query(`
-        CREATE INDEX IF NOT EXISTS idx_semantic_search_embedding
-        ON app_semantic_search_entries USING ivfflat (embedding vector_cosine_ops)
-        WITH (lists = 64);
+        DROP INDEX IF EXISTS idx_semantic_search_embedding;
+        CREATE INDEX IF NOT EXISTS idx_semantic_search_embedding_hnsw
+        ON app_semantic_search_entries USING hnsw (embedding vector_cosine_ops);
       `);
       this.semanticVectorReady = true;
     } catch (error) {
@@ -243,5 +292,34 @@ export class DatabaseService implements OnModuleInit {
         `PgVector semantic search disabled: ${error instanceof Error ? error.message : 'unknown initialization error'}.`
       );
     }
+  }
+
+  /**
+   * Compte Admin injecté au démarrage (ADMIN_EMAIL / ADMIN_PASSWORD) pour toujours pouvoir administrer la plateforme.
+   * Sans ADMIN_PASSWORD, un mot de passe aléatoire est généré et affiché une seule fois dans les logs.
+   * Un compte existant n'est jamais écrasé : il est seulement remis Admin et actif (compte de secours).
+   */
+  private async seedBootstrapAdmin() {
+    const email = String(process.env.ADMIN_EMAIL || 'admin@askme.local').trim().toLowerCase();
+    const existing = await this.pool!.query('SELECT id FROM app_users WHERE email = $1', [email]);
+    if (existing.rowCount) {
+      await this.pool!.query("UPDATE app_users SET role = 'Admin', is_active = true WHERE email = $1", [email]);
+      return;
+    }
+
+    const configured = String(process.env.ADMIN_PASSWORD || '');
+    if (configured && configured.length < 8) {
+      throw new Error('ADMIN_PASSWORD doit contenir au moins 8 caractères.');
+    }
+    const password = configured || randomBytes(12).toString('base64url');
+    await this.pool!.query(
+      `INSERT INTO app_users (id, email, full_name, password_hash, role) VALUES ($1, $2, $3, $4, 'Admin')`,
+      [newId('usr'), email, process.env.ADMIN_FULL_NAME || 'Administrateur', await bcrypt.hash(password, 12)]
+    );
+    this.logger.warn(
+      configured
+        ? `Compte Admin initial créé : ${email} (mot de passe = ADMIN_PASSWORD).`
+        : `Compte Admin initial créé : ${email} / ${password} — notez-le et changez-le dans « Utilisateurs ».`
+    );
   }
 }

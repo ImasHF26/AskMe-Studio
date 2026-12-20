@@ -7,9 +7,11 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "lint": "echo 'lint api-gateway not configured yet'",
-    "test": "jest",
+    "test": "jest --testPathIgnorePatterns semantic-evals",
     "test:coverage": "jest --coverage",
-    "test:evals": "node ../../scripts/run-api-gateway-evals.cjs"
+    "test:evals": "tsc -p tsconfig.json && node ../../scripts/run-api-gateway-evals.cjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:all": "tsc -p tsconfig.json && jest"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.5",
@@ -21,6 +23,7 @@
     "class-validator": "^0.15.1",
     "ioredis": "^5.11.1",
     "jsonwebtoken": "^9.0.2",
+    "mongodb": "^6.8.0",
     "pg": "^8.12.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",

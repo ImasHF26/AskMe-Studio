@@ -589,8 +589,8 @@ export const datasetExplorerService = {
         columns: response.data.columns || Object.keys(response.data.rows?.[0] || {}),
         rows: response.data.rows || [],
         metadata: {
-          previewLimit: limit,
-          ...(response.data.metadata || {})
+          ...(response.data.metadata || {}),
+          previewLimit: response.data.metadata?.previewLimit ?? limit
         }
       };
     } catch (previewError) {
@@ -602,8 +602,8 @@ export const datasetExplorerService = {
         columns: response.data.columns || Object.keys(rows[0] || {}),
         rows,
         metadata: {
-          previewLimit: limit,
-          ...(response.data.metadata || {})
+          ...(response.data.metadata || {}),
+          previewLimit: response.data.metadata?.previewLimit ?? limit
         }
       };
     }

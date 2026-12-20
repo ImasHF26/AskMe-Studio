@@ -519,13 +519,13 @@ const loadMonitoringData = async () => {
       }
     };
 
-    applyResult(0, (data) => (overview.value = data));
-    applyResult(1, (data) => (performance.value = data));
-    applyResult(2, (data) => (cost.value = data));
-    applyResult(3, (data) => (llmAnalytics.value = data));
-    applyResult(4, (data) => (queryAnalytics.value = data));
-    applyResult(5, (data) => (feedback.value = data));
-    applyResult(6, (data) => (history.value = data));
+    applyResult(0, (data) => (overview.value = data as typeof overview.value));
+    applyResult(1, (data) => (performance.value = data as typeof performance.value));
+    applyResult(2, (data) => (cost.value = data as typeof cost.value));
+    applyResult(3, (data) => (llmAnalytics.value = data as typeof llmAnalytics.value));
+    applyResult(4, (data) => (queryAnalytics.value = data as typeof queryAnalytics.value));
+    applyResult(5, (data) => (feedback.value = data as typeof feedback.value));
+    applyResult(6, (data) => (history.value = data as typeof history.value));
     loadError.value = failures.length ? `Impossible de charger : ${failures.join(', ')}.` : '';
   } catch (err) {
     console.error('Failed to load AI monitoring metrics:', err);

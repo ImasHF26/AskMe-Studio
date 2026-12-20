@@ -17,6 +17,7 @@ async function bootstrap() {
   validateEnvironment();
 
   const app = await NestFactory.create(AppModule);
+  app.enableShutdownHooks(); // ferme proprement les pools PostgreSQL à l'arrêt
 
   // 2. Validation globale des DTOs (Pipes NestJS)
   app.useGlobalPipes(
@@ -40,8 +41,10 @@ async function bootstrap() {
     })
     .build();
 
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('/api/docs', app, document);
+  if (process.env.NODE_ENV !== 'production') {
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup('/api/docs', app, document);
+  }
 
   // 4. En-têtes HTTP de sécurité de base
   app.use((_req: any, res: any, next: () => void) => {
@@ -53,20 +56,24 @@ async function bootstrap() {
   });
 
   // 3. Politique CORS explicite
-  const allowedOrigins = [
-    'http://localhost:5173',
-    'http://localhost:15173',
-    'http://127.0.0.2:5173',
-    'http://127.0.0.2:15173'
-  ];
+  const envCors = process.env.CORS_ORIGINS || process.env.FRONTEND_URL || '';
+  const allowedOrigins = envCors
+    ? envCors.split(',').map((s) => s.trim()).filter(Boolean)
+    : [
+        'http://localhost:5173',
+        'http://localhost:15173',
+        'http://127.0.0.2:5173',
+        'http://127.0.0.2:15173'
+      ];
 
   app.enableCors({
     origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      // Les appels sans Origin (p. ex. curl ou appels serveur-à-serveur) ne
+      // sont pas soumis au contrôle CORS du navigateur.
       if (!origin || allowedOrigins.includes(origin)) {
         callback(null, true);
       } else {
-        // En développement on autorise pour faciliter les tests, avec log
-        callback(null, true);
+        callback(new Error('Origin not allowed by CORS policy.'));
       }
     },
     credentials: true,

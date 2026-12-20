@@ -7,8 +7,13 @@ import type {
   SemanticType
 } from '../semantic-layer/semantic.types';
 
-export type TextToSqlProvider = 'static' | 'ollama' | 'groq' | 'openrouter' | 'auto';
-export type LlmTextToSqlProvider = Exclude<TextToSqlProvider, 'static' | 'auto'>;
+/**
+ * Choix du modèle Text-to-SQL : 'auto' (ordre du registre), 'static' (sans LLM), un identifiant de modèle du
+ * registre (« groq::llama-3.1-8b-instant ») ou un nom de fournisseur historique (« groq », « openrouter », « ollama »).
+ */
+export type TextToSqlProvider = string;
+/** Identifiant du fournisseur qui a produit le SQL (id du registre). */
+export type LlmTextToSqlProvider = string;
 
 export type IntentCategory =
   | 'IN_SCOPE_BI'
@@ -66,12 +71,14 @@ export interface GenerateQueryResult {
   usedEntities: QueryEntity[];
   provenance: QueryProvenance;
   warnings: string[];
+  /** Origine de la réponse : modèle LLM validé, planificateur heuristique de secours, ou mémoire de conversation. */
+  answerSource?: 'llm' | 'heuristic' | 'memory';
 }
 
 export interface ExecuteQueryResult {
   status: 'ok' | 'cannot_answer' | 'validation_error' | 'execution_error';
   columns: string[];
-  rows: Array<Record<string, string | number>>;
+  rows: Array<Record<string, string | number | null>>;
   chartType: 'line' | 'bar' | 'pie' | 'table';
   narrative: string;
   executionMs: number;

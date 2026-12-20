@@ -6,8 +6,22 @@ x-app-env: &app-env
   NODE_ENV: ${NODE_ENV:-development}
   JWT_SECRET: ${JWT_SECRET:-change-me}
   DATASOURCE_SECRET: ${DATASOURCE_SECRET:-}
+  # Sécurité (voir README > Configuration de sécurité)
+  # Compte Admin injecté au démarrage ; sans ADMIN_PASSWORD, un mot de passe est généré et affiché dans les logs.
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@askme.local}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+  ADMIN_FULL_NAME: ${ADMIN_FULL_NAME:-Administrateur}
+  SEED_DEMO_USER: ${SEED_DEMO_USER:-false}
+  DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-demo@askme.studio}
+  DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
+  ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+  CORS_ORIGINS: ${CORS_ORIGINS:-}
+  ALLOWED_DATASOURCE_HOSTS: ${ALLOWED_DATASOURCE_HOSTS:-}
+  LLM_SEND_SAMPLE_VALUES: ${LLM_SEND_SAMPLE_VALUES:-false}
+  LLM_PRICING_JSON: ${LLM_PRICING_JSON:-}
+  TEXT_TO_SQL_MAX_REPAIRS: ${TEXT_TO_SQL_MAX_REPAIRS:-1}
   JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
-  POSTGRES_URL: postgresql://askme:askme@postgres:5432/askme
+  POSTGRES_URL: postgresql://askme:${POSTGRES_PASSWORD:-askme}@postgres:5432/askme
   REDIS_URL: redis://redis:63179
   REDIS_HOST: redis
   REDIS_PORT: 63179
@@ -25,21 +39,20 @@ x-app-env: &app-env
   NARRATIVE_TOP_P: ${NARRATIVE_TOP_P:-0.9}
   NARRATIVE_MAX_COMPLETION_TOKENS: ${NARRATIVE_MAX_COMPLETION_TOKENS:-1000}
   DEFAULT_SEMANTIC_LAYER_LANGUAGE: ${DEFAULT_SEMANTIC_LAYER_LANGUAGE:-en}
-  TEXT_TO_SQL_PROVIDER: ${TEXT_TO_SQL_PROVIDER:-groq}
+  TEXT_TO_SQL_PROVIDER: ${TEXT_TO_SQL_PROVIDER:-auto}
   TEXT_TO_SQL_OLLAMA_ENABLED: ${TEXT_TO_SQL_OLLAMA_ENABLED:-true}
   TEXT_TO_SQL_GROQ_ENABLED: ${TEXT_TO_SQL_GROQ_ENABLED:-true}
   TEXT_TO_SQL_OPENROUTER_ENABLED: ${TEXT_TO_SQL_OPENROUTER_ENABLED:-true}
   TEXT_TO_SQL_MODEL: ${TEXT_TO_SQL_MODEL:-}
-  OLLAMA_SQL_MODEL: ${OLLAMA_SQL_MODEL:-qwen2.5-coder:7b}
   GROQ_SQL_MODEL: ${GROQ_SQL_MODEL:-openai/gpt-oss-20b}
   OPENROUTER_SQL_MODEL: ${OPENROUTER_SQL_MODEL:-openai/gpt-4o-mini}
   TEXT_TO_SQL_TIMEOUT_MS: ${TEXT_TO_SQL_TIMEOUT_MS:-15000}
   SQL_GENERATION_TEMPERATURE: ${SQL_GENERATION_TEMPERATURE:-0}
   SQL_GENERATION_TOP_P: ${SQL_GENERATION_TOP_P:-0.85}
-  SQL_GENERATION_MAX_COMPLETION_TOKENS: ${SQL_GENERATION_MAX_COMPLETION_TOKENS:-512}
+  SQL_GENERATION_MAX_COMPLETION_TOKENS: ${SQL_GENERATION_MAX_COMPLETION_TOKENS:-1024}
   SQL_GENERATION_FREQUENCY_PENALTY: ${SQL_GENERATION_FREQUENCY_PENALTY:-0}
   SQL_GENERATION_PRESENCE_PENALTY: ${SQL_GENERATION_PRESENCE_PENALTY:-0}
-  TEXT_TO_SQL_MAX_TOKENS: ${TEXT_TO_SQL_MAX_TOKENS:-512}
+  TEXT_TO_SQL_MAX_TOKENS: ${TEXT_TO_SQL_MAX_TOKENS:-1024}
   TEXT_TO_SQL_TEMPERATURE: ${TEXT_TO_SQL_TEMPERATURE:-0}
   TEXT_TO_SQL_MAX_CONTEXT_TABLES: ${TEXT_TO_SQL_MAX_CONTEXT_TABLES:-3}
   TEXT_TO_SQL_MAX_CONTEXT_COLUMNS_PER_TABLE: ${TEXT_TO_SQL_MAX_CONTEXT_COLUMNS_PER_TABLE:-12}
@@ -51,7 +64,27 @@ x-app-env: &app-env
   SEMANTIC_SEARCH_TOP_K: ${SEMANTIC_SEARCH_TOP_K:-10}
   SEMANTIC_SEARCH_MMR: ${SEMANTIC_SEARCH_MMR:-0.4}
   SEMANTIC_SEARCH_SIMILARITY_THRESHOLD: ${SEMANTIC_SEARCH_SIMILARITY_THRESHOLD:-0.1}
-  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+  # ── Registre des modèles IA (amorce la base au 1er démarrage ; ensuite : Admin → Modèles IA) ──
+  # Ollama tourne dans le service « ollama » : l'URL interne est imposée (une valeur localhost du .env ne marcherait pas dans un conteneur).
+  OLLAMA_LOCAL_BASE_URL: ${OLLAMA_DOCKER_BASE_URL:-http://ollama:11434}
+  OLLAMA_BASE_URL: ${OLLAMA_DOCKER_BASE_URL:-http://ollama:11434}
+  TEXT_TO_SQL_OLLAMA_LOCAL_ENABLED: ${TEXT_TO_SQL_OLLAMA_LOCAL_ENABLED:-true}
+  OLLAMA_LOCAL_SQL_MODEL: ${OLLAMA_LOCAL_SQL_MODEL:-sqlcoder:7b}
+  OLLAMA_LOCAL_EMBEDDING: ${OLLAMA_LOCAL_EMBEDDING:-bge-m3}
+  TEXT_TO_SQL_OLLAMA_CLOUD_ENABLED: ${TEXT_TO_SQL_OLLAMA_CLOUD_ENABLED:-true}
+  OLLAMA_CLOUD_BASE_URL: ${OLLAMA_CLOUD_BASE_URL:-https://ollama.com}
+  OLLAMA_BASE_CLOUD_API: ${OLLAMA_BASE_CLOUD_API:-}
+  OLLAMA_CLOUD_API_KEY: ${OLLAMA_CLOUD_API_KEY:-}
+  OLLAMA_SQL_CLOUD_MODEL: ${OLLAMA_SQL_CLOUD_MODEL:-}
+  OLLAMA_BASE_CLOUD_MODEL: ${OLLAMA_BASE_CLOUD_MODEL:-}
+  EXPERIENTIALLABS_BASE_URL: ${EXPERIENTIALLABS_BASE_URL:-}
+  EXPERIENTIALLABS_API_KEY: ${EXPERIENTIALLABS_API_KEY:-}
+  EXPERIENTIALLABS_MODEL: ${EXPERIENTIALLABS_MODEL:-}
+  EXPERIENTIALLABS_SQL_MODEL: ${EXPERIENTIALLABS_SQL_MODEL:-}
+  EXPERIENTIALLABS_MODELS_ENABLED: ${EXPERIENTIALLABS_MODELS_ENABLED:-true}
+  # Recherche sémantique hybride : part du score dense (embeddings) vs lexical
+  SEMANTIC_HYBRID_DENSE_WEIGHT: ${SEMANTIC_HYBRID_DENSE_WEIGHT:-0.7}
+  EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-32}
   QUERY_TIMEOUT_MS: 30000
   QUERY_MAX_ROWS: 500
 
@@ -62,6 +95,11 @@ services:
     restart: unless-stopped
     environment:
       CHOKIDAR_USEPOLLING: "true"
+      VITE_API_PROXY_TARGET: "http://api-gateway:8080"
+      VITE_API_BASE_URL: "/api/v1"
+      VITE_DEMO_EMAIL: ${VITE_DEMO_EMAIL:-}
+      VITE_DEMO_PASSWORD: ${VITE_DEMO_PASSWORD:-}
+      VITE_TEST_DWH_PASSWORD: ${VITE_TEST_DWH_PASSWORD:-}
     volumes:
       - ./frontend:/app
       - frontend-node-modules:/app/node_modules
@@ -84,8 +122,10 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
     deploy:
       resources:
         limits:
@@ -93,12 +133,68 @@ services:
     networks:
       - askme-net
 
+  ollama:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}
+    profiles: ["ollama"]  # Lite : activer avec --profile ollama (≈ 6 Go de RAM en plus)
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-2}
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
+    # 11435 côté hôte pour ne pas entrer en conflit avec un Ollama déjà installé sur la machine (11434)
+    ports:
+      - "${OLLAMA_HOST_PORT:-11435}:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    deploy:
+      resources:
+        limits:
+          # sqlcoder:7b (≈ 4,1 Go en Q4) + bge-m3 (≈ 1,2 Go) chargés ensemble
+          memory: ${OLLAMA_MEMORY_LIMIT:-8G}
+    networks:
+      - askme-net
+
+  # Télécharge les modèles déclarés dans le .env au lancement (une seule fois : ils restent dans le volume ollama-data).
+  ollama-init:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}
+    profiles: ["ollama"]  # Lite : activer avec --profile ollama (≈ 6 Go de RAM en plus)
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_LOCAL_EMBEDDING: ${OLLAMA_LOCAL_EMBEDDING:-bge-m3}
+      OLLAMA_LOCAL_SQL_MODEL: ${OLLAMA_LOCAL_SQL_MODEL:-sqlcoder:7b}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        for model in "$$OLLAMA_LOCAL_EMBEDDING" "$$OLLAMA_LOCAL_SQL_MODEL"; do
+          [ -n "$$model" ] || continue
+          echo "Téléchargement de $$model…"
+          ollama pull "$$model"
+        done
+        ollama list
+    networks:
+      - askme-net
+
   postgres:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U askme -d askme"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     environment:
       POSTGRES_USER: askme
-      POSTGRES_PASSWORD: askme
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-askme}
       POSTGRES_DB: askme
     ports:
       - "15432:5432"
@@ -127,7 +223,25 @@ services:
     networks:
       - askme-net
 
+  contracts-test:
+    # One-shot runner for the single-aggregate query contract engine
+    # (validateContract -> buildSql -> resolveVisualization) over the
+    # evals/query-contract-cases.json fixtures, including the
+    # domain-genericity guard. Run with:
+    #   docker compose -f docker-compose.lite.yml --profile contracts run --rm contracts-test
+    image: node:20-alpine
+    working_dir: /work/backend/libs/common
+    volumes:
+      - .:/work
+    command: >
+      sh -c "node node_modules/typescript/bin/tsc -p tsconfig.json &&
+             node /work/scripts/run-query-contract-evals.cjs"
+    profiles: ["contracts"]
+    networks:
+      - askme-net
+
 volumes:
+  ollama-data:
   postgres-data:
   redis_data_lite:
   frontend-node-modules:

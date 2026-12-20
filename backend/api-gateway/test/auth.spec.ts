@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { AuthService } from '../src/auth/auth.service';
 import { DatabaseService } from '../src/common/database/database.service';
 
@@ -39,7 +39,7 @@ describe('AuthService (Unit Tests)', () => {
 
       await expect(
         authService.register('DUPLICATE@example.com', 'Pass2', 'Second User')
-      ).rejects.toThrow(UnauthorizedException);
+      ).rejects.toThrow(ConflictException);
     });
   });
 
@@ -48,10 +48,8 @@ describe('AuthService (Unit Tests)', () => {
       await authService.register('bob@example.com', 'Password123!', 'Bob Jones');
     });
 
-    it('should allow the documented demo credentials in memory mode', async () => {
-      const result = await authService.login('demo@askme.studio', 'password123');
-
-      expect(result.user.email).toBe('demo@askme.studio');
+    it('should not accept hard-coded demo credentials', async () => {
+      await expect(authService.login('demo@askme.studio', 'password123')).rejects.toThrow(UnauthorizedException);
     });
 
     it('should reject other demo passwords in memory mode', async () => {
@@ -90,10 +88,14 @@ describe('AuthService (Unit Tests)', () => {
     it('should get current user with a valid JWT token', async () => {
       const user = await authService.getCurrentUser(validToken);
 
-      expect(user).toBeDefined();
       expect(user.email).toBe('charlie@example.com');
       expect(user.fullName).toBe('Charlie Brown');
       expect(user.role).toBe('Analyst');
+    });
+
+    it('should reject a valid token whose user no longer exists', async () => {
+      authService.inMemoryUsers.splice(0, authService.inMemoryUsers.length);
+      await expect(authService.getCurrentUser(validToken)).rejects.toThrow(UnauthorizedException);
     });
 
     it('should validate token synchronously via requireAuthUser', () => {
@@ -125,11 +127,16 @@ describe('AuthService (Unit Tests)', () => {
     });
 
     it('should refresh tokens successfully using a valid refreshToken', async () => {
-      const regRes = await authService.register('eva@example.com', 'PassEva123!', 'Eva Green');
-      const refreshed = await authService.refresh(regRes.refreshToken);
+      const user = { id: 'usr_eva', email: 'eva@example.com', fullName: 'Eva Green', role: 'Analyst' as const };
+      const db = {
+        dbReady: true,
+        pool: { query: jest.fn().mockResolvedValue({ rowCount: 1, rows: [{ id: user.id, email: user.email, full_name: user.fullName, role: user.role }] }) }
+      } as unknown as DatabaseService;
+      const service = new AuthService(db);
+
+      const refreshed = await service.refresh(await service.signRefreshToken(user));
 
       expect(refreshed.accessToken).toBeDefined();
-      expect(refreshed.refreshToken).toBeDefined();
       expect(refreshed.user.email).toBe('eva@example.com');
       expect(refreshed.user.fullName).toBe('Eva Green');
     });

@@ -1,0 +1,95 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { DatabaseService } from '../common/database/database.service';
+import { LlmRegistryService } from '../llm/llm-registry.service';
+import { ApprovedQueryService } from './approved-query.service';
+import { newId } from '../common/utils/id.utils';
+
+@Injectable()
+export class SemanticQueryCacheService {
+  private readonly logger = new Logger('SemanticQueryCache');
+
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly llmRegistry: LlmRegistryService,
+    private readonly approvedQueryService: ApprovedQueryService
+  ) {}
+
+  private async ensureCacheTable() {
+    if (!this.database.dbReady || !this.database.pool) return;
+    await this.database.pool.query(`
+      CREATE TABLE IF NOT EXISTS app_semantic_query_cache (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        datasource_id TEXT NOT NULL,
+        question TEXT NOT NULL,
+        sql TEXT NOT NULL,
+        embedding vector(1024),
+        dense_model TEXT,
+        hit_count INTEGER DEFAULT 1,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS idx_semantic_query_cache_user_ds ON app_semantic_query_cache(user_id, datasource_id);
+    `);
+  }
+
+  async findSimilarCachedQuery(userId: string, datasourceId: string, question: string, threshold = 0.92): Promise<string | null> {
+    if (!this.database.dbReady || !this.database.pool) return null;
+    try {
+      await this.ensureCacheTable();
+      const embedResult = await this.llmRegistry.embed([question]);
+      if (!embedResult || !embedResult.vectors.length) return null;
+      const vector = `[${embedResult.vectors[0].join(',')}]`;
+      // Modèle d'embedding réellement utilisé : un vecteur d'un autre modèle n'est pas comparable.
+      const currentModel = embedResult.modelId;
+
+      const res = await this.database.pool.query(
+        `SELECT sql, 1 - (embedding <=> $1::vector) AS similarity
+         FROM app_semantic_query_cache
+         WHERE user_id = $2 AND datasource_id = $3 AND dense_model = $4 AND embedding IS NOT NULL
+         ORDER BY embedding <=> $1::vector ASC
+         LIMIT 1`,
+        [vector, userId, datasourceId, currentModel]
+      );
+
+      if (res.rowCount && res.rows[0].similarity >= threshold) {
+        const candidateSql = res.rows[0].sql;
+        const isApproved = await this.approvedQueryService.isApproved(userId, datasourceId, candidateSql);
+        if (!isApproved) {
+          this.logger.warn(`[semantic-cache] Cached query is not approved for user, ignoring cache hit.`);
+          return null;
+        }
+
+        await this.database.pool.query(
+          `UPDATE app_semantic_query_cache SET hit_count = hit_count + 1 WHERE user_id = $1 AND datasource_id = $2 AND sql = $3`,
+          [userId, datasourceId, candidateSql]
+        ).catch(() => {});
+        return candidateSql;
+      }
+    } catch (error) {
+      this.logger.warn(`[semantic-cache] Error searching cache: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
+    return null;
+  }
+
+  async cacheQuery(userId: string, datasourceId: string, question: string, sql: string): Promise<void> {
+    if (!this.database.dbReady || !this.database.pool || !sql) return;
+    try {
+      await this.ensureCacheTable();
+      const embedResult = await this.llmRegistry.embed([question]);
+      if (!embedResult || !embedResult.vectors.length) return;
+      const vector = `[${embedResult.vectors[0].join(',')}]`;
+      // Modèle d'embedding réellement utilisé : un vecteur d'un autre modèle n'est pas comparable.
+      const currentModel = embedResult.modelId;
+      const id = newId('cache');
+
+      await this.database.pool.query(
+        `INSERT INTO app_semantic_query_cache (id, user_id, datasource_id, question, sql, embedding, dense_model)
+         VALUES ($1, $2, $3, $4, $5, $6::vector, $7)
+         ON CONFLICT DO NOTHING`,
+        [id, userId, datasourceId, question, sql, vector, currentModel]
+      );
+    } catch (error) {
+      this.logger.warn(`[semantic-cache] Error saving cache: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
+  }
+}

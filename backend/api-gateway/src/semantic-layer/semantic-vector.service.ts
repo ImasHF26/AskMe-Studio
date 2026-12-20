@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseService } from '../common/database/database.service';
 import { newId } from '../common/utils/id.utils';
+import { LlmRegistryService } from '../llm/llm-registry.service';
 import { semanticRetrievalConfig } from '../config/retrieval.config';
 import type {
   SemanticColumn,
@@ -18,14 +19,22 @@ import type {
  * SemanticVectorService — gestion des embeddings textuels, indexation pgvector et reranking MMR.
  *
  * Implémente :
- *  - Encodage 384 dimensions déterministe par hachage SHA-256 et trigrammes (sans dépendance Python externe)
- *  - Recherche vectorielle PostgreSQL (pgvector ivfflat cosinus `<=>`)
+ *  - Encodage lexical 384 dimensions déterministe par hachage SHA-256 et trigrammes (toujours disponible)
+ *  - Embeddings denses du registre IA (bge-m3 via Ollama) : recherche hybride dense + lexicale
+ *    (SEMANTIC_HYBRID_DENSE_WEIGHT), repli automatique sur le lexical si le modèle est indisponible
+ *  - Recherche vectorielle PostgreSQL (pgvector cosinus `<=>`)
  *  - Recherche locale par scoring textuel pondéré
  *  - Reranking MMR (Maximal Marginal Relevance) pour diversifier les entités sélectionnées
  */
 @Injectable()
 export class SemanticVectorService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    @Optional() private readonly llmRegistry?: LlmRegistryService
+  ) {}
+
+  /** Rattrapages d'embeddings en cours, un seul par source (user + datasource). */
+  private readonly denseBackfills = new Map<string, Promise<string | null>>();
 
   // ─── Text Processing & Scoring ──────────────────────────────────────────────
 
@@ -223,6 +232,11 @@ export class SemanticVectorService {
     const candidateLimit = Math.max(requestedLimit, requestedLimit * 3);
 
     if (this.database.dbReady && this.database.pool && this.database.semanticVectorReady) {
+      const hybrid = await this.searchHybrid(userId, datasourceId, question, candidateLimit).catch((error) => {
+        console.warn(`Recherche dense ignorée : ${error instanceof Error ? error.message : 'erreur inconnue'}.`);
+        return null;
+      });
+      if (hybrid) return this.applySemanticSearchMmr(hybrid, requestedLimit);
       try {
         const embedding = this.toPgVector(this.embedSemanticText(question));
         const result = await this.database.pool.query(
@@ -254,6 +268,105 @@ export class SemanticVectorService {
     }
 
     return this.searchSemanticLayerLocally(question, layer, requestedLimit);
+  }
+
+  /**
+   * Score = w × similarité dense (bge-m3) + (1 − w) × similarité lexicale (hachage).
+   * null si aucun modèle d'embedding n'est disponible ou si l'index dense n'est pas encore prêt → recherche lexicale.
+   */
+  private async searchHybrid(userId: string, datasourceId: string, question: string, limit: number): Promise<SemanticSearchHit[] | null> {
+    const weight = Math.min(1, Math.max(0, semanticRetrievalConfig.denseWeight));
+    if (!this.llmRegistry || weight === 0) return null;
+    const query = await this.llmRegistry.embed([question]);
+    if (!query) return null;
+
+    // Entrées sans vecteur pour ce modèle (Ollama pas prêt à l'indexation, modèle changé) : rattrapage borné dans le temps.
+    const backfill = this.ensureDenseVectors(userId, datasourceId, query.modelId);
+    const ready = await Promise.race([
+      backfill,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), semanticRetrievalConfig.denseBackfillWaitMs).unref())
+    ]);
+    if (ready !== query.modelId) return null;
+
+    const result = await this.database.pool!.query(
+      `SELECT entity_type, entity_id, entity_name, mapped_value, content, metadata,
+              1 - (dense_embedding <=> $3::vector) AS dense_score,
+              1 - (embedding <=> $4::vector) AS lexical_score
+       FROM app_semantic_search_entries
+       WHERE user_id = $1 AND datasource_id = $2 AND dense_model = $5
+       ORDER BY $6::float8 * (1 - (dense_embedding <=> $3::vector)) + (1 - $6::float8) * (1 - (embedding <=> $4::vector)) DESC
+       LIMIT $7`,
+      [
+        userId,
+        datasourceId,
+        this.toPgVector(query.vectors[0]),
+        this.toPgVector(this.embedSemanticText(question)),
+        query.modelId,
+        weight,
+        limit
+      ]
+    );
+    // shortcut: recherche exacte filtrée par source (pas d'index ANN dense) — rapide jusqu'à quelques dizaines de milliers d'entrées par source.
+    return result.rows
+      .map((row) => {
+        const dense = Number(row.dense_score || 0);
+        const lexical = Number(row.lexical_score || 0);
+        return {
+          entityType: row.entity_type as SemanticSearchEntityType,
+          entityId: row.entity_id,
+          entityName: row.entity_name,
+          mappedValue: row.mapped_value || undefined,
+          content: row.content,
+          score: weight * dense + (1 - weight) * lexical,
+          metadata: { ...(row.metadata || {}), retrieval: { dense, lexical, model: query.model } }
+        };
+      })
+      .filter((hit) => hit.score >= semanticRetrievalConfig.similarityThreshold);
+  }
+
+  /**
+   * Calcule les vecteurs denses manquants d'une source, par lots, à partir du texte déjà indexé (colonne content).
+   * modelId absent : on garde le modèle par défaut du registre. Renvoie le modèle utilisé, ou null en cas d'échec.
+   */
+  ensureDenseVectors(userId: string, datasourceId: string, modelId?: string): Promise<string | null> {
+    if (!this.llmRegistry || !this.database.pool) return Promise.resolve(null);
+    const key = `${userId}::${datasourceId}`;
+    const running = this.denseBackfills.get(key);
+    if (running) return running;
+
+    const registry = this.llmRegistry;
+    const pool = this.database.pool;
+    const task = (async () => {
+      const { rows } = await pool.query<{ id: string; content: string; dense_model: string | null }>(
+        'SELECT id, content, dense_model FROM app_semantic_search_entries WHERE user_id = $1 AND datasource_id = $2',
+        [userId, datasourceId]
+      );
+      let currentModel = modelId;
+      const pending = rows.filter((row) => (modelId ? row.dense_model !== modelId : !row.dense_model));
+      const batchSize = Math.max(1, semanticRetrievalConfig.embeddingBatchSize);
+      for (let start = 0; start < pending.length; start += batchSize) {
+        const batch = pending.slice(start, start + batchSize);
+        const result = await registry.embed(batch.map((row) => row.content));
+        if (!result) return null;
+        currentModel ??= result.modelId;
+        if (result.modelId !== currentModel) return null; // bascule vers un autre modèle en cours de route : on n'en mélange pas deux
+        await pool.query(
+          `UPDATE app_semantic_search_entries AS entry
+           SET dense_embedding = source.embedding::vector, dense_model = $3
+           FROM unnest($1::text[], $2::text[]) AS source(id, embedding)
+           WHERE entry.id = source.id`,
+          [batch.map((row) => row.id), result.vectors.map((vector) => this.toPgVector(vector)), result.modelId]
+        );
+      }
+      return currentModel ?? rows.find((row) => row.dense_model)?.dense_model ?? null;
+    })()
+      .catch((error) => {
+        console.warn(`Embeddings denses non calculés : ${error instanceof Error ? error.message : 'erreur inconnue'}.`);
+        return null;
+      })
+      .finally(() => this.denseBackfills.delete(key));
+    this.denseBackfills.set(key, task);
+    return task;
   }
 
   searchSemanticLayerLocally(question: string, layer: SemanticLayerResponse, limit: number): SemanticSearchHit[] {
@@ -320,6 +433,7 @@ export class SemanticVectorService {
       await this.upsertSemanticVectorEntries(userId, datasourceId, entries, client);
 
       await client.query('COMMIT');
+      void this.ensureDenseVectors(userId, datasourceId);
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       console.warn(`Semantic vector index sync skipped: ${error instanceof Error ? error.message : 'unknown error'}.`);
@@ -335,6 +449,7 @@ export class SemanticVectorService {
   ): Promise<void> {
     try {
       await this.upsertSemanticVectorEntries(userId, datasourceId, entries);
+      void this.ensureDenseVectors(userId, datasourceId);
     } catch (error) {
       console.warn(`Semantic vector upsert skipped: ${error instanceof Error ? error.message : 'unknown error'}.`);
     }
@@ -360,6 +475,8 @@ export class SemanticVectorService {
            content = EXCLUDED.content,
            metadata = EXCLUDED.metadata,
            embedding = EXCLUDED.embedding,
+           dense_embedding = CASE WHEN app_semantic_search_entries.content = EXCLUDED.content THEN app_semantic_search_entries.dense_embedding END,
+           dense_model = CASE WHEN app_semantic_search_entries.content = EXCLUDED.content THEN app_semantic_search_entries.dense_model END,
            updated_at = now()`,
         [
           newId('sve'),

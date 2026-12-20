@@ -1,4 +1,5 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Injectable, OnApplicationBootstrap, UnauthorizedException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { SignOptions } from 'jsonwebtoken';
@@ -25,6 +26,9 @@ export interface JwtPayload {
   email: string;
   role: UserRole;
   type?: 'access' | 'refresh';
+  jti?: string;
+  exp?: number;
+  iat?: number;
 }
 
 interface UserRecord {
@@ -47,11 +51,14 @@ interface UserRecord {
  * En développement, un warning est émis si la valeur est 'change-me'.
  */
 @Injectable()
-export class AuthService {
+export class AuthService implements OnApplicationBootstrap {
   private readonly jwtSecret = process.env.JWT_SECRET || 'change-me';
 
   /** Stockage utilisateurs in-memory (utilisé quand PostgreSQL n'est pas disponible). */
   readonly inMemoryUsers: UserRecord[] = [];
+  private readonly inMemoryRefreshTokens = new Map<string, string>();
+  /** userId → date (s) avant laquelle les access tokens sont refusés ; chargé au démarrage, mis à jour par l'admin. */
+  private readonly tokensValidAfter = new Map<string, number>();
 
   constructor(private readonly database: DatabaseService) {}
 
@@ -60,7 +67,8 @@ export class AuthService {
   async register(email: string, password: string, fullName: string): Promise<AuthResponse> {
     const normalizedEmail = email.trim().toLowerCase();
     const safeName = fullName.trim();
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, 12);
+    const role: UserRole = this.isConfiguredAdmin(normalizedEmail) ? 'Admin' : 'Analyst';
 
     if (this.database.dbReady && this.database.pool) {
       const existing = await this.database.pool.query(
@@ -68,27 +76,23 @@ export class AuthService {
         [normalizedEmail]
       );
       if (existing.rowCount && existing.rowCount > 0) {
-        throw new UnauthorizedException('Email already exists.');
+        throw new ConflictException('Email already exists.');
       }
 
       const id = newId('usr');
       await this.database.pool.query(
         `INSERT INTO app_users (id, email, full_name, password_hash, role) VALUES ($1, $2, $3, $4, $5)`,
-        [id, normalizedEmail, safeName, passwordHash, 'Analyst']
+        [id, normalizedEmail, safeName, passwordHash, role]
       );
 
-      const user: AuthUser = { id, email: normalizedEmail, fullName: safeName, role: 'Analyst' };
-      return {
-        accessToken: this.signToken(user),
-        refreshToken: this.signRefreshToken(user),
-        user
-      };
+      const user: AuthUser = { id, email: normalizedEmail, fullName: safeName, role };
+      return this.issueTokens(user);
     }
 
     // ── Fallback in-memory ──────────────────────────────────────────────────
     const exists = this.inMemoryUsers.find((u) => u.email === normalizedEmail);
     if (exists) {
-      throw new UnauthorizedException('Email already exists.');
+      throw new ConflictException('Email already exists.');
     }
 
     const id = newId('usr');
@@ -96,17 +100,13 @@ export class AuthService {
       id,
       email: normalizedEmail,
       fullName: safeName,
-      role: 'Analyst',
+      role,
       passwordHash,
       createdAt: new Date().toISOString()
     });
 
-    const user: AuthUser = { id, email: normalizedEmail, fullName: safeName, role: 'Analyst' };
-    return {
-      accessToken: this.signToken(user),
-      refreshToken: this.signRefreshToken(user),
-      user
-    };
+    const user: AuthUser = { id, email: normalizedEmail, fullName: safeName, role };
+    return this.issueTokens(user);
   }
 
   // ─── Connexion ───────────────────────────────────────────────────────────────
@@ -116,7 +116,7 @@ export class AuthService {
 
     if (this.database.dbReady && this.database.pool) {
       const result = await this.database.pool.query(
-        'SELECT id, email, full_name, password_hash, role FROM app_users WHERE email = $1 LIMIT 1',
+        'SELECT id, email, full_name, password_hash, role, is_active FROM app_users WHERE email = $1 LIMIT 1',
         [normalizedEmail]
       );
 
@@ -128,6 +128,9 @@ export class AuthService {
       if (!(await bcrypt.compare(password, row.password_hash))) {
         throw new UnauthorizedException('Invalid credentials.');
       }
+      if (row.is_active === false) {
+        throw new UnauthorizedException('Ce compte est désactivé.');
+      }
 
       const user: AuthUser = {
         id: row.id,
@@ -136,29 +139,12 @@ export class AuthService {
         role: row.role as UserRole
       };
 
-      return {
-        accessToken: this.signToken(user),
-        refreshToken: this.signRefreshToken(user),
-        user
-      };
+      return this.issueTokens(user);
     }
 
     // ── Fallback in-memory ──────────────────────────────────────────────────
     const found = this.inMemoryUsers.find((u) => u.email === normalizedEmail);
     if (!found) {
-      if (normalizedEmail === 'demo@askme.studio' && password === 'password123') {
-        const user: AuthUser = {
-          id: 'usr_demo',
-          email: 'demo@askme.studio',
-          fullName: 'Demo User',
-          role: 'Analyst'
-        };
-        return {
-          accessToken: this.signToken(user),
-          refreshToken: this.signRefreshToken(user),
-          user
-        };
-      }
       throw new UnauthorizedException('Invalid credentials.');
     }
 
@@ -173,11 +159,7 @@ export class AuthService {
       role: found.role
     };
 
-    return {
-      accessToken: this.signToken(user),
-      refreshToken: this.signRefreshToken(user),
-      user
-    };
+    return this.issueTokens(user);
   }
 
   // ─── Refresh Token ──────────────────────────────────────────────────────────
@@ -189,32 +171,38 @@ export class AuthService {
 
     let payload: JwtPayload;
     try {
-      payload = jwt.verify(refreshToken, this.jwtSecret) as JwtPayload;
+      payload = jwt.verify(refreshToken, this.jwtSecret, { algorithms: ['HS256'] }) as JwtPayload;
     } catch {
       throw new UnauthorizedException('Invalid or expired refresh token.');
     }
 
-    if (payload.type && payload.type !== 'refresh') {
+    if (payload.type !== 'refresh' || !payload.jti) {
       throw new UnauthorizedException('Token is not a valid refresh token.');
     }
+    // Rotation : un refresh token ne sert qu'une fois ; réutilisé ou révoqué, il est refusé.
+    if (!(await this.consumeRefreshToken(payload.jti, payload.sub))) {
+      throw new UnauthorizedException('Refresh token revoked or already used.');
+    }
 
-    const user = await this.getCurrentUser(refreshToken);
-    return {
-      accessToken: this.signToken(user),
-      refreshToken: this.signRefreshToken(user),
-      user
-    };
+    const user = await this.findUserById(payload.sub);
+    return this.issueTokens(user);
   }
 
   // ─── Utilisateur courant ─────────────────────────────────────────────────────
 
   async getCurrentUser(token: string): Promise<AuthUser> {
     const payload = this.verifyToken(token);
+    if (payload.type !== 'access') {
+      throw new UnauthorizedException('Invalid access token type.');
+    }
+    return this.findUserById(payload.sub);
+  }
 
+  private async findUserById(userId: string): Promise<AuthUser> {
     if (this.database.dbReady && this.database.pool) {
       const result = await this.database.pool.query(
-        'SELECT id, email, full_name, role FROM app_users WHERE id = $1 LIMIT 1',
-        [payload.sub]
+        'SELECT id, email, full_name, role FROM app_users WHERE id = $1 AND is_active = true LIMIT 1',
+        [userId]
       );
 
       if (result.rowCount && result.rowCount > 0) {
@@ -228,23 +216,13 @@ export class AuthService {
       }
     }
 
-    const fallback = this.inMemoryUsers.find((u) => u.id === payload.sub);
-    if (fallback) {
-      return {
-        id: fallback.id,
-        email: fallback.email,
-        fullName: fallback.fullName,
-        role: fallback.role
-      };
+    // Mode sans base (tests) : seuls les comptes réellement enregistrés en mémoire sont acceptés.
+    const stored = this.inMemoryUsers.find((item) => item.id === userId);
+    if (!this.database.dbReady && stored) {
+      return { id: stored.id, email: stored.email, fullName: stored.fullName, role: stored.role };
     }
 
-    // Token valide mais utilisateur non trouvé en base (dev/test) : on retourne les claims du payload
-    return {
-      id: payload.sub,
-      email: payload.email,
-      fullName: payload.email,
-      role: payload.role
-    };
+    throw new UnauthorizedException('User no longer exists or database unavailable.');
   }
 
   /**
@@ -257,6 +235,14 @@ export class AuthService {
     }
 
     const payload = this.verifyToken(rawToken);
+    if (payload.type !== 'access') {
+      throw new UnauthorizedException('Token is not a valid access token.');
+    }
+    const validAfter = this.tokensValidAfter.get(payload.sub);
+    if (validAfter !== undefined && (payload.iat || 0) < validAfter) {
+      // Rôle changé, compte désactivé ou mot de passe réinitialisé : le client doit rafraîchir sa session.
+      throw new UnauthorizedException('Session expirée, reconnectez-vous.');
+    }
     return {
       id: payload.sub,
       email: payload.email,
@@ -272,24 +258,99 @@ export class AuthService {
     return jwt.sign(
       { sub: user.id, email: user.email, role: user.role, type: 'access' },
       this.jwtSecret,
-      { expiresIn }
+      { expiresIn, algorithm: 'HS256' }
     );
   }
 
-  signRefreshToken(user: AuthUser): string {
+  async signRefreshToken(user: AuthUser): Promise<string> {
     const expiresIn = (process.env.JWT_REFRESH_EXPIRES_IN || '7d') as SignOptions['expiresIn'];
-    return jwt.sign(
-      { sub: user.id, email: user.email, role: user.role, type: 'refresh' },
+    const jti = randomUUID();
+    const token = jwt.sign(
+      { sub: user.id, email: user.email, role: user.role, type: 'refresh', jti },
       this.jwtSecret,
-      { expiresIn }
+      { expiresIn, algorithm: 'HS256' }
     );
+    const expiresAt = new Date(((jwt.decode(token) as JwtPayload).exp || 0) * 1000);
+    if (this.database.dbReady && this.database.pool) {
+      await this.database.pool.query(
+        'INSERT INTO app_refresh_tokens (jti, user_id, expires_at) VALUES ($1, $2, $3)',
+        [jti, user.id, expiresAt.toISOString()]
+      );
+    } else {
+      this.inMemoryRefreshTokens.set(jti, user.id);
+    }
+    return token;
+  }
+
+  /** Révoque un refresh token (déconnexion). Ne lève pas d'erreur si le token est déjà invalide. */
+  async logout(refreshToken: string): Promise<{ success: true }> {
+    try {
+      const payload = jwt.verify(refreshToken, this.jwtSecret, { algorithms: ['HS256'] }) as JwtPayload;
+      if (payload.type === 'refresh' && payload.jti) await this.consumeRefreshToken(payload.jti, payload.sub);
+    } catch {
+      // token expiré ou falsifié : rien à révoquer
+    }
+    return { success: true };
   }
 
   verifyToken(token: string): JwtPayload {
     try {
-      return jwt.verify(token, this.jwtSecret) as JwtPayload;
+      return jwt.verify(token, this.jwtSecret, { algorithms: ['HS256'] }) as JwtPayload;
     } catch {
       throw new UnauthorizedException('Invalid token.');
     }
+  }
+
+  async onApplicationBootstrap() {
+    if (!this.database.dbReady || !this.database.pool) return;
+    const result = await this.database.pool.query(
+      'SELECT id, EXTRACT(EPOCH FROM tokens_valid_after)::bigint AS after FROM app_users WHERE tokens_valid_after IS NOT NULL'
+    );
+    for (const row of result.rows) this.tokensValidAfter.set(row.id, Number(row.after));
+  }
+
+  /**
+   * Coupe toutes les sessions d'un utilisateur : refresh tokens révoqués, access tokens déjà émis refusés.
+   * Le prochain refresh relit le rôle et le statut en base.
+   */
+  async invalidateUserSessions(userId: string): Promise<void> {
+    // Précision JWT = la seconde : seuls les jetons émis dans la seconde même du changement passent encore.
+    const after = Math.floor(Date.now() / 1000);
+    this.tokensValidAfter.set(userId, after);
+    if (this.database.dbReady && this.database.pool) {
+      await this.database.pool.query('UPDATE app_users SET tokens_valid_after = to_timestamp($2) WHERE id = $1', [userId, after]);
+      await this.database.pool.query(
+        'UPDATE app_refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL',
+        [userId]
+      );
+    } else {
+      for (const [jti, owner] of this.inMemoryRefreshTokens) if (owner === userId) this.inMemoryRefreshTokens.delete(jti);
+    }
+  }
+
+  private isConfiguredAdmin(email: string): boolean {
+    return String(process.env.ADMIN_EMAILS || '')
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .includes(email);
+  }
+
+  private async issueTokens(user: AuthUser): Promise<AuthResponse> {
+    return { accessToken: this.signToken(user), refreshToken: await this.signRefreshToken(user), user };
+  }
+
+  /** Marque le refresh token comme utilisé ; renvoie false s'il était inconnu, révoqué ou expiré. */
+  private async consumeRefreshToken(jti: string, userId: string): Promise<boolean> {
+    if (this.database.dbReady && this.database.pool) {
+      const result = await this.database.pool.query(
+        `UPDATE app_refresh_tokens SET revoked_at = now()
+         WHERE jti = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()`,
+        [jti, userId]
+      );
+      return Boolean(result.rowCount);
+    }
+    const owner = this.inMemoryRefreshTokens.get(jti);
+    this.inMemoryRefreshTokens.delete(jti);
+    return owner === userId;
   }
 }

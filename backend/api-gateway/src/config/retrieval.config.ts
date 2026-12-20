@@ -17,6 +17,11 @@ export const semanticRetrievalConfig = {
   mmr: numberFromEnv(['SEMANTIC_SEARCH_MMR', 'TEXT_TO_SQL_RETRIEVAL_MMR'], 0.4),
   // A modest threshold filters low-similarity PgVector hits before they can bias the prompt.
   similarityThreshold: numberFromEnv(['SEMANTIC_SEARCH_SIMILARITY_THRESHOLD', 'TEXT_TO_SQL_SIMILARITY_THRESHOLD'], 0.1),
+  // Recherche hybride : poids du score dense (embeddings bge-m3) face au score lexical (hachage) ; 0 = lexical seul.
+  denseWeight: numberFromEnv(['SEMANTIC_HYBRID_DENSE_WEIGHT'], 0.7),
+  embeddingBatchSize: integerFromEnv(['EMBEDDING_BATCH_SIZE'], 32),
+  // Attente max d'un rattrapage d'embeddings pendant une question ; au-delà, réponse lexicale et rattrapage en tâche de fond.
+  denseBackfillWaitMs: integerFromEnv(['SEMANTIC_DENSE_WAIT_MS'], 5000),
   context: {
     // Keep the LLM context narrow: the validator enforces correctness, and smaller prompts reduce hallucinated joins.
     maxTables: integerFromEnv(['TEXT_TO_SQL_MAX_CONTEXT_TABLES'], 3),

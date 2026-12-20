@@ -21,12 +21,13 @@ backend/**/dist/
 # docker
 data/
 
+# builds locaux de test
+**/dist-e2e/
+
 # Exclusions demandées par l'utilisateur
 PLAN.md
 AskMe_Studio_Architecture_Logicielle.docx
 rapport-pfe-askmestudio/
 rapport-pfe-askmestudio
-docs/
-scripts/
 .agents/
 .claude/

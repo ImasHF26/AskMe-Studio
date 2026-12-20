@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia';
-import { apiClient } from '../services/api/client';
+import { apiClient, SESSION_MESSAGES_PREFIX } from '../services/api/client';
 import type {
   ChatAnswerInfo,
   ChatMessage,
   ChatSessionDetail,
   ChatSessionSummary,
   CopilotModelConfiguration,
+  PublicLlmModel,
   QueryExecuteResponse,
   QueryGenerateResponse,
   TextToSqlProvider
@@ -20,13 +21,21 @@ interface QueryHistoryItem {
 }
 
 const TEXT_TO_SQL_PROVIDER_KEY = 'askme_text_to_sql_provider';
-const SESSION_MESSAGES_PREFIX = 'askme_chat_messages_';
 
 const normalizeTextToSqlProvider = (value: unknown): TextToSqlProvider => {
-  return value === 'static' || value === 'ollama' || value === 'groq' || value === 'openrouter' || value === 'auto'
-    ? value
-    : 'groq';
+  const text = String(value || '').trim();
+  return /^[\w.:/@+-]{1,200}$/.test(text) ? text : 'auto';
 };
+
+type ModelItem = { label: string; value: string; subtitle?: string };
+
+/** Libellé « Fournisseur — modèle », ★ pour le défaut, état si le fournisseur est en pause (quota). */
+const toModelItems = (models: PublicLlmModel[] = []): ModelItem[] =>
+  models.map((item) => ({
+    label: `${item.providerName} — ${item.label}${item.isDefault ? ' ★' : ''}${item.status === 'cooldown' ? ' (en pause)' : ''}`,
+    value: item.id,
+    subtitle: item.statusMessage
+  }));
 
 export const useCopilotStore = defineStore('copilot', {
   state: () => ({
@@ -51,61 +60,37 @@ export const useCopilotStore = defineStore('copilot', {
     history: [] as QueryHistoryItem[]
   }),
   getters: {
-    textToSqlProviderItems: (state): Array<{ label: string; value: TextToSqlProvider }> => {
-      const config = state.providerModelConfig;
-      const enabledProviders = config?.enabledProviders ?? { groq: true, openrouter: true, ollama: true };
-      const models = config?.models.textToSql;
-      const items: Array<{ label: string; value: TextToSqlProvider }> = [];
-
-      if (Object.values(enabledProviders).some(Boolean)) {
-        items.push({ label: 'Auto (modèles configurés)', value: 'auto' });
-      }
-      if (enabledProviders.groq) {
-        items.push({ label: models ? `Groq (${models.groq})` : 'Groq', value: 'groq' });
-      }
-      if (enabledProviders.openrouter) {
-        items.push({ label: models ? `OpenRouter (${models.openrouter})` : 'OpenRouter', value: 'openrouter' });
-      }
-      if (enabledProviders.ollama) {
-        items.push({ label: models ? `Ollama local (${models.ollama})` : 'Ollama local', value: 'ollama' });
-      }
-      items.push({ label: 'Statique (sans LLM)', value: 'static' });
-      return items;
-    },
-    semanticLlmProviderItems: (state): Array<{ title: string; value: 'auto' | 'groq' | 'ollama' | 'openrouter' }> => {
-      const model = state.providerModelConfig?.models.semanticLayer.groq;
+    textToSqlProviderItems: (state): ModelItem[] => {
+      const models = state.providerModelConfig?.sqlModels ?? [];
       return [
-        { title: 'Auto (détection)', value: 'auto' },
-        { title: model ? `Groq (${model})` : 'Groq', value: 'groq' },
-        { title: 'OpenRouter', value: 'openrouter' },
-        { title: 'Ollama local', value: 'ollama' }
+        ...(models.length ? [{ label: 'Auto (défaut + secours)', value: 'auto' }] : []),
+        ...toModelItems(models),
+        { label: 'Statique (sans LLM)', value: 'static' }
       ];
     },
-    narrationModelLabel: (state) => state.providerModelConfig?.models.narration.groq || 'non configuré'
+    semanticLlmProviderItems: (state): Array<{ title: string; value: string }> => [
+      { title: 'Auto (défaut + secours)', value: 'auto' },
+      ...toModelItems(state.providerModelConfig?.semanticModels).map((item) => ({ title: item.label, value: item.value }))
+    ],
+    narrationModelLabel: (state) => {
+      const model = state.providerModelConfig?.narrativeModels?.[0];
+      return model ? `${model.providerName} — ${model.label}` : 'non configuré';
+    }
   },
   actions: {
-    async loadProviderModelConfig() {
-      if (this.providerModelConfig || this.providerModelConfigLoading) return;
+    /** force = true après une modification dans Admin → Modèles IA. */
+    async loadProviderModelConfig(force = false) {
+      if ((!force && this.providerModelConfig) || this.providerModelConfigLoading) return;
       this.providerModelConfigLoading = true;
       this.providerModelConfigError = '';
       try {
         const response = await apiClient.get<CopilotModelConfiguration>('/copilot/providers');
         this.providerModelConfig = response.data;
-        const hasSavedProvider = Boolean(localStorage.getItem(TEXT_TO_SQL_PROVIDER_KEY));
-        const preferredProvider = hasSavedProvider
-          ? this.textToSqlProvider
-          : response.data.defaultTextToSqlProvider;
-        const providerIsEnabled = (provider: TextToSqlProvider) => {
-          if (provider === 'static') return true;
-          if (provider === 'auto') return Object.values(response.data.enabledProviders).some(Boolean);
-          return response.data.enabledProviders[provider];
-        };
-        const fallbackProvider: TextToSqlProvider = providerIsEnabled(response.data.defaultTextToSqlProvider)
-          ? response.data.defaultTextToSqlProvider
-          : Object.values(response.data.enabledProviders).some(Boolean)
-            ? 'auto'
-            : 'static';
-        this.setTextToSqlProvider(providerIsEnabled(preferredProvider) ? preferredProvider : fallbackProvider);
+        // Le choix mémorisé n'est gardé que s'il existe encore dans le registre.
+        const available = new Set(['auto', 'static', ...response.data.sqlModels.map((item) => item.id)]);
+        const saved = localStorage.getItem(TEXT_TO_SQL_PROVIDER_KEY);
+        const fallback = response.data.sqlModels.length ? 'auto' : 'static';
+        this.setTextToSqlProvider(saved && available.has(saved) ? saved : fallback);
       } catch {
         this.providerModelConfigError = 'La configuration des modèles n’a pas pu être chargée.';
       } finally {
@@ -339,6 +324,7 @@ export const useCopilotStore = defineStore('copilot', {
               status: generated.data.status === 'ok' ? 'ok' : generated.data.status,
               chartType: 'table',
               confidence: generated.data.confidence,
+              answerSource: generated.data.answerSource,
               reasoning: generated.data.reasoning,
               executionMs: 0,
               rowsCount: 0,
@@ -376,7 +362,9 @@ export const useCopilotStore = defineStore('copilot', {
             sql: generated.data.sql,
             status: executed.data.status || 'ok',
             chartType: executed.data.chartType,
-            confidence: executed.data.confidence ?? generated.data.confidence,
+            // La confiance affichée ne peut pas dépasser celle de la génération (requête de secours = plafonnée).
+            confidence: Math.min(executed.data.confidence ?? 1, generated.data.confidence ?? 1),
+            answerSource: generated.data.answerSource,
             reasoning: generated.data.reasoning,
             executionMs: executed.data.executionMs,
             rowsCount: executed.data.rows.length,
@@ -409,8 +397,10 @@ export const useCopilotStore = defineStore('copilot', {
           detailedMessage = 'La ressource ou la source de données demandée est introuvable.';
         } else if (status === 500) {
           detailedMessage = `Erreur interne du serveur : ${responseData?.message || 'Vérifiez la configuration LLM/base de données'}.`;
+        } else if (status === 504 || status === 408 || error?.code === 'ECONNABORTED') {
+          detailedMessage = 'Le backend a dépassé le délai de réponse. La demande est peut-être encore en cours côté LLM ou en cours d’exécution sur la source de données.';
         } else if (error?.code === 'ERR_NETWORK' || !error?.response) {
-          detailedMessage = 'Impossible de contacter l’API Gateway (vérifiez que le backend tourne sur le port 8080).';
+          detailedMessage = 'Impossible de joindre l’API Gateway depuis le frontend. Vérifiez que les conteneurs frontend et api-gateway sont démarrés, puis rechargez la page.';
         } else if (responseData?.message) {
           detailedMessage = String(responseData.message);
         }

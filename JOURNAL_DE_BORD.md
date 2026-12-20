@@ -2,7 +2,8 @@
 
 > **Document de suivi de projet & d'historisation des validations**  
 > **Philosophie :** Pragmatisme, rigueur de production, sécurité sans dogmatisme, respect des contraintes matérielles réelles (laptop 8 Go de RAM, environnement Windows/Docker).  
-> **Dernière mise à jour :** 4 novembre 2026
+> **Équipe :** HFIDH Sami, NAOUADIR Moussa, KRIBICHE Ayoube — Master IGOV-TAM (S3), Faculté des Sciences de Rabat — encadrante : Pr. Kawtar IMGHARENE.  
+> **Dernière mise à jour :** 18 décembre 2026
 
 ---
 
@@ -24,11 +25,16 @@ Notre parti pris ici est celui d'une **équipe d'ingénierie expérimentée et r
 | **P0** | **Audit Initial & Analyse Architecturale Complète** | ✅ **VALIDÉ** | Audit approfondi sur 100% des fichiers réels | 24/09/2026 |
 | **P1** | **Sécurité Immédiate & Hygiène de Configuration** | ✅ **VALIDÉ** | Validation du validator d'environnement & build Vite/Gateway | 02/10/2026 |
 | **P2** | **Optimisation Docker & Allègement Mémoire (8 Go)** | ✅ **VALIDÉ** | Profils Compose, quotas mémoire & validation YAML | 02/10/2026 |
-| **P3** | **Harnais de Tests & Non-Régression (Jest/Vitest)** | ✅ **VALIDÉ** | 18/18 Jest (4 suites) + 44/44 evals sémantiques | 20/10/2026 |
+| **P3** | **Harnais de Tests & Non-Régression (Jest/Vitest)** | ✅ **RESTAURÉ ET ÉTENDU** | Supprimé le 11/12/2026, restauré à l'audit 2 : 125/126 Jest | 14/12/2026 |
 | **P4** | **Découpage Modulaire de `app.service.ts`** | ✅ **VALIDÉ (100%)** | 7 services spécialisés extraits (48/48 Jest, 9 suites) | 20/10/2026 |
 | **P5** | **Contrats d'API Stricts, DTOs & Swagger** | ✅ **VALIDÉ** | Validation pipes & tests OpenAPI interactifs | 20/10/2026 |
 | **P6** | **Finitions Frontend, UX & Refresh Token** | ✅ **VALIDÉ** | Tests navigation multi-tours et déconnexion | 20/10/2026 |
 | **P7** | **Couche Sémantique Intelligente & Enrichissement MCP** | ✅ **VALIDÉ** | Endpoints `/mcp-enrich`, types, service LLM multi-fournisseur & UI Panel | 04/11/2026 |
+| **P8** | **Audits 1 et 2 & corrections de sécurité** | ✅ **VALIDÉ** | Lecture seule et politique d'hôtes branchées ; E2E sécurité 21/21 | Déc. 2026 |
+| **P9** | **Gestion des utilisateurs & Admin au démarrage** | ✅ **VALIDÉ** | Page Admin, rôles, sessions invalidées ; E2E 17/17 | Déc. 2026 |
+| **P10** | **Corrections suite aux essais réels** | ✅ **VALIDÉ** | Historique, prévision, schéma en étoile, 429 ; E2E conversations 3/3 | 12/12/2026 |
+| **P11** | **Registre IA, Ollama dans Docker, embeddings bge-m3** | ✅ **VALIDÉ** | 13 tests unitaires + E2E 25/25 (faux serveur d'IA) | 14/12/2026 |
+| **P12** | **Version 2.2 : VM, délais, cache sémantique & historique MongoDB** | 🟡 **PARTIEL** | Proxy et délais OK ; cache et historique déclarés mais non branchés | 18/12/2026 |
 
 ---
 
@@ -289,8 +295,103 @@ Ran all test suites.
 
 ---
 
+### [Phase 8] - Audits 1 et 2 & Corrections de Sécurité
+* **Date d'exécution :** début décembre 2026
+* **Statut :** ✅ **TERMINÉ & VALIDÉ**
+
+#### 1. Constatations
+- L'audit 1 compare le projet à une plateforme professionnelle (Wren AI) et produit `recommandation.md` sous la forme erreur → recommandation → correction.
+- L'audit 2 relit les corrections de l'équipe. Il trouve des régressions : alias SQL avec espaces refusés par la garde, refresh cassé, détection d'intention dégradée, build TypeScript en échec.
+- Surtout, deux protections étaient **écrites mais jamais appelées** : l'exécution en lecture seule et la politique d'hôtes.
+
+#### 2. Réalisations
+- Transaction `READ ONLY` + `statement_timeout` + `ROLLBACK` ; test `EXPLAIN` ; registre de **SQL approuvé** (sha256).
+- Politique d'hôtes (anti-SSRF) ; garde SQL renforcée (fonctions dangereuses entre guillemets).
+- Rotation des refresh tokens, révocation au logout, 5 tentatives / 15 min, HS256 imposé, compte démo codé en dur supprimé.
+- Tests restaurés et étendus ; pipeline CI GitHub Actions.
+
+#### 3. Preuves
+- `tsc` 0 erreur, `vue-tsc` 0 erreur ; Jest 108/108 puis 117/118 ; évaluations 47/51 ; contrat 15/15.
+- E2E sur PostgreSQL réel : sécurité 21/21, dashboards 5/5, exécution 5/5.
+
+---
+
+### [Phase 9] - Gestion des Utilisateurs & Compte Admin au Démarrage
+* **Date d'exécution :** décembre 2026
+* **Statut :** ✅ **TERMINÉ & VALIDÉ**
+
+- Après la suppression du compte de démonstration, plus personne ne pouvait se connecter.
+- Page **Administration → Utilisateurs** (créer, changer le rôle, désactiver, réinitialiser) ; compte Admin créé au lancement depuis `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+- Changement de rôle, désactivation ou réinitialisation → sessions invalidées ; impossible de se retirer ses propres droits ; dernier Admin protégé.
+- **Preuve :** `scripts/e2e/users.e2e.mjs` 17/17.
+
+---
+
+### [Phase 10] - Corrections suite aux Essais Réels
+* **Date d'exécution :** 12 décembre 2026
+* **Statut :** ✅ **TERMINÉ & VALIDÉ**
+
+| Problème remonté | Cause réelle | Correction |
+|---|---|---|
+| L'historique ne suit pas l'utilisateur | Le champ `messages` était supprimé par la validation → conversations jamais enregistrées | Validation corrigée ; « continuer la dernière conversation » ; écrasement entre comptes impossible |
+| La prévision ne répond plus | « prévoir » non reconnu | Mots ajoutés ; historique par période implicite |
+| Regroupement par département au lieu de par année | « par » trouvé dans « de**par**tment » ; clé `date_id` prise pour une date | Mots entiers ; jointure vers la dimension calendrier |
+| Réponse fausse après une erreur 429 | SQL correct du LLM rejeté, puis quota dépassé | Contrôle assoupli ; nouvelle tentative sur `Retry-After` court ; origine et confiance affichées |
+
+- **Preuves :** 9 nouveaux tests (`planner-star-schema.spec.ts`, prévision), Jest 117/118, E2E conversations 3/3.
+
+---
+
+### [Phase 11] - Registre IA, Ollama dans Docker, Embeddings bge-m3
+* **Date d'exécution :** 14 décembre 2026
+* **Statut :** ✅ **TERMINÉ & VALIDÉ**
+
+- **Registre** des fournisseurs et modèles en base, clés chiffrées, page **Administration → Modèles IA**, liste déroulante dynamique, pause et bascule automatique sur quota.
+- **Docker** : services `ollama` et `ollama-init` (téléchargement de `bge-m3` et `sqlcoder:7b`).
+- **Recherche hybride** : embeddings bge-m3 (1 024 dimensions) + lexical, MMR, repli lexical, NaN refusés.
+- **Preuves :** `llm-registry.spec.ts` 13 tests ; `scripts/e2e/llm.e2e.mjs` 25/25 (bascule en 30 ms, 44/44 entrées vectorisées) ; Jest 125/126.
+- **Limite :** sans Docker ni accès à ollama.com dans l'environnement de test, le câblage est prouvé avec un faux serveur d'IA. La qualité réelle des modèles reste à mesurer.
+
+---
+
+### [Phase 12] - Version 2.2 de l'Équipe
+* **Date :** 18 décembre 2026
+* **Statut :** 🟡 **PARTIEL**
+
+- ✅ Accès depuis l'hôte d'une VM via le proxy Vite ; délai API de 90 s ; sqlcoder:7b en dernier recours pour le SQL ; délai de 15 s pour les embeddings.
+- 🟡 **Cache sémantique** (`SemanticQueryCacheService`) et **historique MongoDB** (`MongoHistoryService`) : déclarés mais **pas encore appelés**.
+- À corriger avant de les brancher : double instanciation de `MongoHistoryService` ; isolation du cache par utilisateur et par source ; mémoriser le modèle d'embedding ; tests (voir `CORRECTIONS_AUDIT.md` §2 quinquies).
+
+---
+
+### [Phase 13] - Corrections du 19/12, début du multi-sources et remise en état
+* **Date :** 19-20 décembre 2026
+* **Statut :** 🟡 **PARTIEL**
+
+- ✅ **Corrections v2.2** :
+  - `MongoHistoryService` n'est plus instancié deux fois ;
+  - le cache sémantique est isolé par utilisateur et par source ;
+  - il mémorise le modèle d'embedding réellement utilisé ;
+  - un SQL du cache n'est rendu que s'il est approuvé ;
+  - `semantic-query-cache.spec.ts` (4 tests).
+- ✅ **Interface** : graphique en plein écran ; épingler un graphique dans un tableau de bord ; type de graphique choisi conservé ; cartes de relations lisibles.
+- ✅ **Registre IA** : un fournisseur « dégradé » (HTTP 400) est mis en pause comme un quota.
+- ⚠️ **Incident du 20/12** : pendant l'essai des lots 0 et 1 (`optionCSV_XLSX.md`), un extrait de 9 lignes a écrasé `text-to-sql-generator.service.ts` et `app.service.ts` a été réduit de 1 461 à 193 lignes. Conséquences : 40 erreurs de compilation, image Docker impossible à construire, et listes de tables lues dans la base de la plateforme. Ces fichiers ont été **restaurés** depuis la v2.2 du 18/12, ainsi que `query-execution.service.ts`, le formulaire des sources, le `Dockerfile` et `docker-compose.yml`. Les corrections du 19/12 sont conservées.
+- 🟡 **Lot 0** : la bibliothèque `backend/libs/connectors` (catalogue des moteurs) est gardée comme brouillon, non branchée. Le traducteur refuse les moteurs autres que PostgreSQL : la traduction par `node-sql-parser` donnait du SQL faux.
+- 🔴 **Lot 1 (CSV / XLSX)** : retiré. La première version écrivait dans la base de la plateforme, sans compte lecteur, avec des colonnes toutes en texte, et le fichier reçu n'était jamais lu. À refaire selon `optionCSV_XLSX.md` §9.
+- **Preuves (20/12)** :
+  - Jest 129/130 (le seul échec est le test des évaluations) ;
+  - évaluations 47/51 ; contrats 15/15 ;
+  - bout en bout : sécurité 21/21, utilisateurs 17/17, dashboards 5/5, conversations 3/3, modèles IA 25/25 ;
+  - `tsc` (gateway, 9 services, 2 bibliothèques), `vue-tsc`, `vite build` sans erreur ; `pnpm install --frozen-lockfile` OK.
+
+---
+
 ## 🏆 Bilan Final & Preuves Globales d'Exécution
 
-- **Suite de Tests Jest Backend :** 9 suites validées, 52+ tests au vert.
-- **Évaluations Sémantiques :** 44/44 évaluations réussies.
-- **Build Frontend & Backend :** Compilations sans aucune erreur (0 warning critique).
+- **Suite de Tests Jest Backend :** 129/130 au 20/12 (18 fichiers ; le seul échec est le test qui exécute les évaluations sémantiques).
+- **Évaluations Sémantiques :** 47/51 (jeu étendu de 44 à 51 cas ; 4 échecs connus et documentés).
+- **Évaluations du Contrat de Requête :** 15/15.
+- **Bout en bout (PostgreSQL réel) :** sécurité 21/21, utilisateurs 17/17, dashboards 5/5, conversations 3/3, modèles IA 25/25.
+- **Build Frontend & Backend :** compilations sans erreur (`tsc`, `vue-tsc`, `vite build`).
+- **CI :** GitHub Actions (typage, tests, build, évaluations).

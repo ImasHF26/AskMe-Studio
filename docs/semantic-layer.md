@@ -1,5 +1,7 @@
 # Semantic Layer Design
 
+> **État réel (mise à jour décembre 2026).** Chaque élément de la couche sémantique est indexé dans `app_semantic_search_entries` avec deux vecteurs : un vecteur **lexical** (384 dimensions, hachage) et un vecteur **dense** calculé par **bge-m3** (1 024 dimensions, colonne `dense_embedding`, modèle mémorisé dans `dense_model`). La recherche combine 0,7 × dense + 0,3 × lexical, puis applique un MMR. L'enrichissement par l'IA passe par le modèle « semantic » du registre IA, sans envoi d'échantillons de données personnelles, et chaque formule de KPI est validée à la création.
+
 ## 1) Purpose
 The semantic layer converts raw technical schema into business context that the copilot can trust. It improves SQL quality and reduces hallucinations.
 
@@ -62,6 +64,10 @@ The semantic layer converts raw technical schema into business context that the 
 - Any unknown field request triggers rejection message:
   - `This question cannot be answered with available data.`
 
-## 5) Example Synonyms
+## 5) Query Contract Dependency
+
+Single-aggregate query construction derives its measure, dimensions, and KPI references from the validated semantic objects above. The full contract, validation rules, and visualization mapping are specified in `single-aggregate-query-spec.md`.
+
+## 6) Example Synonyms
 - `revenue = sales = chiffre d'affaires`
 - `customer = client`

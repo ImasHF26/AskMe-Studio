@@ -5,48 +5,47 @@
 User Question
   -> Intent Analysis
   -> Semantic Layer Retrieval
-  -> PgVector Semantic Search (tables, columns, KPIs, synonyms)
+  -> Hybrid search in PgVector: 0.7 x bge-m3 embedding + 0.3 x lexical, then MMR
   -> Prompt Construction
-  -> Optional Text-to-SQL LLM Generation (Ollama/Groq)
+  -> Text-to-SQL LLM Generation via the AI registry (chosen model -> default -> others; pause + fallback on HTTP 429)
+  -> Guard + EXPLAIN dry-run -> repair loop (TEXT_TO_SQL_MAX_REPAIRS)
   -> Deterministic Semantic Planner Fallback
   -> SQL/Mongo Validation
   -> Secure Execution
-  -> Results + Provenance + Optional Groq Narrative + Chart Recommendation
+  -> Results + Provenance + Narrative (registry "narrative" model) + Forecast (linear regression) + Chart Recommendation
 ```
 
-## 2) Text-to-SQL Provider Configuration
-AskMe can run with the deterministic planner only, or ask a model to generate the SQL candidate first.
+## 2) Configuration des fournisseurs et modèles (mise à jour décembre 2026)
+
+Les fournisseurs et modèles sont stockés en base et gérés dans **Administration → Modèles IA**. Le `.env` sert uniquement à amorcer ce registre au **premier** démarrage.
 
 ```env
-# static = deterministic planner only
-# ollama = local Ollama model
-# groq = Groq API
-# auto = try Ollama first, then Groq
-TEXT_TO_SQL_PROVIDER=groq
+# auto = registre (défaut ★ puis secours par priorité) ; static = planificateur seul
+TEXT_TO_SQL_PROVIDER=auto
 
-# Optional provider-level switches.
-TEXT_TO_SQL_OLLAMA_ENABLED=true
-TEXT_TO_SQL_GROQ_ENABLED=true
-
-# Recommended local model for Ollama.
-OLLAMA_BASE_URL=http://host.docker.internal:11434
-OLLAMA_SQL_MODEL=qwen2.5-coder:7b
-
-# Groq model for Text-to-SQL.
+# Cloud (désactivés automatiquement si la clé vaut « change-me » ou est vide)
 GROQ_API_KEY=change-me
 GROQ_SQL_MODEL=llama-3.1-8b-instant
+OPENROUTER_API_KEY=change-me
+OPENROUTER_SQL_MODEL=openai/gpt-4o-mini
+
+# Ollama local (service Docker « ollama », modèles téléchargés par « ollama-init »)
+OLLAMA_LOCAL_SQL_MODEL=sqlcoder:7b
+OLLAMA_LOCAL_EMBEDDING=bge-m3
+
+# Ollama Cloud
+OLLAMA_BASE_CLOUD_API=
+OLLAMA_SQL_CLOUD_MODEL=
 
 TEXT_TO_SQL_TIMEOUT_MS=15000
-TEXT_TO_SQL_MAX_TOKENS=700
-TEXT_TO_SQL_TEMPERATURE=0
-TEXT_TO_SQL_MAX_CONTEXT_TABLES=3
-TEXT_TO_SQL_MAX_CONTEXT_COLUMNS_PER_TABLE=18
-TEXT_TO_SQL_MAX_CONTEXT_KPIS=8
-TEXT_TO_SQL_MAX_CONTEXT_SYNONYMS=12
-TEXT_TO_SQL_MAX_PROMPT_CONTEXT_CHARS=12000
+TEXT_TO_SQL_MAX_REPAIRS=1
+LLM_RATE_LIMIT_MAX_WAIT_MS=8000
+SEMANTIC_HYBRID_DENSE_WEIGHT=0.7
 ```
 
-Every LLM output is treated as an untrusted SQL candidate. It must pass the same semantic validation as deterministic SQL before execution. If all enabled LLM providers fail, AskMe falls back to the deterministic semantic planner. The prompt context is deliberately compacted before Groq/Ollama calls to avoid oversized requests and to keep the model focused on relevant semantic objects.
+Every LLM output is treated as an untrusted SQL candidate. It must pass the same semantic validation as deterministic SQL, then an `EXPLAIN` dry-run. On failure, the exact error is sent back to the model for a repair attempt (configurable). If every model fails or is paused, AskMe falls back to the deterministic semantic planner (confidence capped at 0.5) or refuses with an explanation. The prompt context is compacted before each call to keep the model focused on relevant semantic objects.
+
+Forecast questions: the model is told to return the **history** only; AskMe computes the forecast itself (linear regression, R², CAGR).
 
 ## 3) Prompt Template (SQL)
 ```txt

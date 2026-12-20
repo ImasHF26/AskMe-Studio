@@ -1,5 +1,7 @@
 # API Design (Gateway Surface)
 
+> **État réel (mise à jour décembre 2026).** Routes ajoutées ou précisées depuis : `POST /auth/logout` ; `GET/POST /users`, `PATCH/DELETE /users/:id`, `POST /users/:id/reset-password` (Admin) ; `GET/POST/DELETE /copilot/sessions` ; `GET /copilot/providers` ; `GET /llm/models` et, pour l'Admin, `/llm/admin/providers` (CRUD, `/:id/test`, `/:id/remote-models`) et `/llm/admin/models` (CRUD, `/:id/default`) ; `/monitoring/*` réservé aux Admin. Les routes `analytics/*` décrites plus bas ne sont pas implémentées comme service séparé (la prévision est intégrée au copilote). Liste complète et exacte : Swagger (`/api/docs`).
+
 Base path: `/api/v1`
 
 ## 1) Auth

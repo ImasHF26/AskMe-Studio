@@ -1,5 +1,7 @@
 # AskMe Studio System Architecture
 
+> **État réel (mise à jour décembre 2026).** La plateforme fonctionne en **monolithe modulaire** : API Gateway NestJS + 3 services actifs (metadata, dashboard, datasource). Les services `auth`, `query-executor`, `analytics` et `narrative` décrits plus bas sont des squelettes non déployés. Les fournisseurs d'IA sont gérés par le **registre IA** (Groq, OpenRouter, Ollama local et cloud), Ollama tourne dans Docker (sqlcoder:7b, bge-m3), et la recherche est **hybride** (embeddings + lexical). La prévision existe (régression linéaire) ; la détection d'anomalies n'existe pas. Vue à jour : `ARCHITECTURE.md`.
+
 ## 1) High-Level Architecture
 
 ```mermaid

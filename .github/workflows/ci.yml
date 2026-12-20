@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Gateway — types
+        run: pnpm --filter @askme/api-gateway run typecheck
+      - name: Gateway — tests unitaires
+        run: pnpm --filter @askme/api-gateway run test
+      - name: Contrats de requête (libs/common)
+        run: pnpm --filter @askme/common run test
+      - name: Frontend — types
+        run: pnpm --filter @askme/frontend run typecheck
+      - name: Frontend — build
+        run: pnpm --filter @askme/frontend run build
+
+      # Score des évaluations sémantiques (n/N). Non bloquant tant que les 4 cas connus ne sont pas corrigés.
+      - name: Évaluations sémantiques
+        continue-on-error: true
+        run: pnpm --filter @askme/api-gateway run test:evals

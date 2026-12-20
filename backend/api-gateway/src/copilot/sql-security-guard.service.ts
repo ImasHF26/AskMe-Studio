@@ -212,13 +212,19 @@ export class SqlSecurityGuardService {
 
   parseSemanticSelect(sql: string): SemanticSelectAst {
     const normalized = sql.trim().toLowerCase();
-    const blockedKeyword = sql.match(/\b(insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|call|execute)\b/i)?.[1];
+    const blockedKeyword = sql.match(
+      /\b(insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|call|execute|into|set|do|lock|vacuum|analyze|listen|notify|prepare|deallocate|merge|refresh|reindex|cluster|comment|security|import|load)\b/i
+    )?.[1];
     const limitMatch = sql.match(/\blimit\s+(\d+)\b/i);
+
+    const functions = Array.from(sql.matchAll(/(?:\b([a-zA-Z_][a-zA-Z0-9_]*)|"([^"]+)")\s*\(/g)).map((match) =>
+      (match[1] || match[2]).toLowerCase()
+    );
 
     return {
       normalized,
       identifiers: this.extractSqlIdentifiers(sql),
-      functions: Array.from(sql.matchAll(/\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g)).map((match) => match[1].toLowerCase()),
+      functions,
       referencedTables: this.extractReferencedSqlTables(sql),
       limit: limitMatch ? Number(limitMatch[1]) : undefined,
       hasComments: /--|\/\*/.test(sql),
@@ -255,7 +261,7 @@ export class SqlSecurityGuardService {
     const trimmed = sql.trim();
     if (!trimmed) return '';
     if (/\blimit\s+\d+\b/i.test(trimmed)) return trimmed;
-    const withoutTrailingSemicolon = trimmed.replace(/;\s*$/g, '');
+    const withoutTrailingSemicolon = trimmed.replace(/;\s*$/, '');
     if (!withoutTrailingSemicolon.toLowerCase().startsWith('select')) return trimmed;
     return `${withoutTrailingSemicolon} LIMIT 100;`;
   }

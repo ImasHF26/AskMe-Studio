@@ -345,7 +345,7 @@ const selectWidget = (widget: DashboardWidget) => {
   emit('select-widget', widget);
 };
 
-type WidgetRow = Record<string, string | number>;
+type WidgetRow = Record<string, string | number | null>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value && typeof value === 'object' && !Array.isArray(value));

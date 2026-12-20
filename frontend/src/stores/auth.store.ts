@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia';
-import { apiClient, REFRESH_TOKEN_KEY, TOKEN_KEY } from '../services/api/client';
+import { apiClient, REFRESH_TOKEN_KEY, SESSION_MESSAGES_PREFIX, TOKEN_KEY } from '../services/api/client';
 import type { UserRole } from '../types';
+import { useCopilotStore } from './copilot.store';
+import { resetAskMeSessionId } from '../utils/askmeSession';
 
 interface AuthUser {
   id: string;
@@ -103,6 +105,16 @@ export const useAuthStore = defineStore('auth', {
     },
 
     logout() {
+      // Révocation côté serveur (best effort) : le refresh token volé ne servira plus.
+      if (this.refreshToken) {
+        void apiClient.post('/auth/logout', { refreshToken: this.refreshToken }).catch(() => undefined);
+      }
+      // Les conversations en cache contiennent des résultats de requêtes : rien ne doit rester pour le prochain utilisateur.
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith(SESSION_MESSAGES_PREFIX))
+        .forEach((key) => localStorage.removeItem(key));
+      useCopilotStore().$reset();
+      resetAskMeSessionId();
       this.setTokens('', '');
       this.user = null;
       this.error = '';

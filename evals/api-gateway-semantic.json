@@ -95,7 +95,7 @@
     "question": "Quel est le salaire moyen des employés ?",
     "expectedStatus": "cannot_answer",
     "expectedSqlIncludes": [],
-    "expectedReasonIncludes": ["aucune donnée RH", "ventes", "clients", "produits"]
+    "expectedReasonIncludes": ["ne sont pas disponibles dans la couche sémantique"]
   },
   {
     "name": "generic_joke_refused_by_hybrid_scope",
@@ -541,5 +541,69 @@
     "retrievalOnly": true,
     "question": "Quel champ indique si un client est fidèle ?",
     "expectedHit": "membre_fidelite"
+  },
+  {
+    "name": "business_intent_distribution_sales_count_by_year_and_category",
+    "businessIntentOnly": true,
+    "question": "Je souhaite la distribution du nombre de ventes par année et par catégorie",
+    "expectedSqlIncludes": ["dw", "f_ventes", "dim_temps", "annee", "dim_produit", "categorie", "COUNT(", "GROUP BY", "LIMIT 100"],
+    "expectedMetricAlias": "nombre_ventes",
+    "expectedDimensionColumn": "annee"
+  },
+  {
+    "name": "structural_chart_two_dimensions_with_temporal_yields_multiseries_line",
+    "structuralChartOnly": true,
+    "columns": ["annee", "categorie", "nombre_ventes"],
+    "rows": [
+      { "annee": 2023, "categorie": "Alimentaire", "nombre_ventes": 10 },
+      { "annee": 2024, "categorie": "Hygiène", "nombre_ventes": 5 }
+    ],
+    "expectedChartType": "line"
+  },
+  {
+    "name": "structural_chart_two_categorical_dimensions_yield_multiseries_bar",
+    "structuralChartOnly": true,
+    "columns": ["region", "categorie", "nombre_ventes"],
+    "rows": [
+      { "region": "Nord", "categorie": "Alimentaire", "nombre_ventes": 7 },
+      { "region": "Sud", "categorie": "Hygiène", "nombre_ventes": 3 }
+    ],
+    "expectedChartType": "bar"
+  },
+  {
+    "name": "structural_chart_single_temporal_dimension_yields_line",
+    "structuralChartOnly": true,
+    "columns": ["annee", "nombre_ventes"],
+    "rows": [
+      { "annee": 2022, "nombre_ventes": 1 },
+      { "annee": 2023, "nombre_ventes": 2 }
+    ],
+    "expectedChartType": "line"
+  },
+  {
+    "name": "structural_chart_single_categorical_dimension_yields_bar",
+    "structuralChartOnly": true,
+    "columns": ["categorie", "nombre_ventes"],
+    "rows": [
+      { "categorie": "Alimentaire", "nombre_ventes": 3 },
+      { "categorie": "Hygiène", "nombre_ventes": 4 }
+    ],
+    "expectedChartType": "bar"
+  },
+  {
+    "name": "structural_chart_scalar_metric_has_no_chart",
+    "structuralChartOnly": true,
+    "columns": ["nombre_ventes"],
+    "rows": [{ "nombre_ventes": 42 }],
+    "expectedChartType": null
+  },
+  {
+    "name": "structural_chart_three_dimensions_fall_back_to_table",
+    "structuralChartOnly": true,
+    "columns": ["annee", "categorie", "region", "nombre_ventes"],
+    "rows": [
+      { "annee": 2023, "categorie": "Alimentaire", "region": "Nord", "nombre_ventes": 7 }
+    ],
+    "expectedChartType": "table"
   }
 ]

@@ -942,244 +942,268 @@ function assertIncludesAll(haystack, needles, name) {
 async function run() {
   let passed = 0;
 
+  const failures = [];
   for (const item of evals) {
-    const service = createService();
-    setSemanticLayer(service, item.semanticLayer === 'empty' ? { tables: [], kpis: [], synonyms: [] } : semanticLayer);
+    try {
+      const service = createService();
+      setSemanticLayer(service, item.semanticLayer === 'empty' ? { tables: [], kpis: [], synonyms: [] } : semanticLayer);
 
-    if (item.validatorOnly) {
-      const targetLayer = item.sql && (item.sql.includes('dw') || item.name.includes('dw')) ? salesSemanticLayer : semanticLayer;
-      const validation = service.validateSemanticSql(item.sql, targetLayer);
-      assert.strictEqual(validation.ok, false, `${item.name}: validation should fail`);
-      assertIncludesAll(validation.reason || '', [item.expectedReasonIncludes], item.name);
-      passed += 1;
-      continue;
-    }
-
-    if (item.retrievalOnly) {
-      const targetLayer =
-        item.expectedHit === 'marge_brute' ||
-        item.expectedHit === 'membre_fidelite' ||
-        item.name.includes('dw') ||
-        item.name.includes('margin') ||
-        item.name.includes('loyalty')
-          ? salesSemanticLayer
-          : semanticLayer;
-      const hits = service.searchSemanticLayerLocally(item.question, targetLayer, 5);
-      const found = hits.some((hit) =>
-        [hit.entityName, hit.mappedValue, hit.content].some((value) =>
-          String(value).toLowerCase().includes(String(item.expectedHit).toLowerCase())
-        )
-      );
-      assert(found, `${item.name}: expected retrieval hit ${item.expectedHit}`);
-      passed += 1;
-      continue;
-    }
-
-    if (item.generationLanguageOnly) {
-      const proposal = service.buildHeuristicSemanticProposal(
-        datasourceId,
-        item.metadata || defaultMetadata,
-        item.semanticLanguage
-      );
-      assert.strictEqual(
-        proposal.tables[0].technicalName,
-        item.expectedTechnicalName,
-        `${item.name}: technical name must remain unchanged`
-      );
-      assert.strictEqual(
-        proposal.tables[0].businessName,
-        item.expectedTableBusinessName,
-        `${item.name}: unexpected localized table name`
-      );
-      assert(
-        proposal.kpis.some((kpi) => kpi.name.includes(item.expectedKpiNameIncludes)),
-        `${item.name}: expected localized KPI including ${item.expectedKpiNameIncludes}`
-      );
-      if (item.expectedKpiNameExcludes) {
-        assert(
-          proposal.kpis.every(
-            (kpi) =>
-              !item.expectedKpiNameExcludes.some((needle) => {
-                const normalizedNeedle = String(needle).toLowerCase();
-                return [kpi.name, kpi.sqlFormula].some((value) => String(value).toLowerCase().includes(normalizedNeedle));
-              })
-          ),
-          `${item.name}: KPI names must not include forbidden values`
-        );
+      if (item.validatorOnly) {
+        const targetLayer = item.sql && (item.sql.includes('dw') || item.name.includes('dw')) ? salesSemanticLayer : semanticLayer;
+        const validation = service.validateSemanticSql(item.sql, targetLayer);
+        assert.strictEqual(validation.ok, false, `${item.name}: validation should fail`);
+        assertIncludesAll(validation.reason || '', [item.expectedReasonIncludes], item.name);
+        passed += 1;
+        continue;
       }
-      if (item.expectedColumnSemanticTypes) {
-        for (const expected of item.expectedColumnSemanticTypes) {
-          const column = proposal.columns.find((entry) => entry.technicalName === expected.name);
-          assert(column, `${item.name}: expected column ${expected.name}`);
-          assert.strictEqual(
-            column.semanticType,
-            expected.semanticType,
-            `${item.name}: unexpected semantic type for ${expected.name}`
+
+      if (item.retrievalOnly) {
+        const targetLayer =
+          item.expectedHit === 'marge_brute' ||
+          item.expectedHit === 'membre_fidelite' ||
+          item.name.includes('dw') ||
+          item.name.includes('margin') ||
+          item.name.includes('loyalty')
+            ? salesSemanticLayer
+            : semanticLayer;
+        const hits = service.searchSemanticLayerLocally(item.question, targetLayer, 5);
+        const found = hits.some((hit) =>
+          [hit.entityName, hit.mappedValue, hit.content].some((value) =>
+            String(value).toLowerCase().includes(String(item.expectedHit).toLowerCase())
+          )
+        );
+        assert(found, `${item.name}: expected retrieval hit ${item.expectedHit}`);
+        passed += 1;
+        continue;
+      }
+
+      if (item.generationLanguageOnly) {
+        const proposal = service.buildHeuristicSemanticProposal(
+          datasourceId,
+          item.metadata || defaultMetadata,
+          item.semanticLanguage
+        );
+        assert.strictEqual(
+          proposal.tables[0].technicalName,
+          item.expectedTechnicalName,
+          `${item.name}: technical name must remain unchanged`
+        );
+        assert.strictEqual(
+          proposal.tables[0].businessName,
+          item.expectedTableBusinessName,
+          `${item.name}: unexpected localized table name`
+        );
+        assert(
+          proposal.kpis.some((kpi) => kpi.name.includes(item.expectedKpiNameIncludes)),
+          `${item.name}: expected localized KPI including ${item.expectedKpiNameIncludes}`
+        );
+        if (item.expectedKpiNameExcludes) {
+          assert(
+            proposal.kpis.every(
+              (kpi) =>
+                !item.expectedKpiNameExcludes.some((needle) => {
+                  const normalizedNeedle = String(needle).toLowerCase();
+                  return [kpi.name, kpi.sqlFormula].some((value) => String(value).toLowerCase().includes(normalizedNeedle));
+                })
+            ),
+            `${item.name}: KPI names must not include forbidden values`
           );
         }
+        if (item.expectedColumnSemanticTypes) {
+          for (const expected of item.expectedColumnSemanticTypes) {
+            const column = proposal.columns.find((entry) => entry.technicalName === expected.name);
+            assert(column, `${item.name}: expected column ${expected.name}`);
+            assert.strictEqual(
+              column.semanticType,
+              expected.semanticType,
+              `${item.name}: unexpected semantic type for ${expected.name}`
+            );
+          }
+        }
+        if (item.expectedTableDescriptionIncludes) {
+          assertIncludesAll(proposal.tables[0].description, item.expectedTableDescriptionIncludes, item.name);
+        }
+        for (const forbidden of item.expectedTableDescriptionExcludes || []) {
+          assert(
+            !proposal.tables[0].description.toLowerCase().includes(String(forbidden).toLowerCase()),
+            `${item.name}: expected table description "${proposal.tables[0].description}" not to include "${forbidden}"`
+          );
+        }
+        passed += 1;
+        continue;
       }
-      if (item.expectedTableDescriptionIncludes) {
-        assertIncludesAll(proposal.tables[0].description, item.expectedTableDescriptionIncludes, item.name);
-      }
-      for (const forbidden of item.expectedTableDescriptionExcludes || []) {
-        assert(
-          !proposal.tables[0].description.toLowerCase().includes(String(forbidden).toLowerCase()),
-          `${item.name}: expected table description "${proposal.tables[0].description}" not to include "${forbidden}"`
-        );
-      }
-      passed += 1;
-      continue;
-    }
 
-    if (item.relationshipPersistenceOnly) {
-      const metadataToUse = item.metadata || (item.name.includes('dw') ? dwMetadata : defaultMetadata);
-      const proposal = service.buildHeuristicSemanticProposal(
-        datasourceId,
-        metadataToUse,
-        item.semanticLanguage || 'en'
-      );
-      const saved = await service.saveSemanticLayer(user, datasourceId, {
-        tables: proposal.tables,
-        columns: proposal.columns,
-        kpis: proposal.kpis,
-        synonyms: proposal.synonyms,
-        overwriteExisting: true
-      });
-      assert(saved.relationships && saved.relationships.length > 0, `${item.name}: expected persisted relationships`);
-      for (const expected of item.expectedRelationshipIncludes || []) {
-        const found = saved.relationships.some((relationship) =>
-          `${relationship.fromTableTechnicalName}.${relationship.fromColumnTechnicalName}->${relationship.toTableTechnicalName}.${relationship.toColumnTechnicalName}`
-            .toLowerCase()
-            .includes(String(expected).toLowerCase())
+      if (item.relationshipPersistenceOnly) {
+        const metadataToUse = item.metadata || (item.name.includes('dw') ? dwMetadata : defaultMetadata);
+        const proposal = service.buildHeuristicSemanticProposal(
+          datasourceId,
+          metadataToUse,
+          item.semanticLanguage || 'en'
         );
-        assert(found, `${item.name}: expected relationship ${expected}`);
+        const saved = await service.saveSemanticLayer(user, datasourceId, {
+          tables: proposal.tables,
+          columns: proposal.columns,
+          kpis: proposal.kpis,
+          synonyms: proposal.synonyms,
+          overwriteExisting: true
+        });
+        assert(saved.relationships && saved.relationships.length > 0, `${item.name}: expected persisted relationships`);
+        for (const expected of item.expectedRelationshipIncludes || []) {
+          const found = saved.relationships.some((relationship) =>
+            `${relationship.fromTableTechnicalName}.${relationship.fromColumnTechnicalName}->${relationship.toTableTechnicalName}.${relationship.toColumnTechnicalName}`
+              .toLowerCase()
+              .includes(String(expected).toLowerCase())
+          );
+          assert(found, `${item.name}: expected relationship ${expected}`);
+        }
+        passed += 1;
+        continue;
       }
-      passed += 1;
-      continue;
-    }
 
-    if (item.businessIntentOnly) {
-      const plan = service.buildSemanticQueryPlan(item.question, salesSemanticLayer);
-      assert(plan, `${item.name}: expected a semantic query plan`);
-      assertIncludesAll(plan.sql, item.expectedSqlIncludes, item.name);
-      for (const forbidden of item.expectedSqlExcludes || []) {
-        assert(
-          !plan.sql.toLowerCase().includes(String(forbidden).toLowerCase()),
-          `${item.name}: expected "${plan.sql}" not to include "${forbidden}"`
-        );
+      if (item.businessIntentOnly) {
+        const plan = service.buildSemanticQueryPlan(item.question, salesSemanticLayer);
+        assert(plan, `${item.name}: expected a semantic query plan`);
+        assertIncludesAll(plan.sql, item.expectedSqlIncludes, item.name);
+        for (const forbidden of item.expectedSqlExcludes || []) {
+          assert(
+            !plan.sql.toLowerCase().includes(String(forbidden).toLowerCase()),
+            `${item.name}: expected "${plan.sql}" not to include "${forbidden}"`
+          );
+        }
+        if (item.expectedMetricAlias) {
+          assert.strictEqual(plan.metricAlias, item.expectedMetricAlias, `${item.name}: unexpected metric alias`);
+        }
+        if (item.expectedMetricColumn) {
+          assert.strictEqual(
+            plan.measureColumn?.technicalName,
+            item.expectedMetricColumn,
+            `${item.name}: unexpected metric column`
+          );
+        }
+        if (item.expectedDimensionColumn) {
+          assert.strictEqual(
+            plan.dimensionColumn?.technicalName,
+            item.expectedDimensionColumn,
+            `${item.name}: unexpected dimension column`
+          );
+        }
+        passed += 1;
+        continue;
       }
-      if (item.expectedMetricAlias) {
-        assert.strictEqual(plan.metricAlias, item.expectedMetricAlias, `${item.name}: unexpected metric alias`);
-      }
-      if (item.expectedMetricColumn) {
+
+      if (item.structuralChartOnly) {
+        const chartType = service.structuralResultChartType(item.columns, item.rows);
         assert.strictEqual(
-          plan.measureColumn?.technicalName,
-          item.expectedMetricColumn,
-          `${item.name}: unexpected metric column`
+          chartType || null,
+          item.expectedChartType || null,
+          `${item.name}: unexpected structural chart type ${chartType}`
         );
+        passed += 1;
+        continue;
       }
-      if (item.expectedDimensionColumn) {
-        assert.strictEqual(
-          plan.dimensionColumn?.technicalName,
-          item.expectedDimensionColumn,
-          `${item.name}: unexpected dimension column`
+
+      if (item.conversationMemoryOnly) {
+        const sessionId = 'askme_eval_session';
+        // La mémoire est cloisonnée par utilisateur : la gateway lit la clé "<userId>:<sessionId>".
+        const memoryKey = `${user.id}:${sessionId}`;
+        const isEmployee = item.name.includes('employee') || String(item.previousQuestion).includes('employé');
+        await service.conversationMemory.saveContext(memoryKey, isEmployee ? {
+          sessionId,
+          datasourceId,
+          lastQuestion: item.previousQuestion,
+          lastSql: 'SELECT "dw"."dim_employe"."nom_employe", "dw"."dim_employe"."departement", SUM("dw"."f_ventes"."montant_total") AS "chiffre_affaires" FROM "dw"."f_ventes" JOIN "dw"."dim_employe" ON "dw"."f_ventes"."sk_employe" = "dw"."dim_employe"."sk_employe" GROUP BY "dw"."dim_employe"."nom_employe", "dw"."dim_employe"."departement" ORDER BY "chiffre_affaires" DESC LIMIT 1;',
+          lastIntent: {
+            entity: 'employe',
+            metric: 'montant_total',
+            aggregation: 'sum',
+            ranking: true,
+            sort: 'desc',
+            topN: 1,
+            groupBy: ['nom_employe', 'departement']
+          },
+          lastResultSchema: ['nom_employe', 'departement', 'chiffre_affaires'],
+          lastResultPreview: [{ nom_employe: 'Dupont', departement: 'Ventes', chiffre_affaires: 95000 }],
+          lastAnswer: 'Jean Dupont est l’employé avec le plus grand chiffre d’affaires.',
+          history: [],
+          createdAt: new Date(0).toISOString(),
+          updatedAt: new Date(0).toISOString()
+        } : {
+          sessionId,
+          datasourceId,
+          lastQuestion: item.previousQuestion,
+          lastSql: 'SELECT "dw"."dim_client"."nom_client", "dw"."dim_client"."prenom_client", SUM("dw"."f_ventes"."montant_total") AS "chiffre_affaires" FROM "dw"."f_ventes" JOIN "dw"."dim_client" ON "dw"."f_ventes"."sk_client" = "dw"."dim_client"."sk_client" GROUP BY "dw"."dim_client"."nom_client", "dw"."dim_client"."prenom_client" ORDER BY "chiffre_affaires" DESC LIMIT 1;',
+          lastIntent: {
+            entity: 'client',
+            metric: 'montant_total',
+            aggregation: 'sum',
+            ranking: true,
+            sort: 'desc',
+            topN: 1,
+            groupBy: ['nom_client', 'prenom_client']
+          },
+          lastResultSchema: ['nom_client', 'prenom_client', 'chiffre_affaires'],
+          lastResultPreview: [{ nom_client: 'Alami', prenom_client: 'Sara', chiffre_affaires: 125000 }],
+          lastAnswer: 'Sara Alami est le client avec le plus grand chiffre d’affaires.',
+          history: [],
+          createdAt: new Date(0).toISOString(),
+          updatedAt: new Date(0).toISOString()
+        });
+        const result = await service.generateQuery(user, item.question, datasourceId, 'static', sessionId);
+        assert.strictEqual(result.status, 'ok', `${item.name}: unexpected generate status`);
+        assert.strictEqual(result.canExecute, false, `${item.name}: memory answer must not execute SQL`);
+        assert.strictEqual(result.sql, '', `${item.name}: memory answer must not generate SQL`);
+        assertIncludesAll(result.reasoning, item.expectedAnswerIncludes, item.name);
+        passed += 1;
+        continue;
+      }
+
+      if (item.fallbackOnly) {
+        const plan = service.buildSemanticQueryPlan(item.question, semanticLayer);
+        const result = service.semanticFallbackResult(
+          item.question,
+          plan.sql,
+          semanticLayer,
+          plan,
+          Date.now(),
+          'forced execution failure',
+          item.expectedStatus,
+          datasourceId
         );
+        assert.strictEqual(result.status, item.expectedStatus, `${item.name}: unexpected fallback status`);
+        assert.strictEqual(result.rows.length, item.expectedRows, `${item.name}: fallback must not fabricate rows`);
+        passed += 1;
+        continue;
       }
+
+      const result = await service.generateQuery(user, item.question, item.datasourceId === null ? undefined : datasourceId);
+      assert.strictEqual(result.status, item.expectedStatus, `${item.name}: unexpected generate status`);
+      assertIncludesAll(result.sql, item.expectedSqlIncludes, item.name);
+      if (item.expectedReasonIncludes) {
+        assertIncludesAll(result.reasoning || '', item.expectedReasonIncludes, item.name);
+      }
+
+      for (const expected of item.expectedEntities || []) {
+        const found = result.usedEntities.some((entity) =>
+          [entity.name, entity.technicalName].filter(Boolean).some((value) =>
+            String(value).toLowerCase().includes(String(expected).toLowerCase())
+          )
+        );
+        assert(found, `${item.name}: expected entity ${expected}`);
+      }
+
       passed += 1;
-      continue;
+  
+    } catch (error) {
+      // Un cas en échec n'arrête plus la campagne : on veut le score complet.
+      failures.push({ name: item.name, message: error instanceof Error ? error.message : String(error) });
     }
-
-    if (item.conversationMemoryOnly) {
-      const sessionId = 'askme_eval_session';
-      const isEmployee = item.name.includes('employee') || String(item.previousQuestion).includes('employé');
-      await service.conversationMemory.saveContext(sessionId, isEmployee ? {
-        sessionId,
-        datasourceId,
-        lastQuestion: item.previousQuestion,
-        lastSql: 'SELECT "dw"."dim_employe"."nom_employe", "dw"."dim_employe"."departement", SUM("dw"."f_ventes"."montant_total") AS "chiffre_affaires" FROM "dw"."f_ventes" JOIN "dw"."dim_employe" ON "dw"."f_ventes"."sk_employe" = "dw"."dim_employe"."sk_employe" GROUP BY "dw"."dim_employe"."nom_employe", "dw"."dim_employe"."departement" ORDER BY "chiffre_affaires" DESC LIMIT 1;',
-        lastIntent: {
-          entity: 'employe',
-          metric: 'montant_total',
-          aggregation: 'sum',
-          ranking: true,
-          sort: 'desc',
-          topN: 1,
-          groupBy: ['nom_employe', 'departement']
-        },
-        lastResultSchema: ['nom_employe', 'departement', 'chiffre_affaires'],
-        lastResultPreview: [{ nom_employe: 'Dupont', departement: 'Ventes', chiffre_affaires: 95000 }],
-        lastAnswer: 'Jean Dupont est l’employé avec le plus grand chiffre d’affaires.',
-        history: [],
-        createdAt: new Date(0).toISOString(),
-        updatedAt: new Date(0).toISOString()
-      } : {
-        sessionId,
-        datasourceId,
-        lastQuestion: item.previousQuestion,
-        lastSql: 'SELECT "dw"."dim_client"."nom_client", "dw"."dim_client"."prenom_client", SUM("dw"."f_ventes"."montant_total") AS "chiffre_affaires" FROM "dw"."f_ventes" JOIN "dw"."dim_client" ON "dw"."f_ventes"."sk_client" = "dw"."dim_client"."sk_client" GROUP BY "dw"."dim_client"."nom_client", "dw"."dim_client"."prenom_client" ORDER BY "chiffre_affaires" DESC LIMIT 1;',
-        lastIntent: {
-          entity: 'client',
-          metric: 'montant_total',
-          aggregation: 'sum',
-          ranking: true,
-          sort: 'desc',
-          topN: 1,
-          groupBy: ['nom_client', 'prenom_client']
-        },
-        lastResultSchema: ['nom_client', 'prenom_client', 'chiffre_affaires'],
-        lastResultPreview: [{ nom_client: 'Alami', prenom_client: 'Sara', chiffre_affaires: 125000 }],
-        lastAnswer: 'Sara Alami est le client avec le plus grand chiffre d’affaires.',
-        history: [],
-        createdAt: new Date(0).toISOString(),
-        updatedAt: new Date(0).toISOString()
-      });
-      const result = await service.generateQuery(user, item.question, datasourceId, 'static', sessionId);
-      assert.strictEqual(result.status, 'ok', `${item.name}: unexpected generate status`);
-      assert.strictEqual(result.canExecute, false, `${item.name}: memory answer must not execute SQL`);
-      assert.strictEqual(result.sql, '', `${item.name}: memory answer must not generate SQL`);
-      assertIncludesAll(result.reasoning, item.expectedAnswerIncludes, item.name);
-      passed += 1;
-      continue;
-    }
-
-    if (item.fallbackOnly) {
-      const plan = service.buildSemanticQueryPlan(item.question, semanticLayer);
-      const result = service.semanticFallbackResult(
-        item.question,
-        plan.sql,
-        semanticLayer,
-        plan,
-        Date.now(),
-        'forced execution failure',
-        item.expectedStatus,
-        datasourceId
-      );
-      assert.strictEqual(result.status, item.expectedStatus, `${item.name}: unexpected fallback status`);
-      assert.strictEqual(result.rows.length, item.expectedRows, `${item.name}: fallback must not fabricate rows`);
-      passed += 1;
-      continue;
-    }
-
-    const result = await service.generateQuery(user, item.question, item.datasourceId === null ? undefined : datasourceId);
-    assert.strictEqual(result.status, item.expectedStatus, `${item.name}: unexpected generate status`);
-    assertIncludesAll(result.sql, item.expectedSqlIncludes, item.name);
-    if (item.expectedReasonIncludes) {
-      assertIncludesAll(result.reasoning || '', item.expectedReasonIncludes, item.name);
-    }
-
-    for (const expected of item.expectedEntities || []) {
-      const found = result.usedEntities.some((entity) =>
-        [entity.name, entity.technicalName].filter(Boolean).some((value) =>
-          String(value).toLowerCase().includes(String(expected).toLowerCase())
-        )
-      );
-      assert(found, `${item.name}: expected entity ${expected}`);
-    }
-
-    passed += 1;
   }
 
+  for (const failure of failures) {
+    console.error(`✗ ${failure.name}: ${failure.message.split('\n')[0]}`);
+  }
   console.log(`api-gateway semantic evals passed: ${passed}/${evals.length}`);
+  if (failures.length) process.exitCode = 1;
 }
 
 run().catch((error) => {
