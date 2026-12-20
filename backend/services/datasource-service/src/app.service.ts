@@ -3,7 +3,7 @@ import { MongoClient } from 'mongodb';
 import { Pool } from 'pg';
 import { promises as dnsPromises } from 'dns';
 
-type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+type DatasourceType = 'postgresql' | 'mongodb';
 
 interface TestDatasourcePayload {
   type: DatasourceType;
@@ -33,14 +33,6 @@ export class AppService {
 
     if (type === 'mongodb') {
       return this.testMongo(payload);
-    }
-
-    if (type === 'csv') {
-      return this.testCsv(payload);
-    }
-
-    if (type === 'excel') {
-      return this.testExcel(payload);
     }
 
     throw new BadRequestException('Unsupported datasource type.');
@@ -193,54 +185,6 @@ export class AppService {
     } finally {
       await client.close().catch(() => undefined);
     }
-  }
-
-  private testCsv(payload: TestDatasourcePayload) {
-    const cfg = payload.connectionConfig || {};
-    const fileName = String(cfg.fileName || payload.name || '').trim();
-
-    if (!fileName) {
-      return {
-        ok: true,
-        message: 'CSV source created without file yet (validation deferred).',
-        details: { type: 'csv' }
-      };
-    }
-
-    const valid = fileName.toLowerCase().endsWith('.csv');
-    return {
-      ok: valid,
-      message: valid ? 'CSV configuration accepted.' : 'Invalid CSV file name.',
-      details: {
-        type: 'csv',
-        fileName
-      }
-    };
-  }
-
-  private testExcel(payload: TestDatasourcePayload) {
-    const cfg = payload.connectionConfig || {};
-    const fileName = String(cfg.fileName || payload.name || '').trim();
-
-    if (!fileName) {
-      return {
-        ok: true,
-        message: 'Excel source created without file yet (validation deferred).',
-        details: { type: 'excel' }
-      };
-    }
-
-    const lower = fileName.toLowerCase();
-    const valid = lower.endsWith('.xlsx') || lower.endsWith('.xls');
-
-    return {
-      ok: valid,
-      message: valid ? 'Excel configuration accepted.' : 'Invalid Excel file name.',
-      details: {
-        type: 'excel',
-        fileName
-      }
-    };
   }
 
   private async getDockerHostFallback(): Promise<string | undefined> {

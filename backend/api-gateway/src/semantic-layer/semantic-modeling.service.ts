@@ -2374,7 +2374,6 @@ export class SemanticModelingService {
 
   private readMetadataTableType(rawTable: unknown, datasourceType: DatasourceType): MetadataTable['tableType'] {
     if (datasourceType === 'mongodb') return 'collection';
-    if (datasourceType === 'csv' || datasourceType === 'excel') return 'file';
     if (!rawTable || typeof rawTable !== 'object') return 'table';
     const type = String((rawTable as Record<string, unknown>).type || 'table');
     return type === 'view' ? 'view' : 'table';

@@ -2,7 +2,7 @@ import { Body, Controller, Get, Post } from '@nestjs/common';
 import { AppService } from './app.service';
 
 interface TestDatasourceBody {
-  type: 'postgresql' | 'mongodb' | 'csv' | 'excel';
+  type: 'postgresql' | 'mongodb';
   name?: string;
   credentials?: Record<string, unknown>;
   connectionConfig?: Record<string, unknown>;

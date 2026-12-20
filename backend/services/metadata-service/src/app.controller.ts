@@ -2,7 +2,7 @@ import { Body, Controller, Get, Post } from '@nestjs/common';
 import { AppService } from './app.service';
 
 interface ProfileBody {
-  type: 'postgresql' | 'mongodb' | 'csv' | 'excel';
+  type: 'postgresql' | 'mongodb';
   credentials?: Record<string, unknown>;
   connectionConfig?: Record<string, unknown>;
   tableName?: string;

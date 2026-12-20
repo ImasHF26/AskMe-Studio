@@ -10,7 +10,7 @@ import { newId } from '../common/utils/id.utils';
 import { DatasourceConnectionService } from './datasource-connection.service';
 import type { AuthUser, UserRole } from '../auth/auth.service';
 
-export type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+export type DatasourceType = 'postgresql' | 'mongodb';
 
 export interface Datasource {
   id: string;
@@ -119,7 +119,7 @@ export class DatasourceManagerService {
   async createDatasource(user: AuthUser, payload: DatasourceCreateInput): Promise<Datasource> {
     this.assertRole(user.role, ['Admin', 'Analyst']);
 
-    const safeType: DatasourceType = ['postgresql', 'mongodb', 'csv', 'excel'].includes(payload.type)
+    const safeType: DatasourceType = ['postgresql', 'mongodb'].includes(payload.type)
       ? payload.type
       : 'postgresql';
 

@@ -1,6 +1,6 @@
 export type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 
-export type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+export type DatasourceType = 'postgresql' | 'mongodb';
 /** 'auto', 'static' ou identifiant de modèle du registre (« groq::llama-3.1-8b-instant »). */
 export type TextToSqlProvider = string;
 

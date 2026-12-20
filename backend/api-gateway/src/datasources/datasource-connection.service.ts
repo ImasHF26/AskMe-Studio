@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Pool } from 'pg';
 
-type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+type DatasourceType = 'postgresql' | 'mongodb';
 
 interface DatasourceCreateInput {
   name: string;
@@ -91,14 +91,6 @@ export class DatasourceConnectionService {
 
     if (type === 'mongodb') {
       return this.testMongoDatasourceLocally(payload);
-    }
-
-    if (type === 'csv') {
-      return this.testFileDatasourceLocally(payload, 'csv');
-    }
-
-    if (type === 'excel') {
-      return this.testFileDatasourceLocally(payload, 'excel');
     }
 
     return {
@@ -255,34 +247,6 @@ export class DatasourceConnectionService {
       details: {
         type: 'mongodb',
         database: database || 'default'
-      }
-    };
-  }
-
-  private testFileDatasourceLocally(
-    payload: DatasourceCreateInput,
-    type: 'csv' | 'excel'
-  ): DatasourceConnectionTestResult {
-    const cfg = payload.connectionConfig || {};
-    const fileName = String(cfg.fileName || payload.name || '').trim();
-
-    if (!fileName) {
-      return {
-        ok: true,
-        message: `${type.toUpperCase()} source created without file yet (validation deferred).`,
-        details: { type }
-      };
-    }
-
-    const lower = fileName.toLowerCase();
-    const valid = type === 'csv' ? lower.endsWith('.csv') : lower.endsWith('.xlsx') || lower.endsWith('.xls');
-
-    return {
-      ok: valid,
-      message: valid ? `${type.toUpperCase()} configuration accepted.` : `Invalid ${type.toUpperCase()} file name.`,
-      details: {
-        type,
-        fileName
       }
     };
   }
