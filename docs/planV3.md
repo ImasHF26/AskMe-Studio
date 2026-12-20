@@ -286,3 +286,23 @@ L'authentification a lieu avant l'envoi des en-têtes, donc un appel sans jeton 
 | Évaluations | 51/51 ; `generateQuery` p50 0,7 ms, p95 15,5 ms |
 | e2e `pipeline.e2e.mjs` | 11/11 (deux passages) |
 | e2e PostgreSQL (`connectors.e2e.mjs`) | 12/12 |
+
+### V3-4 — Évaluations enrichies (20/12/2026)
+
+`npm run test:evals` affiche maintenant un rapport par question. Les tables attendues sont données par le champ
+`expectedTables` des 19 cas qui produisent du SQL. Pour chacun, le rapport donne le rappel et la précision des tables
+retrouvées par la recherche sémantique et des tables du SQL, le nombre de corrections (appels LLM − 1) et le résultat
+de la validation à blanc. Les deux dernières colonnes comptent les appels réels. `EVAL_REPORT=fichier.json` écrit les
+lignes au format JSON.
+
+| Mesure (19 cas, fournisseur `static`) | Résultat |
+|---|---|
+| Tables du SQL : rappel / précision moyens | 100 % / 100 % |
+| Tables de la recherche : rappel / précision moyens (7 cas qui passent par la recherche) | 79 % / 89 % |
+| Corrections LLM, validations à blanc | aucune : pas d'appel LLM ni de base dans les évaluations |
+
+Constat : la recherche manque `orders` pour « chiffre d'affaires … catégorie Maison » (seul un synonyme est retrouvé) et
+pour « ventes par produits ». Le SQL reste juste, car le planificateur déterministe lit toute la couche sémantique. Avec un
+LLM, en revanche, seules les tables retrouvées guident le modèle : c'est la piste à suivre pour améliorer la recherche.
+Les colonnes corrections et validation à blanc ne prennent de valeur qu'avec un vrai fournisseur et une vraie source.
+Elles n'ont pas été mesurées ici.

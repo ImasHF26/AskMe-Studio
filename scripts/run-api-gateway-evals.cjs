@@ -8,6 +8,7 @@ const { ConversationContextResolver } = require(path.join(
   root,
   'backend/api-gateway/dist/conversation/conversation-context-resolver.service.js'
 ));
+const { sqlTables, hitTables, recallPrecision } = require('./eval-report.cjs');
 const evals = JSON.parse(fs.readFileSync(path.join(root, 'evals/api-gateway-semantic.json'), 'utf8'));
 
 const user = {
@@ -1062,6 +1063,10 @@ async function run() {
 
       if (item.businessIntentOnly) {
         const plan = service.buildSemanticQueryPlan(item.question, salesSemanticLayer);
+        if (item.expectedTables) {
+          // Chemin déterministe direct : pas de recherche, pas de LLM, pas de validation à blanc.
+          reportRows.push({ name: item.name, retrieval: null, sql: recallPrecision(item.expectedTables, sqlTables(plan?.sql)), llmCalls: 0, dryRuns: [] });
+        }
         assert(plan, `${item.name}: expected a semantic query plan`);
         assertIncludesAll(plan.sql, item.expectedSqlIncludes, item.name);
         for (const forbidden of item.expectedSqlExcludes || []) {
@@ -1175,7 +1180,17 @@ async function run() {
         continue;
       }
 
+      const probe = observe(service);
       const result = await service.generateQuery(user, item.question, item.datasourceId === null ? undefined : datasourceId);
+      if (item.expectedTables) {
+        reportRows.push({
+          name: item.name,
+          retrieval: recallPrecision(item.expectedTables, hitTables(probe.hits)),
+          sql: recallPrecision(item.expectedTables, sqlTables(result.sql)),
+          llmCalls: probe.llmCalls,
+          dryRuns: probe.dryRuns
+        });
+      }
       assert.strictEqual(result.status, item.expectedStatus, `${item.name}: unexpected generate status`);
       assertIncludesAll(result.sql, item.expectedSqlIncludes, item.name);
       if (item.expectedReasonIncludes) {
@@ -1202,11 +1217,58 @@ async function run() {
   for (const failure of failures) {
     console.error(`✗ ${failure.name}: ${failure.message.split('\n')[0]}`);
   }
+  printReport();
   console.log(`api-gateway semantic evals passed: ${passed}/${evals.length}`);
   const sorted = [...durations].sort((a, b) => a - b);
   const pct = (p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))].toFixed(1) : '-');
   console.log(`generateQuery : ${sorted.length} appels, p50 ${pct(50)} ms, p95 ${pct(95)} ms`);
   if (failures.length) process.exitCode = 1;
+}
+
+// Rapport par question (V3-4) : tables retrouvées par la recherche et tables du SQL, appels LLM, validation à blanc.
+const reportRows = [];
+function observe(service) {
+  const generator = service.textToSql;
+  const probe = { hits: [], llmCalls: 0, dryRuns: [] };
+  const search = generator.searchSemanticVectorIndex.bind(generator);
+  generator.searchSemanticVectorIndex = async (...args) => (probe.hits = await search(...args));
+  const request = generator.requestLlmSqlCandidate.bind(generator);
+  generator.requestLlmSqlCandidate = (...args) => {
+    probe.llmCalls += 1;
+    return request(...args);
+  };
+  const dryRun = generator.queryExecution.dryRun.bind(generator.queryExecution);
+  generator.queryExecution.dryRun = async (...args) => {
+    const outcome = await dryRun(...args);
+    probe.dryRuns.push(Boolean(outcome?.ok));
+    return outcome;
+  };
+  return probe;
+}
+
+function printReport() {
+  const pct = (value) => (value === null || value === undefined ? '—' : `${Math.round(value * 100)} %`);
+  const mean = (values) => {
+    const kept = values.filter((value) => typeof value === 'number');
+    return kept.length ? kept.reduce((a, b) => a + b, 0) / kept.length : null;
+  };
+  console.log('\nRapport par question (tables attendues : expectedTables)');
+  console.log('| Question | Recherche rappel | Recherche précision | SQL rappel | SQL précision | Corrections | Validation à blanc |');
+  console.log('|---|---|---|---|---|---|---|');
+  for (const row of reportRows) {
+    const corrections = row.llmCalls ? String(row.llmCalls - 1) : '—';
+    const dry = row.dryRuns.length ? `${row.dryRuns.filter(Boolean).length}/${row.dryRuns.length}` : '—';
+    console.log(
+      `| ${row.name} | ${pct(row.retrieval?.recall)} | ${pct(row.retrieval?.precision)} | ${pct(row.sql?.recall)} | ${pct(row.sql?.precision)} | ${corrections} | ${dry} |`
+    );
+  }
+  const all = (pick) => mean(reportRows.map(pick));
+  console.log(
+    `| **Moyenne (${reportRows.length})** | ${pct(all((r) => r.retrieval?.recall))} | ${pct(all((r) => r.retrieval?.precision))} | ` +
+      `${pct(all((r) => r.sql?.recall))} | ${pct(all((r) => r.sql?.precision))} | ${reportRows.reduce((n, r) => n + Math.max(0, r.llmCalls - 1), 0)} | ` +
+      `${reportRows.reduce((n, r) => n + r.dryRuns.filter(Boolean).length, 0)}/${reportRows.reduce((n, r) => n + r.dryRuns.length, 0)} |\n`
+  );
+  if (process.env.EVAL_REPORT) fs.writeFileSync(process.env.EVAL_REPORT, JSON.stringify(reportRows, null, 2));
 }
 
 // Durée de generateQuery (orchestration seule : fournisseur static, pas d'appel LLM réel).

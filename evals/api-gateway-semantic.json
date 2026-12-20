@@ -1,6 +1,7 @@
 [
   {
     "name": "metric_revenue",
+    "expectedTables": ["orders"],
     "question": "What is the total revenue?",
     "expectedStatus": "ok",
     "expectedSqlIncludes": ["SUM", "total_amount", "FROM", "orders", "LIMIT 1"],
@@ -8,6 +9,7 @@
   },
   {
     "name": "monthly_revenue",
+    "expectedTables": ["orders"],
     "question": "Show monthly revenue trend",
     "expectedStatus": "ok",
     "expectedSqlIncludes": ["date_trunc", "created_at", "LIMIT 24"],
@@ -15,6 +17,7 @@
   },
   {
     "name": "distribution_by_status",
+    "expectedTables": ["orders"],
     "question": "Revenue by status",
     "expectedStatus": "ok",
     "expectedSqlIncludes": ["status", "GROUP BY", "LIMIT 20"],
@@ -22,6 +25,7 @@
   },
   {
     "name": "list_customer_first_and_last_names_fr",
+    "expectedTables": ["customers"],
     "question": "affiche le nom et prénom des clients",
     "expectedStatus": "ok",
     "expectedSqlIncludes": ["SELECT", "first_name", "last_name", "FROM", "customers", "LIMIT 100"],
@@ -29,6 +33,7 @@
   },
   {
     "name": "revenue_filtered_by_category_fr",
+    "expectedTables": ["orders"],
     "question": "quel est le chiffre d'affaire des ventes qui concernent la catégorie Maison",
     "expectedStatus": "ok",
     "expectedSqlIncludes": ["SUM", "total_amount", "FROM", "orders", "category", "ILIKE", "Maison", "LIMIT 1"],
@@ -36,6 +41,7 @@
   },
   {
     "name": "revenue_by_clients_joined_dimension",
+    "expectedTables": ["orders", "customers"],
     "question": "Répartition du montant des ventes par clients",
     "expectedStatus": "ok",
     "expectedSqlIncludes": ["JOIN", "customers", "customer_id", "customer_name", "GROUP BY", "ORDER BY", "LIMIT 20"],
@@ -43,6 +49,7 @@
   },
   {
     "name": "revenue_by_products_joined_dimension",
+    "expectedTables": ["orders", "products"],
     "question": "Répartition du montant des ventes par produits",
     "expectedStatus": "ok",
     "expectedSqlIncludes": ["JOIN", "products", "product_id", "product_name", "GROUP BY", "ORDER BY", "LIMIT 20"],
@@ -120,6 +127,7 @@
   },
   {
     "name": "business_intent_top_sold_products_uses_quantity",
+    "expectedTables": ["f_ventes", "dim_produit"],
     "businessIntentOnly": true,
     "question": "Quels sont les produits les plus vendus ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_produit", "nom_produit", "SUM", "quantite", "sk_produit", "GROUP BY", "ORDER BY", "DESC", "LIMIT 10"],
@@ -130,6 +138,7 @@
   },
   {
     "name": "business_intent_top_clients_uses_revenue",
+    "expectedTables": ["f_ventes", "dim_client"],
     "businessIntentOnly": true,
     "question": "Quels clients génèrent le plus de chiffre d'affaires ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_client", "nom_client", "prenom_client", "SUM", "montant_total", "sk_client", "GROUP BY", "ORDER BY", "DESC", "LIMIT 10"],
@@ -139,6 +148,7 @@
   },
   {
     "name": "business_intent_best_client_returns_name_and_first_name",
+    "expectedTables": ["f_ventes", "dim_client"],
     "businessIntentOnly": true,
     "question": "Quel est le client ayant le plus grand chiffre d’affaires ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_client", "nom_client", "prenom_client", "SUM", "montant_total", "sk_client", "GROUP BY", "ORDER BY", "DESC", "LIMIT 1"],
@@ -155,6 +165,7 @@
   },
   {
     "name": "business_intent_lowest_regions_use_quantity_asc",
+    "expectedTables": ["f_ventes", "dim_geographie"],
     "businessIntentOnly": true,
     "question": "Quelles régions vendent le moins ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_geographie", "region", "SUM", "quantite", "sk_geographie", "GROUP BY", "ORDER BY", "ASC", "LIMIT 10"],
@@ -429,6 +440,7 @@
   },
   {
     "name": "business_intent_revenue_by_store",
+    "expectedTables": ["f_ventes", "dim_magasin"],
     "businessIntentOnly": true,
     "question": "Quel est le chiffre d'affaires par magasin ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_magasin", "nom_magasin", "SUM", "montant_total", "sk_magasin", "GROUP BY", "ORDER BY", "DESC", "LIMIT 20"],
@@ -439,6 +451,7 @@
   },
   {
     "name": "business_intent_best_employee_by_revenue",
+    "expectedTables": ["f_ventes", "dim_employe"],
     "businessIntentOnly": true,
     "question": "Quel employé génère le plus de chiffre d'affaires ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_employe", "nom_employe", "SUM", "montant_total", "sk_employe", "GROUP BY", "ORDER BY", "DESC", "LIMIT 1"],
@@ -448,6 +461,7 @@
   },
   {
     "name": "business_intent_margin_by_product_category",
+    "expectedTables": ["f_ventes", "dim_produit"],
     "businessIntentOnly": true,
     "question": "Quelle est la marge brute par catégorie de produit ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_produit", "categorie", "SUM", "marge_brute", "sk_produit", "GROUP BY", "ORDER BY", "DESC", "LIMIT 10"],
@@ -458,6 +472,7 @@
   },
   {
     "name": "business_intent_revenue_by_payment_method",
+    "expectedTables": ["f_ventes", "dim_moyen_paiement"],
     "businessIntentOnly": true,
     "question": "Quelle est la répartition des ventes par moyen de paiement ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_moyen_paiement", "moyen_paiement", "SUM", "montant_total", "sk_moyen_paiement", "GROUP BY", "ORDER BY", "DESC", "LIMIT 20"],
@@ -467,6 +482,7 @@
   },
   {
     "name": "business_intent_monthly_revenue_trend_dw",
+    "expectedTables": ["f_ventes", "dim_temps"],
     "businessIntentOnly": true,
     "question": "Quelle est l'évolution du chiffre d'affaires par mois ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_temps", "nom_mois", "annee", "SUM", "montant_total", "sk_temps", "GROUP BY", "ORDER BY", "LIMIT 24"],
@@ -476,6 +492,7 @@
   },
   {
     "name": "business_intent_promotion_effectiveness_uses_quantity",
+    "expectedTables": ["f_ventes", "dim_promotion"],
     "businessIntentOnly": true,
     "question": "Quel est l'effet des promotions sur le volume des ventes ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_promotion", "nom_promotion", "SUM", "quantite", "sk_promotion", "GROUP BY", "ORDER BY", "DESC", "LIMIT 10"],
@@ -486,6 +503,7 @@
   },
   {
     "name": "business_intent_online_vs_physical_store_revenue",
+    "expectedTables": ["f_ventes", "dim_magasin"],
     "businessIntentOnly": true,
     "question": "Quelle est la répartition du chiffre d'affaires entre magasins physiques et en ligne ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_magasin", "type_magasin", "SUM", "montant_total", "sk_magasin", "GROUP BY", "ORDER BY", "DESC", "LIMIT 20"],
@@ -544,6 +562,7 @@
   },
   {
     "name": "business_intent_distribution_sales_count_by_year_and_category",
+    "expectedTables": ["f_ventes", "dim_temps", "dim_produit"],
     "businessIntentOnly": true,
     "question": "Je souhaite la distribution du nombre de ventes par année et par catégorie",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_temps", "annee", "dim_produit", "categorie", "COUNT(", "GROUP BY", "LIMIT 100"],
