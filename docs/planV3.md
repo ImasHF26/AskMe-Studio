@@ -206,3 +206,15 @@ Reportés depuis le plan des connecteurs (`optionCSV_XLSX.md` §11) :
 
 La durée mesure l'orchestration seule : aucun appel à un vrai LLM. C'est la bonne mesure pour comparer le graphe à
 l'enchaînement actuel. La latence d'un fournisseur LLM s'y ajoute en production.
+
+### Prérequis §6 — corrigés (20/12/2026)
+
+| Défaut | Cause | Résultat mesuré |
+|---|---|---|
+| Validateur : `BETWEEN`, `IN`, `AND (` refusés | `between`/`in`/`like` absents des mots-clés ; `AND (` lu comme un appel de fonction | `sql-security.spec.ts` 10/10 (2 tests ajoutés) |
+| Clés PostgreSQL invisibles pour un compte lecteur | `information_schema.table_constraints` masque les tables où le compte n'a que SELECT : clés primaires **et** étrangères | Requête sur `pg_constraint` ; e2e PostgreSQL 12/12, clé étrangère vérifiée |
+| `semantic-evals.spec.ts` en échec (4 évaluations) | Synonymes de mesure cherchés avec la clé normalisée (`montant total` au lieu de `montant_total`) ; montant écarté pour « produit » même demandé ; 48 périodes au lieu de 24 ; « magasins physiques et en ligne » groupé par magasin | Évaluations **51/51**, Jest **202/202** |
+
+Effet de bord traité : une fois les synonymes trouvés, le chemin « intention métier » répondait aussi aux questions
+temporelles sur un schéma en étoile, en lisant les périodes les plus anciennes. Il laisse désormais ces questions au
+planificateur de séries (`date_trunc`, périodes les plus récentes) dès qu'une vraie colonne date existe.

@@ -42,6 +42,8 @@ export interface SqlQueryPlanReference {
   }>;
 }
 
+const SQL_KEYWORDS_BEFORE_PAREN = new Set(['and', 'or', 'not', 'in', 'on', 'when', 'then', 'else', 'as']);
+
 @Injectable()
 export class SqlSecurityGuardService {
   failedValidation(reason: string): SqlValidationResult {
@@ -153,6 +155,9 @@ export class SqlSecurityGuardService {
           'asc',
           'where',
           'ilike',
+          'like',
+          'between',
+          'in',
           'and',
           'or',
           'not',
@@ -217,9 +222,10 @@ export class SqlSecurityGuardService {
     )?.[1];
     const limitMatch = sql.match(/\blimit\s+(\d+)\b/i);
 
-    const functions = Array.from(sql.matchAll(/(?:\b([a-zA-Z_][a-zA-Z0-9_]*)|"([^"]+)")\s*\(/g)).map((match) =>
-      (match[1] || match[2]).toLowerCase()
-    );
+    // « AND (», « IN (» … sont des mots-clés suivis d'une parenthèse, pas des appels de fonction.
+    const functions = Array.from(sql.matchAll(/(?:\b([a-zA-Z_][a-zA-Z0-9_]*)|"([^"]+)")\s*\(/g))
+      .filter((match) => !match[1] || !SQL_KEYWORDS_BEFORE_PAREN.has(match[1].toLowerCase()))
+      .map((match) => (match[1] || match[2]).toLowerCase());
 
     return {
       normalized,

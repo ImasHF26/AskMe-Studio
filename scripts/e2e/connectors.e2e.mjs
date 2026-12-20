@@ -123,9 +123,8 @@ for (const engine of Object.keys(ENGINES)) {
   const qualified = (tables.data?.tables || []).find((t) => (t.tableName || t.name) === 'ventes')?.name;
   const columns = await call('GET', `/datasets/${id}/tables/${encodeURIComponent(qualified)}/columns`, null, admin);
   const fk = columns.data?.columns?.find((c) => c.name === 'client_id');
-  // shortcut: metadata-service (PostgreSQL) lit les FK dans information_schema.constraint_column_usage, visible du seul
-  // propriétaire des tables : avec un compte lecteur, aucune FK. Passer à pg_constraint pour la vérifier aussi ici.
-  const fkExpected = !['postgresql', 'cockroachdb', 'clickhouse'].includes(engine); // ClickHouse n'a pas de clés étrangères
+  // ClickHouse n'a pas de clés étrangères ; CockroachDB : lecture par pg_constraint non vérifiée.
+  const fkExpected = !['cockroachdb', 'clickhouse'].includes(engine);
   check(`${engine} : profilage, colonnes${fkExpected ? ' et clé étrangère' : ''}`, columns.data?.columns?.length === 7 && (!fkExpected || (fk?.isForeignKey && /clients$/.test(fk?.references?.table || ''))),
     `${JSON.stringify(columns.data?.columns?.map((c) => `${c.name}:${c.dataType}`))} fk=${show(fk, 200)}`);
   const stats = await call('GET', `/datasets/${id}/tables/${encodeURIComponent(qualified)}/profile`, null, admin);

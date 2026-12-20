@@ -2786,7 +2786,7 @@ export class TextToSqlGeneratorService {
     const topN = Number(
       normalized.match(/\btop\s+(\d+)\b/)?.[1] ||
         normalized.match(/\b(\d+)\s+(premiers|premieres|meilleurs|meilleures)\b/)?.[1] ||
-        (asksSingleWinner ? 1 : isMonthly ? 48 : isLimit20 ? 20 : 10)
+        (asksSingleWinner ? 1 : isMonthly ? 24 : isLimit20 ? 20 : 10)
     );
     const isFrequency = this.hasAny(normalized, [
       'frequent',
@@ -2968,6 +2968,7 @@ export class TextToSqlGeneratorService {
       entity,
       groupByEntities: this.detectRequestedDimensionEntities(normalized, layer),
       metric,
+      metricExplicit: this.hasAny(normalized, ['montant', 'chiffre d affaires', 'revenu', 'marge']),
       aggregation,
       ranking,
       sort,
@@ -3077,6 +3078,14 @@ export class TextToSqlGeneratorService {
       .join('');
     const isForecast = this.statisticalForecast.isForecastQuestion(question);
     const isTemporalEntity = intent.entity === 'annee' || intent.entity === 'mois' || intent.entity === 'temps' || intent.entity === 'date';
+    // Avec une vraie colonne date, le planificateur de séries (date_trunc, périodes les plus récentes) répond mieux.
+    if (
+      isTemporalEntity &&
+      (this.findBestTimeSeriesDateColumn(normalizedQuestion, measureSelection.table, semanticHints) ||
+        this.findTemporalJoin(measureSelection.table, layer, relationships)?.dateColumn)
+    ) {
+      return null;
+    }
     const isExplicitRanking = this.hasAny(normalizedQuestion, [
       'top',
       'meilleur',
@@ -3099,7 +3108,7 @@ export class TextToSqlGeneratorService {
     const sort = isForecast || (isTemporalEntity && !isExplicitRanking) ? 'asc' : (intent.sort || 'desc');
     const orderExpr = isForecast || (isTemporalEntity && !isExplicitRanking) ? dimensionGroupExpr : this.quoteSqlIdentifier(metricAlias);
     const multiDimensionTables = dimensionSelections.length > 1;
-    const limit = multiDimensionTables ? Math.max(intent.topN || 20, 100) : intent.topN || (isTemporalEntity ? 48 : 10);
+    const limit = multiDimensionTables ? Math.max(intent.topN || 20, 100) : intent.topN || (isTemporalEntity ? 24 : 10); // 24 périodes, comme semanticTimeSeriesLimit
     const sql = `SELECT ${dimensionSelectExpr}, ${metricFormula} AS ${this.quoteSqlIdentifier(
       metricAlias
     )} FROM ${this.quoteQualifiedSqlName(measureSelection.table.technicalName)}${joinClause} GROUP BY ${dimensionGroupExpr} ORDER BY ${orderExpr} ${sort.toUpperCase()} LIMIT ${limit};`;
@@ -3142,6 +3151,7 @@ export class TextToSqlGeneratorService {
   private detectRequestedDimensionEntities(normalizedQuestion: string, layer?: SemanticLayerResponse) {
     const entities: Array<{ entity: string; terms: string[] }> = [
       { entity: 'produit', terms: ['produit', 'product', 'article'] },
+      { entity: 'type_magasin', terms: ['physiques et en ligne', 'magasins physiques', 'magasin physique', 'type de magasin', 'type magasin'] },
       { entity: 'magasin', terms: ['magasin', 'boutique', 'store', 'point de vente'] },
       { entity: 'client', terms: ['client', 'customer'] },
       { entity: 'region', terms: ['region', 'geographie', 'geo'] },
@@ -3174,7 +3184,9 @@ export class TextToSqlGeneratorService {
       }
     }
 
-    return detected.sort((a, b) => a.position - b.position).map(({ entity }) => entity);
+    // « magasins physiques et en ligne » : le type de magasin remplace le magasin, il ne s'y ajoute pas.
+    const kept = detected.some((item) => item.entity === 'type_magasin') ? detected.filter((item) => item.entity !== 'magasin') : detected;
+    return kept.sort((a, b) => a.position - b.position).map(({ entity }) => entity);
   }
 
   private isDictionaryDimensionEntity(entity: string) {
@@ -3326,13 +3338,14 @@ export class TextToSqlGeneratorService {
     };
     const factColumns = allColumns.filter((item) => item.table.tableType === 'fact');
     if (!factColumns.length) return undefined;
+    // Clé brute (montant_total) : la forme normalisée (« montant total ») n'est pas une clé du dictionnaire.
     const validNames = new Set(
-      (metricSynonyms[metric] || [metric]).map((item) => this.normalizeSearchText(item))
+      (metricSynonyms[intent.metric || ''] || [metric]).map((item) => this.normalizeSearchText(item))
     );
 
     const candidates = factColumns
       .filter((item) => validNames.has(this.normalizeSearchText(item.column.technicalName)) || validNames.has(this.normalizeSearchText(item.column.businessName)))
-      .filter((item) => !(intent.entity === 'produit' && forbiddenForSoldProducts.has(item.column.technicalName)));
+      .filter((item) => intent.metricExplicit || !(intent.entity === 'produit' && forbiddenForSoldProducts.has(item.column.technicalName)));
 
     return candidates
       .map((item) => {

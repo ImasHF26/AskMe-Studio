@@ -90,40 +90,32 @@ export class AppService {
            c.column_name,
            c.data_type,
            c.is_nullable,
+           -- pg_catalog plutôt que information_schema.table_constraints / constraint_column_usage : ces vues
+           -- masquent les contraintes des tables où le compte n'a que SELECT (compte lecteur).
            EXISTS (
              SELECT 1
-             FROM information_schema.table_constraints tc
-             JOIN information_schema.key_column_usage kcu
-               ON kcu.constraint_schema = tc.constraint_schema
-              AND kcu.constraint_name = tc.constraint_name
-              AND kcu.table_schema = tc.table_schema
-              AND kcu.table_name = tc.table_name
-             WHERE tc.constraint_type = 'PRIMARY KEY'
-               AND tc.table_schema = c.table_schema
-               AND tc.table_name = c.table_name
-               AND kcu.column_name = c.column_name
+             FROM pg_constraint con
+             JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = ANY (con.conkey)
+             WHERE con.contype = 'p'
+               AND con.conrelid = format('%I.%I', c.table_schema, c.table_name)::regclass
+               AND a.attname = c.column_name
            ) AS is_primary_key,
            fk_ref.foreign_table_schema,
            fk_ref.foreign_table_name,
            fk_ref.foreign_column_name
          FROM information_schema.columns c
          LEFT JOIN LATERAL (
-           SELECT ccu.table_schema AS foreign_table_schema,
-                  ccu.table_name AS foreign_table_name,
-                  ccu.column_name AS foreign_column_name
-           FROM information_schema.table_constraints tc
-           JOIN information_schema.key_column_usage kcu
-             ON kcu.constraint_schema = tc.constraint_schema
-            AND kcu.constraint_name = tc.constraint_name
-            AND kcu.table_schema = tc.table_schema
-            AND kcu.table_name = tc.table_name
-           JOIN information_schema.constraint_column_usage ccu
-             ON ccu.constraint_schema = tc.constraint_schema
-            AND ccu.constraint_name = tc.constraint_name
-           WHERE tc.constraint_type = 'FOREIGN KEY'
-             AND tc.table_schema = c.table_schema
-             AND tc.table_name = c.table_name
-             AND kcu.column_name = c.column_name
+           SELECT fn.nspname AS foreign_table_schema,
+                  fc.relname AS foreign_table_name,
+                  fa.attname AS foreign_column_name
+           FROM pg_constraint con
+           JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = ANY (con.conkey)
+           JOIN pg_class fc ON fc.oid = con.confrelid
+           JOIN pg_namespace fn ON fn.oid = fc.relnamespace
+           JOIN pg_attribute fa ON fa.attrelid = con.confrelid AND fa.attnum = con.confkey[array_position(con.conkey, a.attnum)]
+           WHERE con.contype = 'f'
+             AND con.conrelid = format('%I.%I', c.table_schema, c.table_name)::regclass
+             AND a.attname = c.column_name
            LIMIT 1
          ) fk_ref ON true
          WHERE c.table_schema = $1 AND c.table_name = $2

@@ -51,6 +51,22 @@ describe('SQL Security & Semantic AST Guard (validateSemanticSql)', () => {
     expect(result.referencedColumns).toContain('amount');
   });
 
+  it('accepte BETWEEN, IN, LIKE et les parenthèses de conditions', () => {
+    for (const sql of [
+      "SELECT store_id, SUM(amount) AS revenue FROM public.fact_sales WHERE amount BETWEEN 10 AND 20 GROUP BY store_id LIMIT 100",
+      'SELECT store_id, SUM(amount) AS revenue FROM public.fact_sales WHERE store_id IN (1, 2, 3) GROUP BY store_id LIMIT 100',
+      "SELECT store_id, SUM(amount) AS revenue FROM public.fact_sales WHERE amount > 0 AND (store_id = 1 OR store_id = 2) GROUP BY store_id LIMIT 100",
+      'SELECT store_id, SUM(amount) AS revenue FROM public.fact_sales WHERE store_id NOT IN (4) GROUP BY store_id LIMIT 100'
+    ]) {
+      expect(validate(sql)).toMatchObject({ ok: true });
+    }
+  });
+
+  it('refuse toujours une fonction inconnue, même après AND', () => {
+    const result = validate('SELECT store_id, SUM(amount) AS revenue FROM public.fact_sales WHERE amount > 0 AND pg_sleep(5) IS NULL GROUP BY store_id LIMIT 100');
+    expect(result.ok).toBe(false);
+  });
+
   it('should reject queries missing a LIMIT clause (protect against unbounded result sets)', () => {
     const sqlWithoutLimit = 'SELECT store_id, SUM(amount) AS revenue FROM public.fact_sales GROUP BY store_id';
     const result = validate(sqlWithoutLimit);

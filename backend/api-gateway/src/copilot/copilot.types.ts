@@ -118,6 +118,8 @@ export interface BusinessIntent {
   entity?: string;
   groupByEntities?: string[];
   metric?: string;
+  /** La question nomme la mesure (montant, chiffre d'affaires, marge…) : pas de substitution par la quantité. */
+  metricExplicit?: boolean;
   aggregation?: 'sum' | 'avg' | 'count';
   ranking?: boolean;
   sort?: 'asc' | 'desc';
