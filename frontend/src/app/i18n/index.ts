@@ -35,6 +35,12 @@ const messages = {
       lightSubtitle: 'Studio analytics lumineux'
     },
     sidebar: {
+      groupAsk: 'Interroger',
+      groupData: 'Données',
+      groupAdmin: 'Administration',
+      monitoring: 'Supervision IA',
+      users: 'Utilisateurs',
+      llm: 'Modèles IA',
       copilotReady: 'Copilot pret',
       semanticOnline: 'Semantic analytics en ligne',
       workspace: 'Workspace',
@@ -116,6 +122,12 @@ const messages = {
       lightSubtitle: 'Bright analytics studio'
     },
     sidebar: {
+      groupAsk: 'Ask',
+      groupData: 'Data',
+      groupAdmin: 'Administration',
+      monitoring: 'AI monitoring',
+      users: 'Users',
+      llm: 'AI models',
       copilotReady: 'Copilot ready',
       semanticOnline: 'Semantic analytics online',
       workspace: 'Workspace',
@@ -197,6 +209,12 @@ const messages = {
       lightSubtitle: 'استوديو تحليلات مضيء'
     },
     sidebar: {
+      groupAsk: 'استعلام',
+      groupData: 'البيانات',
+      groupAdmin: 'الإدارة',
+      monitoring: 'مراقبة الذكاء الاصطناعي',
+      users: 'المستخدمون',
+      llm: 'نماذج الذكاء الاصطناعي',
       copilotReady: 'المساعد جاهز',
       semanticOnline: 'التحليلات الدلالية متصلة',
       workspace: 'مساحة العمل',

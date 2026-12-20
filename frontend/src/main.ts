@@ -6,6 +6,7 @@ import router from './app/router';
 import { i18n } from './app/i18n';
 import { vuetify } from './app/plugins/vuetify';
 import './app/theme/tokens.css';
+import './app/theme/tailwind.css';
 import { useAuthStore } from './stores/auth.store';
 import { AUTH_UNAUTHORIZED_EVENT } from './services/api/client';
 

@@ -306,3 +306,24 @@ pour « ventes par produits ». Le SQL reste juste, car le planificateur déterm
 LLM, en revanche, seules les tables retrouvées guident le modèle : c'est la piste à suivre pour améliorer la recherche.
 Les colonnes corrections et validation à blanc ne prennent de valeur qu'avec un vrai fournisseur et une vraie source.
 Elles n'ont pas été mesurées ici.
+
+### V3-5 — Socle frontend (20/12/2026)
+
+Tailwind 4.3 (`@tailwindcss/vite`), shadcn-vue 2.9 (25 composants copiés dans `src/components/ui`, style new-york),
+Reka UI 2.12, icônes `@lucide/vue`, notifications `vue-sonner`, alias `@`. Thème clair et sombre en variables oklch
+(`src/app/theme/tailwind.css`), avec le vert AskMe atténué, choisi par la classe `dark` (`useAppTheme`), qui garde aussi le
+thème Vuetify des écrans pas encore migrés. Nouvelle mise en page : barre latérale shadcn repliable en icônes, groupée
+(Interroger, Données, Administration), avec un menu utilisateur, et un en-tête avec le thème, la langue et « Nouvelle source ».
+
+Cohabitation : le CSS de Vuetify est chargé hors couche. Tailwind est donc importé avec `important` jusqu'au lot V3-7.
+Écart avec le plan : on n'utilise pas `@layer` autour de Vuetify, car `vuetify/components` injecte son CSS composant par
+composant.
+
+| Mesure | Résultat |
+|---|---|
+| `vue-tsc --noEmit` | 0 erreur |
+| `vite build` | OK |
+| Rendu (capture Chromium, clair et sombre, `/workspace`) | barre latérale et en-tête migrés, écran du chat encore en Vuetify |
+
+Note : l'outil CLI `shadcn-vue add` 2.9 a écrit `import { cn } from "cn"` et ajouté le paquet npm `cn`. Les imports ont
+été corrigés vers `@/lib/utils` et le paquet a été retiré.

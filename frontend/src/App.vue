@@ -6,6 +6,7 @@
         <router-view />
       </AppShell>
     </v-main>
+    <Toaster rich-colors close-button />
   </v-app>
 </template>
 
@@ -13,6 +14,8 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import AppShell from './components/layout/AppShell.vue';
+import { Toaster } from '@/components/ui/sonner';
+import 'vue-sonner/style.css';
 
 const route = useRoute();
 const isPublicRoute = computed(() => Boolean(route.meta.public));
