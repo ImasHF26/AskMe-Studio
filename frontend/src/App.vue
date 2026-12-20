@@ -14,12 +14,12 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import AppShell from './components/layout/AppShell.vue';
-import { useAppTheme } from '@/composables/useAppTheme';
+import { useVuetifyThemeSync } from '@/composables/useAppTheme';
 import { Toaster } from '@/components/ui/sonner';
 import 'vue-sonner/style.css';
 
 const route = useRoute();
-useAppTheme();
+useVuetifyThemeSync();
 const isPublicRoute = computed(() => Boolean(route.meta.public));
 </script>
 

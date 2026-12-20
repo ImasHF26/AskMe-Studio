@@ -33,7 +33,7 @@ export async function open({ signedIn = false, theme = 'dark', width = 1400 } = 
     },
     [token, theme]
   );
-  return { browser, page, errors };
+  return { browser, page, errors, token: token?.accessToken };
 }
 
 export function finish(errors = []) {

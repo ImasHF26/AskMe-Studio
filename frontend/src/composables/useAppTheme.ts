@@ -5,8 +5,8 @@ export type ThemeMode = 'dark' | 'light';
 
 const THEME_KEY = 'askme_theme';
 // Valeurs de la 2.2 (« askmeDark ») encore lues pour ne pas perdre le choix des utilisateurs.
-const saved = localStorage.getItem(THEME_KEY);
-const mode = ref<ThemeMode>(saved === 'light' ? 'light' : 'dark');
+/** Thème courant, partagé (lecture libre dans tous les composants). */
+export const themeMode = ref<ThemeMode>(localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark');
 
 function applyDocument(value: ThemeMode) {
   const root = document.documentElement;
@@ -14,22 +14,18 @@ function applyDocument(value: ThemeMode) {
   root.dataset.askmeTheme = value;
   root.style.colorScheme = value;
 }
-applyDocument(mode.value);
+applyDocument(themeMode.value);
+watch(themeMode, (value) => {
+  localStorage.setItem(THEME_KEY, value);
+  applyDocument(value);
+});
 
-/** Thème clair/sombre partagé : classe `dark` (Tailwind) + thème Vuetify des écrans pas encore migrés. */
-export function useAppTheme() {
+export const toggleTheme = () => (themeMode.value = themeMode.value === 'dark' ? 'light' : 'dark');
+
+/** À appeler une seule fois (App.vue) : garde le thème Vuetify des écrans pas encore migrés aligné. */
+export function useVuetifyThemeSync() {
   const vuetify = useTheme();
-  const syncVuetify = (value: ThemeMode) => {
-    vuetify.global.name.value = value === 'light' ? 'light' : 'askmeDark';
-  };
-  syncVuetify(mode.value);
-  watch(mode, (value) => {
-    localStorage.setItem(THEME_KEY, value);
-    applyDocument(value);
-    syncVuetify(value);
-  });
-  return {
-    mode,
-    toggle: () => (mode.value = mode.value === 'dark' ? 'light' : 'dark')
-  };
+  const sync = (value: ThemeMode) => (vuetify.global.name.value = value === 'light' ? 'light' : 'askmeDark');
+  sync(themeMode.value);
+  watch(themeMode, sync);
 }

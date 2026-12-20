@@ -1,368 +1,301 @@
 <template>
-  <v-card class="pa-4 datasource-manager" rounded="lg">
-    <div class="d-flex align-center justify-space-between mb-3">
-      <h3 class="text-h6">Data Sources</h3>
-      <div class="d-flex align-center ga-2">
-        <v-btn
-          icon="mdi-database-import-outline"
-          size="small"
-          variant="tonal"
-          :disabled="!canManage"
-          aria-label="Remplir avec le datawarehouse de test"
-          title="Remplir avec le datawarehouse de test"
-          @click="fillTestWarehouse"
-        />
-        <v-btn size="small" variant="tonal" prepend-icon="mdi-refresh" @click="store.fetchAll" :loading="store.loading">
-          Refresh
-        </v-btn>
+  <div class="space-y-4">
+    <!-- 1. Sources enregistrées -->
+    <template v-if="stage === 'list'">
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="mr-auto text-base font-semibold">Vos sources</h3>
+        <Button v-if="canManage" variant="ghost" size="sm" title="Remplir avec l'entrepôt de test" @click="fillTestWarehouse">
+          <DatabaseZap /> Entrepôt de test
+        </Button>
+        <Button variant="outline" size="sm" :disabled="store.loading" @click="store.fetchAll">
+          <RefreshCw :class="store.loading && 'animate-spin'" /> Actualiser
+        </Button>
+        <Button v-if="canManage" size="sm" @click="startCreate"><Plus /> Ajouter une source</Button>
       </div>
-    </div>
 
-    <v-row class="mb-2">
-      <v-col cols="12" md="6">
-        <v-text-field
-          v-model="name"
-          :label="type === 'file' ? 'Nom de la source (par défaut : nom du fichier)' : 'Connection name'"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-        />
-      </v-col>
-      <v-col cols="12" md="2">
-        <v-select
-          v-model="type"
-          :items="types"
-          :disabled="Boolean(editingId)"
-          label="Type"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-        />
-      </v-col>
-      <v-col v-if="type !== 'file' && hasField('port')" cols="12" md="2">
-        <v-text-field
-          v-model="port"
-          label="Port"
-          type="number"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-          :placeholder="String(currentEngine?.defaultPort ?? '')"
-        />
-      </v-col>
-      <v-col v-if="type !== 'file' && hasField('host')" cols="12" md="2">
-        <v-text-field
-          v-model="host"
-          :label="fieldLabel('host', 'Host / URL')"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-          placeholder="localhost"
-        />
-      </v-col>
-    </v-row>
-
-    <v-row v-if="type === 'file'" class="mb-3">
-      <v-col cols="12" md="6">
-        <v-file-input
-          :model-value="file"
-          accept=".csv,.xlsx"
-          :label="editingId ? 'Nouvelle version du fichier (facultatif)' : 'Fichier CSV ou XLSX'"
-          prepend-icon="mdi-file-delimited-outline"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-          show-size
-          @update:model-value="onFileSelected"
-        />
-      </v-col>
-      <v-col cols="12" md="3">
-        <v-select
-          v-model="delimiter"
-          :items="delimiterItems"
-          label="Séparateur (CSV)"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-        />
-      </v-col>
-      <v-col cols="12" md="3" class="d-flex align-center">
-        <v-checkbox v-model="hasHeader" label="Première ligne = en-têtes" density="comfortable" hide-details />
-      </v-col>
-      <v-col v-if="store.creating && uploadProgress < 100" cols="12">
-        <v-progress-linear :model-value="uploadProgress" color="teal" height="6" rounded />
-      </v-col>
-    </v-row>
-
-    <v-row v-else class="mb-3">
-      <v-col v-if="hasField('database')" cols="12" md="3">
-        <v-text-field
-          v-model="database"
-          :label="fieldLabel('database', 'Database')"
-          :placeholder="fieldPlaceholder('database')"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-        />
-      </v-col>
-      <v-col v-if="hasField('username')" cols="12" md="3">
-        <v-text-field v-model="username" :label="fieldLabel('username', 'Username')" variant="outlined" density="comfortable" hide-details />
-      </v-col>
-      <v-col v-if="hasField('password')" cols="12" md="3">
-        <v-text-field
-          v-model="password"
-          :label="fieldLabel('password', 'Password')"
-          type="password"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-        />
-      </v-col>
-      <v-col v-if="effectiveType === 'postgresql'" cols="12" md="3" class="d-flex">
-        <v-btn
-          block
-          variant="tonal"
-          prepend-icon="mdi-database-search-outline"
-          :loading="loadingSchemas"
-          :disabled="!canLoadSchemas"
-          @click="loadSchemas"
+      <ul v-if="store.items.length" class="divide-y rounded-xl border bg-card" aria-label="Sources de données">
+        <li
+          v-for="item in store.items"
+          :key="item.id"
+          :class="['flex items-center gap-3 p-3', store.selectedId === item.id && 'bg-accent/50']"
         >
-          Charger les schemas
-        </v-btn>
-      </v-col>
-      <v-col v-for="field in extraFields" :key="field.key" cols="12" :md="field.multiline ? 12 : 3">
-        <v-textarea
-          v-if="field.multiline"
-          v-model="extra[field.key]"
-          :label="field.label"
-          :placeholder="field.placeholder"
-          rows="3"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-        />
-        <v-text-field
-          v-else
-          v-model="extra[field.key]"
-          :label="field.label"
-          :placeholder="field.placeholder"
-          :type="field.secret ? 'password' : 'text'"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-        />
-      </v-col>
-      <v-col v-if="hasField('host')" cols="12" md="6">
-        <v-checkbox
-          v-model="ssl"
-          :disabled="Boolean(currentEngine?.sslRequired)"
-          :label="currentEngine?.sslRequired ? 'Connexion chiffrée (SSL/TLS) — imposée' : 'Connexion chiffrée (SSL/TLS)'"
-          density="comfortable"
-          hide-details
-        />
-      </v-col>
-      <v-col v-if="ssl" cols="12" md="6">
-        <v-checkbox
-          v-model="sslSkipVerify"
-          label="Accepter un certificat non vérifié (auto-signé)"
-          density="comfortable"
-          hide-details
-        />
-      </v-col>
-    </v-row>
-
-    <v-row class="mb-3">
-      <v-col cols="12" md="8">
-        <v-alert v-if="type === 'file'" type="info" variant="tonal" density="compact">
-          Le fichier est copié dans une base dédiée (une table par feuille) ; la source s'interroge ensuite comme une base PostgreSQL. Limites : 50 Mo, 1 000 000 de lignes, 200 colonnes, 20 feuilles. Les fichiers .xls sont à enregistrer en .xlsx.
-        </v-alert>
-        <v-combobox
-          v-else
-          v-model="schema"
-          :items="availableSchemas"
-          :label="effectiveType === 'postgresql' ? 'Schema PostgreSQL' : fieldLabel('schema', 'Schéma')"
-          placeholder="Choisir ou saisir un schema"
-          variant="outlined"
-          density="comfortable"
-          hide-details
-          :disabled="!hasSchemaField"
-          :error="effectiveType === 'postgresql' && !schema.trim()"
-        />
-      </v-col>
-      <v-col cols="12" md="4" class="d-flex ga-2">
-        <v-btn
-          v-if="editingId"
-          variant="tonal"
-          prepend-icon="mdi-close"
-          @click="cancelEdit"
-        >
-          Annuler
-        </v-btn>
-        <v-btn
-          block
-          :color="editingId ? 'primary' : 'teal'"
-          :loading="store.creating"
-          :disabled="!canCreate"
-          :prepend-icon="editingId ? 'mdi-check' : 'mdi-plus'"
-          @click="saveDatasource"
-        >
-          {{ editingId ? 'Enregistrer' : 'Add' }}
-        </v-btn>
-      </v-col>
-    </v-row>
-
-    <v-alert v-if="schemaError" type="warning" variant="tonal" density="compact" class="mb-3">
-      {{ schemaError }}
-    </v-alert>
-
-    <v-alert
-      v-if="currentEngine?.note && type !== 'file'"
-      :type="currentEngine.verified === false ? 'warning' : 'info'"
-      variant="tonal"
-      density="compact"
-      class="mb-3"
-    >
-      {{ currentEngine.verified === false ? 'Compatibilité non vérifiée. ' : '' }}{{ currentEngine.note }}
-    </v-alert>
-    <v-alert
-      v-if="currentEngine?.mode === 'profiling'"
-      type="warning"
-      variant="tonal"
-      density="compact"
-      class="mb-3"
-    >
-      <v-icon icon="mdi-information-outline" size="small" class="mr-1" />
-      Mode <strong>Profilage uniquement</strong> : l'exploration et la modélisation sémantique sont supportées. L'exécution des requêtes conversationnelles Text-to-SQL est réservée aux bases SQL (PostgreSQL et variantes, MySQL, MariaDB, SQL Server, Oracle, Snowflake, BigQuery, ClickHouse) et aux fichiers importés.
-    </v-alert>
-
-    <div v-if="type !== 'file'" class="d-flex align-center ga-2 mb-3">
-      <v-btn
-        size="small"
-        variant="outlined"
-        prepend-icon="mdi-connection"
-        :loading="store.testing"
-        :disabled="!canManage"
-        @click="testConnection"
-      >
-        Test Connection
-      </v-btn>
-      <v-chip v-if="testMessage" :color="testOk ? 'green' : 'red'" size="small" variant="tonal">
-        {{ testMessage }}
-      </v-chip>
-    </div>
-
-    <v-alert v-if="!canManage" type="info" variant="tonal" class="mb-3">
-      Viewer role has read-only access.
-    </v-alert>
-
-    <v-alert v-if="store.error" type="error" variant="tonal" class="mb-3">{{ store.error }}</v-alert>
-
-    <v-alert v-if="importReport" type="success" variant="tonal" class="mb-3" closable @click:close="importReport = null">
-      <div class="mb-2">
-        <strong>{{ importReport.fileName }}</strong> importé
-        <span v-if="importReport.encoding"> • encodage {{ importReport.encoding }}</span>
-        <span v-if="importReport.delimiter"> • séparateur « {{ importReport.delimiter === '\t' ? 'tabulation' : importReport.delimiter }} »</span>
-      </div>
-      <div v-for="table in importReport.tables" :key="table.name" class="mb-2">
-        <div>
-          Table <code>{{ table.name }}</code>
-          <span v-if="table.sourceName !== table.name"> (« {{ table.sourceName }} »)</span>
-          : {{ table.rowCount.toLocaleString() }} ligne(s)
-        </div>
-        <v-table density="compact" class="import-report-table">
-          <thead>
-            <tr>
-              <th>Colonne d'origine</th>
-              <th>Nom SQL</th>
-              <th>Type</th>
-              <th>Exemple</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="column in table.columns" :key="column.name">
-              <td>{{ column.originalName }}</td>
-              <td><code>{{ column.name }}</code></td>
-              <td>{{ column.type }}</td>
-              <td>{{ column.example ?? '—' }}</td>
-            </tr>
-          </tbody>
-        </v-table>
-      </div>
-      <ul v-if="importReport.warnings.length" class="ml-4">
-        <li v-for="warning in importReport.warnings" :key="warning">{{ warning }}</li>
+          <button
+            type="button"
+            class="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+            :aria-current="store.selectedId === item.id ? 'true' : undefined"
+            @click="selectDatasource(item.id)"
+          >
+            <EngineLogo :engine="logoOf(item.type)" size="sm" />
+            <span class="min-w-0">
+              <span class="block truncate text-sm font-medium">{{ item.name }}</span>
+              <span class="block truncate text-xs text-muted-foreground">
+                {{ engineLabel(item.type) }}<template v-if="item.schema"> · schéma {{ item.schema }}</template> · {{ formatDate(item.createdAt) }}
+              </span>
+            </span>
+          </button>
+          <Check v-if="store.selectedId === item.id" class="size-4 text-primary" aria-label="Source active" />
+          <Badge :variant="isQueryableDatasource(item.type) ? 'secondary' : 'outline'" class="hidden sm:inline-flex">
+            {{ isQueryableDatasource(item.type) ? 'Requêtage interactif' : 'Profilage seul' }}
+          </Badge>
+          <Button v-if="canManage" variant="ghost" size="icon" :aria-label="`Modifier ${item.name}`" @click="startEdit(item)">
+            <Pencil />
+          </Button>
+          <Button v-if="canManage" variant="ghost" size="icon" :aria-label="`Supprimer ${item.name}`" class="text-destructive hover:text-destructive" @click="promptDelete(item)">
+            <Trash2 />
+          </Button>
+        </li>
       </ul>
-    </v-alert>
+      <p v-else-if="!store.loading" class="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+        Aucune source pour l'instant.
+      </p>
+    </template>
 
-    <v-list lines="two" border rounded="lg">
-      <v-list-item
-        v-for="item in store.items"
-        :key="item.id"
-        :title="item.name"
-        :subtitle="`${item.type.toUpperCase()} • ${item.schema ? 'Schéma: ' + item.schema + ' • ' : ''}${formatDate(item.createdAt)}`"
-        :active="store.selectedId === item.id"
-        @click="selectDatasource(item.id)"
-      >
-        <template #append>
-          <div class="d-flex align-center ga-2">
-            <v-chip
-              size="x-small"
-              :color="isQueryableDatasource(item.type) ? 'teal' : 'amber'"
-              variant="tonal"
-              class="font-weight-medium"
-            >
-              {{ isQueryableDatasource(item.type) ? 'Requêtage interactif' : 'Profilage seul' }}
-            </v-chip>
-            <v-btn
-              v-if="canManage"
-              icon="mdi-pencil-outline"
-              size="x-small"
-              variant="text"
-              color="primary"
-              title="Modifier cette source"
-              @click.stop="startEdit(item)"
-            />
-            <v-btn
-              v-if="canManage"
-              icon="mdi-delete-outline"
-              size="x-small"
-              variant="text"
-              color="error"
-              title="Supprimer cette source"
-              @click.stop="promptDelete(item)"
+    <!-- 2. Choix du type de source -->
+    <template v-else-if="stage === 'pick'">
+      <div class="flex items-center gap-2">
+        <Button v-if="store.items.length" variant="ghost" size="sm" @click="closeForm"><ArrowLeft /> Vos sources</Button>
+        <h3 class="text-base font-semibold">Choisir le type de source</h3>
+      </div>
+      <SourceTypePicker :engines="engines" :model-value="type" @update:model-value="chooseType" />
+    </template>
+
+    <!-- 3. Paramètres de connexion / dépôt du fichier -->
+    <form v-else class="space-y-5" @submit.prevent="saveDatasource">
+      <div class="flex items-center gap-3">
+        <EngineLogo :engine="type" />
+        <div class="min-w-0">
+          <h3 class="text-base font-semibold">
+            {{ editingId ? 'Modifier la source' : 'Nouvelle source' }} · {{ currentEngine?.label || type }}
+          </h3>
+          <p v-if="currentEngine?.note && type !== 'file'" class="text-xs text-muted-foreground">{{ currentEngine.note }}</p>
+        </div>
+        <Button v-if="!editingId" type="button" variant="ghost" size="sm" class="ml-auto" @click="stage = 'pick'">Changer de type</Button>
+      </div>
+
+      <Alert v-if="currentEngine?.verified === false && type !== 'file'">
+        <AlertTriangle />
+        <AlertTitle>Compatibilité non vérifiée</AlertTitle>
+        <AlertDescription>Ce préréglage n'a pas été testé sur un vrai serveur.</AlertDescription>
+      </Alert>
+      <Alert v-if="currentEngine?.mode === 'profiling'">
+        <Info />
+        <AlertTitle>Profilage uniquement</AlertTitle>
+        <AlertDescription>
+          L'exploration et la modélisation sémantique sont possibles. Les questions en langage naturel (Text-to-SQL) sont réservées
+          aux bases SQL et aux fichiers importés.
+        </AlertDescription>
+      </Alert>
+
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="grid gap-2 sm:col-span-2">
+          <Label for="ds-name">{{ type === 'file' ? 'Nom de la source (par défaut : nom du fichier)' : 'Nom de la connexion' }}</Label>
+          <Input id="ds-name" v-model="name" autocomplete="off" />
+        </div>
+
+        <template v-if="type === 'file'">
+          <div class="grid gap-2 sm:col-span-2">
+            <Label for="ds-file">{{ editingId ? 'Nouvelle version du fichier (facultatif)' : 'Fichier CSV ou XLSX' }}</Label>
+            <Input id="ds-file" type="file" accept=".csv,.xlsx" @change="onFileSelected" />
+            <p v-if="file" class="text-xs text-muted-foreground">{{ file.name }} · {{ formatSize(file.size) }}</p>
+          </div>
+          <div class="grid gap-2">
+            <Label for="ds-delimiter">Séparateur (CSV)</Label>
+            <Select v-model="delimiter">
+              <SelectTrigger id="ds-delimiter" class="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="item in delimiterItems" :key="item.value" :value="item.value">{{ item.title }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div class="flex items-end gap-2 pb-2">
+            <Checkbox id="ds-header" v-model="hasHeader" />
+            <Label for="ds-header">Première ligne = en-têtes</Label>
+          </div>
+          <p class="text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">
+            Le fichier est copié dans une base dédiée (une table par feuille), puis s'interroge comme une base PostgreSQL.
+            Limites : 50 Mo, 1 000 000 de lignes, 200 colonnes, 20 feuilles. Les fichiers .xls sont à enregistrer en .xlsx.
+          </p>
+          <Progress v-if="store.creating && uploadProgress < 100" :model-value="uploadProgress" class="sm:col-span-2 lg:col-span-4" />
+        </template>
+
+        <template v-else>
+          <div v-if="hasField('host')" class="grid gap-2 sm:col-span-2 lg:col-span-1">
+            <Label for="ds-host">{{ fieldLabel('host', 'Hôte') }}</Label>
+            <Input id="ds-host" v-model="host" placeholder="localhost" autocomplete="off" />
+          </div>
+          <div v-if="hasField('port')" class="grid gap-2">
+            <Label for="ds-port">Port</Label>
+            <Input id="ds-port" v-model="port" inputmode="numeric" :placeholder="String(currentEngine?.defaultPort ?? '')" />
+          </div>
+          <div v-if="hasField('database')" class="grid gap-2">
+            <Label for="ds-database">{{ fieldLabel('database', 'Base de données') }}</Label>
+            <Input id="ds-database" v-model="database" :placeholder="fieldPlaceholder('database')" autocomplete="off" />
+          </div>
+          <div v-if="hasField('username')" class="grid gap-2">
+            <Label for="ds-username">{{ fieldLabel('username', 'Utilisateur') }}</Label>
+            <Input id="ds-username" v-model="username" autocomplete="off" />
+          </div>
+          <div v-if="hasField('password')" class="grid gap-2">
+            <Label for="ds-password">{{ fieldLabel('password', 'Mot de passe') }}</Label>
+            <Input id="ds-password" v-model="password" type="password" autocomplete="new-password" />
+          </div>
+          <div v-for="field in extraFields" :key="field.key" :class="['grid gap-2', field.multiline && 'sm:col-span-2 lg:col-span-4']">
+            <Label :for="`ds-${field.key}`">{{ field.label }}</Label>
+            <Textarea v-if="field.multiline" :id="`ds-${field.key}`" v-model="extra[field.key]" :placeholder="field.placeholder" rows="3" />
+            <Input
+              v-else
+              :id="`ds-${field.key}`"
+              v-model="extra[field.key]"
+              :placeholder="field.placeholder"
+              :type="field.secret ? 'password' : 'text'"
+              autocomplete="off"
             />
           </div>
+          <div v-if="hasSchemaField" class="grid gap-2 sm:col-span-2">
+            <Label for="ds-schema">{{ effectiveType === 'postgresql' ? 'Schéma PostgreSQL' : fieldLabel('schema', 'Schéma') }}</Label>
+            <div class="flex gap-2">
+              <Input
+                id="ds-schema"
+                v-model="schema"
+                list="ds-schema-options"
+                placeholder="Choisir ou saisir un schéma"
+                :aria-invalid="effectiveType === 'postgresql' && !schema.trim() ? 'true' : undefined"
+                autocomplete="off"
+              />
+              <datalist id="ds-schema-options">
+                <option v-for="item in availableSchemas" :key="item" :value="item" />
+              </datalist>
+              <Button v-if="effectiveType === 'postgresql'" type="button" variant="outline" :disabled="!canLoadSchemas || loadingSchemas" @click="loadSchemas">
+                <Loader2 v-if="loadingSchemas" class="animate-spin" /> Charger les schémas
+              </Button>
+            </div>
+          </div>
+          <div v-if="hasField('host')" class="flex items-center gap-2 sm:col-span-2">
+            <Checkbox id="ds-ssl" v-model="ssl" :disabled="Boolean(currentEngine?.sslRequired)" />
+            <Label for="ds-ssl">Connexion chiffrée (SSL/TLS){{ currentEngine?.sslRequired ? ' — imposée' : '' }}</Label>
+          </div>
+          <div v-if="ssl" class="flex items-center gap-2 sm:col-span-2">
+            <Checkbox id="ds-ssl-skip" v-model="sslSkipVerify" />
+            <Label for="ds-ssl-skip">Accepter un certificat non vérifié (auto-signé)</Label>
+          </div>
         </template>
-      </v-list-item>
-    </v-list>
+      </div>
 
-    <!-- Modal de confirmation de suppression en cascade -->
-    <v-dialog v-model="deleteConfirmOpen" max-width="480">
-      <v-card class="pa-4">
-        <v-card-title class="d-flex align-center ga-2 text-h6 text-error">
-          <v-icon icon="mdi-alert-octagon-outline" color="error" />
-          Supprimer la source de données ?
-        </v-card-title>
-        <v-card-text>
-          <p class="mb-2">
-            Êtes-vous sûr de vouloir supprimer la source <strong>{{ sourceToDelete?.name }}</strong> ?
+      <Alert v-if="schemaError">
+        <AlertTriangle />
+        <AlertDescription>{{ schemaError }}</AlertDescription>
+      </Alert>
+      <Alert v-if="store.error" variant="destructive">
+        <AlertCircle />
+        <AlertDescription>{{ store.error }}</AlertDescription>
+      </Alert>
+
+      <div class="flex flex-wrap items-center gap-2 border-t pt-4">
+        <template v-if="type !== 'file'">
+          <Button type="button" variant="outline" :disabled="!canManage || store.testing" @click="testConnection">
+            <Loader2 v-if="store.testing" class="animate-spin" /><Plug v-else /> Tester la connexion
+          </Button>
+          <span v-if="testMessage" role="status" :class="['flex items-center gap-1 text-sm', testOk ? 'text-primary' : 'text-destructive']">
+            <Check v-if="testOk" class="size-4" /><X v-else class="size-4" /> {{ testMessage }}
+          </span>
+        </template>
+        <div class="ml-auto flex gap-2">
+          <Button type="button" variant="ghost" @click="closeForm">Annuler</Button>
+          <Button type="submit" :disabled="!canCreate || store.creating">
+            <Loader2 v-if="store.creating" class="animate-spin" />
+            {{ editingId ? 'Enregistrer' : type === 'file' ? 'Importer le fichier' : 'Ajouter la source' }}
+          </Button>
+        </div>
+      </div>
+    </form>
+
+    <Alert v-if="!canManage">
+      <Info />
+      <AlertDescription>Le rôle lecteur a un accès en lecture seule.</AlertDescription>
+    </Alert>
+
+    <!-- Rapport du dernier import de fichier -->
+    <Alert v-if="importReport" class="relative">
+      <Check />
+      <AlertTitle>
+        {{ importReport.fileName }} importé
+        <span v-if="importReport.encoding" class="font-normal text-muted-foreground"> · encodage {{ importReport.encoding }}</span>
+        <span v-if="importReport.delimiter" class="font-normal text-muted-foreground">
+          · séparateur « {{ importReport.delimiter === '\t' ? 'tabulation' : importReport.delimiter }} »
+        </span>
+      </AlertTitle>
+      <AlertDescription class="space-y-3">
+        <div v-for="table in importReport.tables" :key="table.name" class="w-full space-y-1">
+          <p>
+            Table <code class="font-mono text-xs">{{ table.name }}</code>
+            <span v-if="table.sourceName !== table.name"> (« {{ table.sourceName }} »)</span> :
+            {{ table.rowCount.toLocaleString() }} ligne(s)
           </p>
-          <v-alert type="warning" variant="tonal" density="compact" class="text-caption">
-            <strong>Impact en cascade :</strong> cette action supprimera définitivement la source, sa couche sémantique associée, ses métriques (KPIs), synonymes et index vectoriels<span v-if="sourceToDelete && isImportedDatasource(sourceToDelete.type)">, ainsi que les données importées du fichier</span>.
-          </v-alert>
-        </v-card-text>
-        <v-card-actions class="justify-end">
-          <v-btn variant="tonal" @click="deleteConfirmOpen = false">Annuler</v-btn>
-          <v-btn color="error" variant="flat" :loading="deleting" @click="confirmDelete">
-            Supprimer définitivement
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-  </v-card>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Colonne d'origine</TableHead>
+                <TableHead>Nom SQL</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Exemple</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="column in table.columns" :key="column.name">
+                <TableCell>{{ column.originalName }}</TableCell>
+                <TableCell><code class="font-mono text-xs">{{ column.name }}</code></TableCell>
+                <TableCell>{{ column.type }}</TableCell>
+                <TableCell>{{ column.example ?? '—' }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+        <ul v-if="importReport.warnings.length" class="list-disc pl-4">
+          <li v-for="warning in importReport.warnings" :key="warning">{{ warning }}</li>
+        </ul>
+      </AlertDescription>
+      <Button variant="ghost" size="icon" class="absolute top-2 right-2 size-7" aria-label="Fermer le rapport" @click="importReport = null">
+        <X />
+      </Button>
+    </Alert>
+
+    <!-- Confirmation de suppression en cascade -->
+    <Dialog v-model:open="deleteConfirmOpen">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Supprimer la source de données ?</DialogTitle>
+          <DialogDescription>
+            La source <strong class="text-foreground">{{ sourceToDelete?.name }}</strong> sera supprimée définitivement, avec sa couche
+            sémantique, ses KPI, synonymes et index vectoriels<span v-if="sourceToDelete && isImportedDatasource(sourceToDelete.type)">, ainsi que les données importées du fichier</span>.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" @click="deleteConfirmOpen = false">Annuler</Button>
+          <Button variant="destructive" :disabled="deleting" @click="confirmDelete">
+            <Loader2 v-if="deleting" class="animate-spin" /> Supprimer définitivement
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { AlertCircle, AlertTriangle, ArrowLeft, Check, DatabaseZap, Info, Loader2, Pencil, Plug, Plus, RefreshCw, Trash2, X } from '@lucide/vue';
+import EngineLogo from '../datasources/EngineLogo.vue';
+import SourceTypePicker from '../datasources/SourceTypePicker.vue';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import { useAuthStore } from '../../stores/auth.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
 import {
@@ -391,6 +324,8 @@ const delimiter = ref('auto');
 const hasHeader = ref(true);
 const uploadProgress = ref(0);
 const importReport = ref<FileImportReport | null>(null);
+/** Étape de l'écran : liste des sources, choix du type (grille de logos), puis formulaire. */
+const stage = ref<'list' | 'pick' | 'form'>('list');
 const delimiterItems = [
   { title: 'Détection automatique', value: 'auto' },
   { title: 'Virgule ,', value: ',' },
@@ -421,7 +356,6 @@ const fallbackEngines: EngineDescriptor[] = [
   { id: 'file', label: 'Fichier CSV / XLSX', family: 'file', mode: 'import', queryable: true, fields: [] }
 ];
 const engines = computed(() => (store.engines.length ? store.engines : fallbackEngines));
-const types = computed(() => engines.value.map((engine) => ({ title: engine.label, value: engine.id })));
 const currentEngine = computed(() => engines.value.find((engine) => engine.id === type.value));
 /** Type enregistré : celui du moteur d'un préréglage (Supabase → postgresql), sinon le type choisi. */
 const effectiveType = computed(() => currentEngine.value?.engine || type.value);
@@ -458,10 +392,34 @@ const canCreate = computed(() => {
   return Boolean(name.value.trim()) && (effectiveType.value !== 'postgresql' || Boolean(schema.value.trim()));
 });
 
-onMounted(() => {
-  void store.fetchAll();
+onMounted(async () => {
   void store.fetchEngines();
+  await store.fetchAll();
+  if (!store.items.length) stage.value = 'pick';
 });
+
+/** Logo d'une source enregistrée : un fichier importé (csv / excel) prend le logo « fichier ». */
+const logoOf = (sourceType: string) => (isImportedDatasource(sourceType as DatasourceType) ? 'file' : sourceType);
+const engineLabel = (sourceType: string) =>
+  isImportedDatasource(sourceType as DatasourceType)
+    ? 'Fichier importé'
+    : engines.value.find((engine) => engine.id === sourceType)?.label || sourceType.toUpperCase();
+
+const startCreate = () => {
+  resetForm();
+  stage.value = 'pick';
+};
+
+const chooseType = (id: string) => {
+  type.value = id;
+  ssl.value = Boolean(engines.value.find((engine) => engine.id === id)?.sslRequired);
+  stage.value = 'form';
+};
+
+const closeForm = () => {
+  resetForm();
+  stage.value = 'list';
+};
 
 const resetForm = () => {
   editingId.value = null;
@@ -483,9 +441,10 @@ const resetForm = () => {
   uploadProgress.value = 0;
 };
 
-const onFileSelected = (value: File | File[] | null | undefined) => {
-  file.value = (Array.isArray(value) ? value[0] : value) || null;
+const onFileSelected = (event: Event) => {
+  file.value = (event.target as HTMLInputElement).files?.[0] || null;
 };
+const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} Ko` : `${(bytes / 1024 / 1024).toFixed(1)} Mo`);
 
 /** Dépôt d'un fichier (nouvelle source) ou nouvelle version / renommage d'une source importée. */
 const saveImportedSource = async () => {
@@ -504,13 +463,15 @@ const saveImportedSource = async () => {
       importReport.value = result.report;
       emit('created', result.datasource.id);
     }
-    resetForm();
+    closeForm();
   } catch {
     // message affiché par store.error
   }
 };
 
 const startEdit = (item: any) => {
+  resetForm();
+  stage.value = 'form';
   editingId.value = item.id;
   name.value = item.name;
   type.value = isImportedDatasource(item.type) ? 'file' : item.type;
@@ -522,9 +483,7 @@ const startEdit = (item: any) => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
-const cancelEdit = () => {
-  resetForm();
-};
+const cancelEdit = () => closeForm();
 
 const saveDatasource = async () => {
   if (type.value === 'file') return saveImportedSource();
@@ -535,16 +494,14 @@ const saveDatasource = async () => {
 
   if (editingId.value) {
     const updated = await store.update(editingId.value, payload);
-    if (updated) {
-      resetForm();
-    }
+    if (updated) closeForm();
     return;
   }
 
   const created = await store.create(payload);
   if (created) {
     emit('created', created.id);
-    resetForm();
+    closeForm();
   }
 };
 
@@ -562,7 +519,7 @@ const confirmDelete = async () => {
     deleteConfirmOpen.value = false;
     sourceToDelete.value = null;
     if (editingId.value === id) {
-      resetForm();
+      closeForm();
     }
   } finally {
     deleting.value = false;
@@ -607,6 +564,8 @@ const buildPayload = (fallbackName = 'Datasource Test') => {
 const fillTestWarehouse = () => {
   if (!canManage.value) return;
 
+  resetForm();
+  stage.value = 'form';
   type.value = 'postgresql';
   name.value = testWarehouseConfig.name;
   host.value = testWarehouseConfig.host;
@@ -653,38 +612,10 @@ const loadSchemas = async () => {
   }
 };
 
-const formatDate = (value: string) => new Date(value).toLocaleString();
+const formatDate = (value: string) => new Date(value).toLocaleDateString();
 
 const selectDatasource = (id: string) => {
   store.setSelected(id);
   emit('selected', id);
 };
 </script>
-
-<style scoped>
-.datasource-manager {
-  background: var(--askme-panel-gradient) !important;
-  border: 1px solid var(--askme-border);
-  box-shadow: var(--askme-shadow);
-}
-
-.datasource-manager :deep(.v-list-item) {
-  border-radius: 8px !important;
-  margin-bottom: 6px;
-  transition: transform 180ms ease, background 180ms ease;
-}
-
-.datasource-manager :deep(.v-list-item:hover) {
-  transform: translateX(3px);
-  background: var(--askme-hover-surface);
-}
-
-.import-report-table {
-  background: transparent !important;
-}
-
-.datasource-manager :deep(.v-list-item--active) {
-  background: var(--askme-active-surface);
-  border: 1px solid var(--askme-border-strong);
-}
-</style>

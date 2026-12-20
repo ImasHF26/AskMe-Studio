@@ -21,7 +21,7 @@ const messages = {
     },
     pages: {
       workspace: 'Workspace',
-      datasources: 'Workflow data source',
+      datasources: 'Sources de données',
       datasets: 'Dataset explorer',
       semantic: 'Semantic layer',
       dashboards: 'Tableau de bord',

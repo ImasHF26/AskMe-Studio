@@ -26,11 +26,12 @@ const redirected = await page.waitForURL('**/auth/login**', { timeout: 5000 }).t
 check('page protégée sans jeton : renvoi vers la connexion', redirected, page.url());
 
 await page.goto(`${BASE}/auth/register`);
+await page.getByRole('heading', { name: 'Créer un compte' }).waitFor();
 for (const label of ['Nom complet', 'Adresse e-mail', 'Mot de passe']) {
   check(`inscription : champ « ${label} » étiqueté`, (await page.getByLabel(label, { exact: true }).count()) === 1);
 }
 await page.getByRole('link', { name: 'Se connecter' }).click();
-check('lien inscription → connexion', page.url().includes('/auth/login'));
+check('lien inscription → connexion', await page.waitForURL('**/auth/login', { timeout: 5000 }).then(() => true, () => false));
 
 await browser.close();
 finish(errors);

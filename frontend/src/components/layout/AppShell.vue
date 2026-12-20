@@ -13,8 +13,8 @@
             {{ datasource.selected.name }}
           </Badge>
 
-          <Button variant="ghost" size="icon" :aria-label="themeLabel" :title="themeLabel" @click="theme.toggle">
-            <Sun v-if="theme.mode.value === 'dark'" />
+          <Button variant="ghost" size="icon" :aria-label="themeLabel" :title="themeLabel" @click="toggleTheme">
+            <Sun v-if="themeMode === 'dark'" />
             <Moon v-else />
           </Button>
 
@@ -59,13 +59,12 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useAppTheme } from '@/composables/useAppTheme';
+import { themeMode, toggleTheme } from '@/composables/useAppTheme';
 import { useDatasourceStore } from '@/stores/datasource.store';
 import { useDashboardStore } from '@/stores/dashboard.store';
 
 const route = useRoute();
 const { locale, t } = useI18n();
-const theme = useAppTheme();
 const datasource = useDatasourceStore();
 const dashboard = useDashboardStore();
 
@@ -86,7 +85,7 @@ const pageTitle = computed(() => {
 });
 
 const isDashboardBuilder = computed(() => /^\/dashboards\/[^/]+\/(edit|view)$/.test(route.path));
-const themeLabel = computed(() => (theme.mode.value === 'dark' ? t('theme.light') : t('theme.dark')));
+const themeLabel = computed(() => (themeMode.value === 'dark' ? t('theme.light') : t('theme.dark')));
 const activeLocaleLabel = computed(() => localeOptions.find((option) => option.value === locale.value)?.shortLabel || 'FR');
 
 onMounted(async () => {

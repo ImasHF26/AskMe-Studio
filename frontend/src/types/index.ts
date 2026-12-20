@@ -9,7 +9,7 @@ export type DatasourceType =
 export interface EngineDescriptor {
   id: string;
   label: string;
-  family: 'relational' | 'nosql' | 'file';
+  family: 'relational' | 'warehouse' | 'nosql' | 'file';
   mode: 'direct' | 'import' | 'profiling';
   queryable: boolean;
   defaultPort?: number;

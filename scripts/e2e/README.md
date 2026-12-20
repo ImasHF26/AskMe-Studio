@@ -113,7 +113,8 @@ scripts/e2e/ui/run.sh auth.ui.mjs
 ```
 | Parcours | Dernier résultat (20/12/2026) |
 |---|---|
-| `auth.ui.mjs` (connexion, inscription, page protégée) | 10/10 |
+| `auth.ui.mjs` (connexion, inscription, page protégée) | 10/10 (trois passages) |
+| `sources.ui.mjs` (grille des types et logos, recherche, formulaire PostgreSQL, schémas, test, ajout, suppression) | 19/19 (deux passages) |
 
 ## Derniers résultats (14/12/2026)
 
