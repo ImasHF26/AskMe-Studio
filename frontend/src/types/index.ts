@@ -1,6 +1,30 @@
 export type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 
-export type DatasourceType = 'postgresql' | 'mongodb';
+/** `csv` / `excel` : sources alimentées par import de fichier (tables PostgreSQL côté serveur). */
+export type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+
+export const isImportedDatasource = (type: DatasourceType) => type === 'csv' || type === 'excel';
+/** Text-to-SQL disponible : PostgreSQL et fichiers importés ; MongoDB reste en profilage seul. */
+export const isQueryableDatasource = (type: DatasourceType) => type !== 'mongodb';
+
+export interface FileImportOptions {
+  delimiter?: string;
+  header: boolean;
+}
+
+export interface FileImportReport {
+  format: 'csv' | 'excel';
+  fileName: string;
+  encoding?: string;
+  delimiter?: string;
+  tables: Array<{
+    name: string;
+    sourceName: string;
+    rowCount: number;
+    columns: Array<{ name: string; originalName: string; type: string; example: string | null }>;
+  }>;
+  warnings: string[];
+}
 /** 'auto', 'static' ou identifiant de modèle du registre (« groq::llama-3.1-8b-instant »). */
 export type TextToSqlProvider = string;
 

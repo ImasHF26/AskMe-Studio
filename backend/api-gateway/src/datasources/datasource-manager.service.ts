@@ -8,9 +8,11 @@ import { DatabaseService } from '../common/database/database.service';
 import { DatasourceCryptoService } from '../common/crypto/datasource-crypto.service';
 import { newId } from '../common/utils/id.utils';
 import { DatasourceConnectionService } from './datasource-connection.service';
+import { FileImportService, IMPORT_TYPES } from './file-import/file-import.service';
 import type { AuthUser, UserRole } from '../auth/auth.service';
 
-export type DatasourceType = 'postgresql' | 'mongodb';
+/** `csv` / `excel` : sources importées, créées seulement par les routes d'import (optionCSV_XLSX.md §9). */
+export type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
 
 export interface Datasource {
   id: string;
@@ -65,7 +67,8 @@ export class DatasourceManagerService {
   constructor(
     private readonly database: DatabaseService,
     private readonly datasourceCrypto: DatasourceCryptoService,
-    private readonly datasourceConnections: DatasourceConnectionService
+    private readonly datasourceConnections: DatasourceConnectionService,
+    private readonly fileImports: FileImportService
   ) {}
 
   assertRole(role: UserRole, allowed: UserRole[]) {
@@ -223,6 +226,14 @@ export class DatasourceManagerService {
       this.datasourceConnections.assertSafeDatasourceSchema(schema);
     }
 
+    if (this.database.dbReady && this.database.pool && (payload.type || payload.connectionConfig || payload.credentials)) {
+      const current = await this.database.pool.query('SELECT type FROM app_datasources WHERE id = $1 LIMIT 1', [datasourceId]);
+      // Hôte, base et compte d'une source importée sont fixés par le serveur : seul le nom peut changer.
+      if (IMPORT_TYPES.has(current.rows[0]?.type)) {
+        throw new BadRequestException('Une source de fichier importé ne peut être que renommée ; déposez une nouvelle version du fichier pour changer ses données.');
+      }
+    }
+
     let newEncryptedCredentials = '';
     if (payload.credentials && Object.keys(payload.credentials).length > 0) {
       newEncryptedCredentials = this.datasourceCrypto.encryptJson(payload.credentials);
@@ -299,10 +310,13 @@ export class DatasourceManagerService {
     await this.assertDatasourceOwnership(user.id, datasourceId);
 
     if (this.database.dbReady && this.database.pool) {
-      await this.database.pool.query(
-        'DELETE FROM app_datasources WHERE id = $1 AND user_id = $2',
+      const deleted = await this.database.pool.query(
+        'DELETE FROM app_datasources WHERE id = $1 AND user_id = $2 RETURNING type',
         [datasourceId, user.id]
       );
+      if (IMPORT_TYPES.has(deleted.rows[0]?.type)) {
+        await this.fileImports.dropFiles(datasourceId);
+      }
       return { success: true, id: datasourceId };
     }
 
@@ -345,6 +359,9 @@ export class DatasourceManagerService {
 
       const row = result.rows[0];
       const credentials = this.datasourceCrypto.decryptJson(row.encrypted_credentials || '');
+      if (IMPORT_TYPES.has(row.type)) {
+        return this.fileImports.buildContext(row.connection_config || {}, credentials);
+      }
       await assertAllowedDatasourceConfig(row.connection_config || {}, credentials);
       return {
         type: row.type as DatasourceType,

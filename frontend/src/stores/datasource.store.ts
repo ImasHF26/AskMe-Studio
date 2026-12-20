@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import axios from 'axios';
 import { apiClient } from '../services/api/client';
-import type { Datasource, DatasourceType } from '../types';
+import type { Datasource, DatasourceType, FileImportOptions, FileImportReport } from '../types';
 
 interface CreateDatasourceInput {
   name: string;
@@ -18,6 +18,15 @@ const getApiErrorMessage = (error: unknown, fallback: string) => {
   if (typeof data?.message === 'string' && data.message.trim()) return data.message;
   if (typeof data?.error === 'string' && data.error.trim()) return data.error;
   return fallback;
+};
+
+const fileForm = (file: File, options: FileImportOptions, name = '') => {
+  const form = new FormData();
+  form.append('file', file);
+  if (name) form.append('name', name);
+  if (options.delimiter) form.append('delimiter', options.delimiter);
+  form.append('header', String(options.header));
+  return form;
 };
 
 export const useDatasourceStore = defineStore('datasource', {
@@ -129,6 +138,44 @@ export const useDatasourceStore = defineStore('datasource', {
         return { schemas: [], defaultSchema: undefined };
       } finally {
         this.testing = false;
+      }
+    },
+    /** Dépose un CSV / XLSX : crée la source et renvoie le rapport d'import. */
+    async importFile(file: File, options: FileImportOptions, name: string, onProgress?: (percent: number) => void) {
+      this.creating = true;
+      this.error = '';
+      try {
+        const response = await apiClient.post<{ datasource: Datasource; report: FileImportReport }>(
+          '/datasources/files',
+          fileForm(file, options, name),
+          { onUploadProgress: (event) => onProgress?.(event.total ? Math.round((event.loaded / event.total) * 100) : 0) }
+        );
+        this.items.unshift(response.data.datasource);
+        this.selectedId = response.data.datasource.id;
+        return response.data;
+      } catch (error) {
+        this.error = getApiErrorMessage(error, "Échec de l'import du fichier.");
+        throw error;
+      } finally {
+        this.creating = false;
+      }
+    },
+    /** Nouvelle version du fichier d'une source importée. */
+    async replaceFile(id: string, file: File, options: FileImportOptions, onProgress?: (percent: number) => void) {
+      this.creating = true;
+      this.error = '';
+      try {
+        const response = await apiClient.post<{ datasourceId: string; report: FileImportReport }>(
+          `/datasources/${id}/files`,
+          fileForm(file, options),
+          { onUploadProgress: (event) => onProgress?.(event.total ? Math.round((event.loaded / event.total) * 100) : 0) }
+        );
+        return response.data;
+      } catch (error) {
+        this.error = getApiErrorMessage(error, "Échec de l'import du fichier.");
+        throw error;
+      } finally {
+        this.creating = false;
       }
     },
     setSelected(id: string) {

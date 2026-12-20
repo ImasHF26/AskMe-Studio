@@ -1,6 +1,7 @@
 import { SemanticModelingService } from '../src/semantic-layer/semantic-modeling.service';
 import { DatabaseService } from '../src/common/database/database.service';
 import { DatasourceManagerService } from '../src/datasources/datasource-manager.service';
+import { FileImportService } from '../src/datasources/file-import/file-import.service';
 import { SemanticVectorService } from '../src/semantic-layer/semantic-vector.service';
 import { DatasourceCryptoService } from '../src/common/crypto/datasource-crypto.service';
 import { DatasourceConnectionService } from '../src/datasources/datasource-connection.service';
@@ -30,7 +31,7 @@ describe('SemanticModelingService (Unit Tests)', () => {
 
     const cryptoService = new DatasourceCryptoService();
     const connectionService = new DatasourceConnectionService();
-    datasourceManager = new DatasourceManagerService(mockDatabase, cryptoService, connectionService);
+    datasourceManager = new DatasourceManagerService(mockDatabase, cryptoService, connectionService, new FileImportService(mockDatabase, cryptoService));
     semanticVector = new SemanticVectorService(mockDatabase);
 
     modelingService = new SemanticModelingService(mockDatabase, datasourceManager, semanticVector);

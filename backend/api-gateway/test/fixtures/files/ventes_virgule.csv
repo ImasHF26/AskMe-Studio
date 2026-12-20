@@ -1,0 +1,5 @@
+region,produit,montant,quantite,date_vente
+Nord,Stylo,10.50,3,2025-01-15
+Sud,Cahier,4.25,10,2025-02-01
+Nord,"Classeur, A4",12.00,1,2025-02-20
+Est,Stylo,10.50,2,2025-03-05

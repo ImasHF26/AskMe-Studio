@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { DatasourceManagerService } from '../src/datasources/datasource-manager.service';
+import { FileImportService } from '../src/datasources/file-import/file-import.service';
 import { DatabaseService } from '../src/common/database/database.service';
 import { DatasourceCryptoService } from '../src/common/crypto/datasource-crypto.service';
 import { DatasourceConnectionService } from '../src/datasources/datasource-connection.service';
@@ -44,7 +45,7 @@ describe('DatasourceManagerService (Unit Tests)', () => {
       assertSafeDatasourceSchema: jest.fn()
     } as unknown as DatasourceConnectionService;
 
-    service = new DatasourceManagerService(mockDatabase, cryptoService, mockConnections);
+    service = new DatasourceManagerService(mockDatabase, cryptoService, mockConnections, new FileImportService(mockDatabase, cryptoService));
   });
 
   describe('createDatasource & listDatasources', () => {

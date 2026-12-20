@@ -5,6 +5,7 @@ import { ConversationModule } from '../conversation/conversation.module';
 import { MongoHistoryModule } from '../history/mongo-history.module';
 import { DatasourceConnectionService } from '../datasources/datasource-connection.service';
 import { DatasourceManagerService } from '../datasources/datasource-manager.service';
+import { FileImportService } from '../datasources/file-import/file-import.service';
 import { SemanticVectorService } from '../semantic-layer/semantic-vector.service';
 import { SemanticModelingService } from '../semantic-layer/semantic-modeling.service';
 import { SqlSecurityGuardService } from '../copilot/sql-security-guard.service';
@@ -34,6 +35,7 @@ import { MongoHistoryService } from '../history/mongo-history.service';
     DatabaseService,
     DatasourceCryptoService,
     DatasourceConnectionService,
+    FileImportService,
     AIMonitoringService,
     ApprovedQueryService,
     LlmRegistryService,
@@ -53,6 +55,7 @@ import { MongoHistoryService } from '../history/mongo-history.service';
     DatabaseService,
     DatasourceCryptoService,
     DatasourceConnectionService,
+    FileImportService,
     AIMonitoringService,
     ApprovedQueryService,
     LlmRegistryService,

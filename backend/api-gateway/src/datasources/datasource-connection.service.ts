@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Pool } from 'pg';
 
-type DatasourceType = 'postgresql' | 'mongodb';
+type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
 
 interface DatasourceCreateInput {
   name: string;

@@ -20,19 +20,26 @@
 
     <v-row class="mb-2">
       <v-col cols="12" md="6">
-        <v-text-field v-model="name" label="Connection name" variant="outlined" density="comfortable" hide-details />
-      </v-col>
-      <v-col cols="12" md="2">
-        <v-select
-          v-model="type"
-          :items="types"
-          label="Type"
+        <v-text-field
+          v-model="name"
+          :label="type === 'file' ? 'Nom de la source (par défaut : nom du fichier)' : 'Connection name'"
           variant="outlined"
           density="comfortable"
           hide-details
         />
       </v-col>
       <v-col cols="12" md="2">
+        <v-select
+          v-model="type"
+          :items="types"
+          :disabled="Boolean(editingId)"
+          label="Type"
+          variant="outlined"
+          density="comfortable"
+          hide-details
+        />
+      </v-col>
+      <v-col v-if="type !== 'file'" cols="12" md="2">
         <v-text-field
           v-model="port"
           label="Port"
@@ -43,7 +50,7 @@
           placeholder="5432"
         />
       </v-col>
-      <v-col cols="12" md="2">
+      <v-col v-if="type !== 'file'" cols="12" md="2">
         <v-text-field
           v-model="host"
           label="Host / URL"
@@ -55,7 +62,39 @@
       </v-col>
     </v-row>
 
-    <v-row class="mb-3">
+    <v-row v-if="type === 'file'" class="mb-3">
+      <v-col cols="12" md="6">
+        <v-file-input
+          :model-value="file"
+          accept=".csv,.xlsx"
+          :label="editingId ? 'Nouvelle version du fichier (facultatif)' : 'Fichier CSV ou XLSX'"
+          prepend-icon="mdi-file-delimited-outline"
+          variant="outlined"
+          density="comfortable"
+          hide-details
+          show-size
+          @update:model-value="onFileSelected"
+        />
+      </v-col>
+      <v-col cols="12" md="3">
+        <v-select
+          v-model="delimiter"
+          :items="delimiterItems"
+          label="Séparateur (CSV)"
+          variant="outlined"
+          density="comfortable"
+          hide-details
+        />
+      </v-col>
+      <v-col cols="12" md="3" class="d-flex align-center">
+        <v-checkbox v-model="hasHeader" label="Première ligne = en-têtes" density="comfortable" hide-details />
+      </v-col>
+      <v-col v-if="store.creating && uploadProgress < 100" cols="12">
+        <v-progress-linear :model-value="uploadProgress" color="teal" height="6" rounded />
+      </v-col>
+    </v-row>
+
+    <v-row v-else class="mb-3">
       <v-col cols="12" md="3">
         <v-text-field v-model="database" label="Database" variant="outlined" density="comfortable" hide-details />
       </v-col>
@@ -88,7 +127,11 @@
 
     <v-row class="mb-3">
       <v-col cols="12" md="8">
+        <v-alert v-if="type === 'file'" type="info" variant="tonal" density="compact">
+          Le fichier est copié dans une base dédiée (une table par feuille) ; la source s'interroge ensuite comme une base PostgreSQL. Limites : 50 Mo, 1 000 000 de lignes, 200 colonnes, 20 feuilles. Les fichiers .xls sont à enregistrer en .xlsx.
+        </v-alert>
         <v-combobox
+          v-else
           v-model="schema"
           :items="availableSchemas"
           label="Schema PostgreSQL"
@@ -127,7 +170,7 @@
     </v-alert>
 
     <v-alert
-      v-if="type !== 'postgresql'"
+      v-if="type === 'mongodb'"
       type="warning"
       variant="tonal"
       density="compact"
@@ -137,7 +180,7 @@
       Mode <strong>Profilage uniquement</strong> : l'exploration et la modélisation sémantique sont supportées. L'exécution des requêtes conversationnelles Text-to-SQL est actuellement réservée à PostgreSQL.
     </v-alert>
 
-    <div class="d-flex align-center ga-2 mb-3">
+    <div v-if="type !== 'file'" class="d-flex align-center ga-2 mb-3">
       <v-btn
         size="small"
         variant="outlined"
@@ -159,6 +202,42 @@
 
     <v-alert v-if="store.error" type="error" variant="tonal" class="mb-3">{{ store.error }}</v-alert>
 
+    <v-alert v-if="importReport" type="success" variant="tonal" class="mb-3" closable @click:close="importReport = null">
+      <div class="mb-2">
+        <strong>{{ importReport.fileName }}</strong> importé
+        <span v-if="importReport.encoding"> • encodage {{ importReport.encoding }}</span>
+        <span v-if="importReport.delimiter"> • séparateur « {{ importReport.delimiter === '\t' ? 'tabulation' : importReport.delimiter }} »</span>
+      </div>
+      <div v-for="table in importReport.tables" :key="table.name" class="mb-2">
+        <div>
+          Table <code>{{ table.name }}</code>
+          <span v-if="table.sourceName !== table.name"> (« {{ table.sourceName }} »)</span>
+          : {{ table.rowCount.toLocaleString() }} ligne(s)
+        </div>
+        <v-table density="compact" class="import-report-table">
+          <thead>
+            <tr>
+              <th>Colonne d'origine</th>
+              <th>Nom SQL</th>
+              <th>Type</th>
+              <th>Exemple</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="column in table.columns" :key="column.name">
+              <td>{{ column.originalName }}</td>
+              <td><code>{{ column.name }}</code></td>
+              <td>{{ column.type }}</td>
+              <td>{{ column.example ?? '—' }}</td>
+            </tr>
+          </tbody>
+        </v-table>
+      </div>
+      <ul v-if="importReport.warnings.length" class="ml-4">
+        <li v-for="warning in importReport.warnings" :key="warning">{{ warning }}</li>
+      </ul>
+    </v-alert>
+
     <v-list lines="two" border rounded="lg">
       <v-list-item
         v-for="item in store.items"
@@ -172,11 +251,11 @@
           <div class="d-flex align-center ga-2">
             <v-chip
               size="x-small"
-              :color="item.type === 'postgresql' ? 'teal' : 'amber'"
+              :color="isQueryableDatasource(item.type) ? 'teal' : 'amber'"
               variant="tonal"
               class="font-weight-medium"
             >
-              {{ item.type === 'postgresql' ? 'Requêtage interactif' : 'Profilage seul' }}
+              {{ isQueryableDatasource(item.type) ? 'Requêtage interactif' : 'Profilage seul' }}
             </v-chip>
             <v-btn
               v-if="canManage"
@@ -213,7 +292,7 @@
             Êtes-vous sûr de vouloir supprimer la source <strong>{{ sourceToDelete?.name }}</strong> ?
           </p>
           <v-alert type="warning" variant="tonal" density="compact" class="text-caption">
-            <strong>Impact en cascade :</strong> cette action supprimera définitivement la source, sa couche sémantique associée, ses métriques (KPIs), synonymes et index vectoriels.
+            <strong>Impact en cascade :</strong> cette action supprimera définitivement la source, sa couche sémantique associée, ses métriques (KPIs), synonymes et index vectoriels<span v-if="sourceToDelete && isImportedDatasource(sourceToDelete.type)">, ainsi que les données importées du fichier</span>.
           </v-alert>
         </v-card-text>
         <v-card-actions class="justify-end">
@@ -231,7 +310,15 @@
 import { computed, onMounted, ref } from 'vue';
 import { useAuthStore } from '../../stores/auth.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
-import type { DatasourceType } from '../../types';
+import {
+  isImportedDatasource,
+  isQueryableDatasource,
+  type DatasourceType,
+  type FileImportReport
+} from '../../types';
+
+/** Choix du formulaire : une connexion directe, ou `file` pour déposer un CSV / XLSX. */
+type FormType = 'postgresql' | 'mongodb' | 'file';
 
 const store = useDatasourceStore();
 const auth = useAuthStore();
@@ -242,7 +329,19 @@ const emit = defineEmits<{
 }>();
 
 const name = ref('');
-const type = ref<DatasourceType>('postgresql');
+const type = ref<FormType>('postgresql');
+const file = ref<File | null>(null);
+const delimiter = ref('auto');
+const hasHeader = ref(true);
+const uploadProgress = ref(0);
+const importReport = ref<FileImportReport | null>(null);
+const delimiterItems = [
+  { title: 'Détection automatique', value: 'auto' },
+  { title: 'Virgule ,', value: ',' },
+  { title: 'Point-virgule ;', value: ';' },
+  { title: 'Tabulation', value: 'tab' },
+  { title: 'Barre verticale |', value: '|' }
+];
 const host = ref('');
 const port = ref('');
 const database = ref('');
@@ -258,7 +357,11 @@ const editingId = ref<string | null>(null);
 const deleteConfirmOpen = ref(false);
 const sourceToDelete = ref<any>(null);
 const deleting = ref(false);
-const types: DatasourceType[] = ['postgresql', 'mongodb'];
+const types: Array<{ title: string; value: FormType }> = [
+  { title: 'PostgreSQL', value: 'postgresql' },
+  { title: 'MongoDB', value: 'mongodb' },
+  { title: 'Fichier CSV / XLSX', value: 'file' }
+];
 const testWarehouseConfig = {
   name: 'Datamart Vente',
   host: 'postgres-dwh',
@@ -274,7 +377,11 @@ const canManage = computed(() => auth.user?.role !== 'Viewer');
 const canLoadSchemas = computed(
   () => canManage.value && type.value === 'postgresql' && Boolean(host.value.trim() && database.value.trim() && username.value.trim())
 );
-const canCreate = computed(() => canManage.value && Boolean(name.value.trim()) && (type.value !== 'postgresql' || Boolean(schema.value.trim())));
+const canCreate = computed(() => {
+  if (!canManage.value) return false;
+  if (type.value === 'file') return editingId.value ? Boolean(file.value || name.value.trim()) : Boolean(file.value);
+  return Boolean(name.value.trim()) && (type.value !== 'postgresql' || Boolean(schema.value.trim()));
+});
 
 onMounted(() => {
   void store.fetchAll();
@@ -293,12 +400,41 @@ const resetForm = () => {
   schemaError.value = '';
   testMessage.value = '';
   testOk.value = false;
+  file.value = null;
+  uploadProgress.value = 0;
+};
+
+const onFileSelected = (value: File | File[] | null | undefined) => {
+  file.value = (Array.isArray(value) ? value[0] : value) || null;
+};
+
+/** Dépôt d'un fichier (nouvelle source) ou nouvelle version / renommage d'une source importée. */
+const saveImportedSource = async () => {
+  importReport.value = null;
+  uploadProgress.value = 0;
+  const options = { delimiter: delimiter.value === 'auto' ? undefined : delimiter.value, header: hasHeader.value };
+  const onProgress = (percent: number) => (uploadProgress.value = percent);
+  try {
+    if (editingId.value) {
+      const id = editingId.value;
+      if (file.value) importReport.value = (await store.replaceFile(id, file.value, options, onProgress)).report;
+      const current = store.items.find((item) => item.id === id);
+      if (name.value.trim() && name.value.trim() !== current?.name) await store.update(id, { name: name.value.trim() });
+    } else if (file.value) {
+      const result = await store.importFile(file.value, options, name.value.trim(), onProgress);
+      importReport.value = result.report;
+      emit('created', result.datasource.id);
+    }
+    resetForm();
+  } catch {
+    // message affiché par store.error
+  }
 };
 
 const startEdit = (item: any) => {
   editingId.value = item.id;
   name.value = item.name;
-  type.value = item.type;
+  type.value = isImportedDatasource(item.type) ? 'file' : item.type;
   schema.value = item.schema || '';
   if (item.schema) {
     availableSchemas.value = [item.schema];
@@ -312,6 +448,7 @@ const cancelEdit = () => {
 };
 
 const saveDatasource = async () => {
+  if (type.value === 'file') return saveImportedSource();
   const safeName = name.value.trim();
   if (!safeName || !canManage.value) return;
   const payload = buildPayload(safeName);
@@ -373,7 +510,7 @@ const buildPayload = (fallbackName = 'Datasource Test') => {
 
   return {
     name: name.value.trim() || fallbackName,
-    type: type.value,
+    type: type.value as DatasourceType,
     credentials,
     connectionConfig
   };
@@ -452,6 +589,10 @@ const selectDatasource = (id: string) => {
 .datasource-manager :deep(.v-list-item:hover) {
   transform: translateX(3px);
   background: var(--askme-hover-surface);
+}
+
+.import-report-table {
+  background: transparent !important;
 }
 
 .datasource-manager :deep(.v-list-item--active) {

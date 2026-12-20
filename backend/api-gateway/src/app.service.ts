@@ -19,6 +19,7 @@ import { DatasourceCryptoService } from './common/crypto/datasource-crypto.servi
 import { newId } from './common/utils/id.utils';
 import { DatasourceConnectionService } from './datasources/datasource-connection.service';
 import { DatasourceManagerService } from './datasources/datasource-manager.service';
+import { FileImportService } from './datasources/file-import/file-import.service';
 import { SemanticVectorService } from './semantic-layer/semantic-vector.service';
 import { SemanticModelingService } from './semantic-layer/semantic-modeling.service';
 import { SqlSecurityGuardService } from './copilot/sql-security-guard.service';
@@ -39,7 +40,7 @@ import {
 } from './conversation/conversation-memory.service';
 import type { ChatSessionDetail, ChatSessionSummary } from './copilot/copilot.types';
 
-type DatasourceType = 'postgresql' | 'mongodb';
+type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
 type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 type SemanticType =
   | 'identifier'
@@ -593,7 +594,12 @@ export class AppService {
     this.authService = authService || new AuthService(this.database);
     this.datasourceManager =
       datasourceManager ||
-      new DatasourceManagerService(this.database, this.datasourceCrypto, this.datasourceConnections);
+      new DatasourceManagerService(
+        this.database,
+        this.datasourceCrypto,
+        this.datasourceConnections,
+        new FileImportService(this.database, this.datasourceCrypto)
+      );
     this.semanticVector = semanticVector || new SemanticVectorService(this.database);
     this.semanticModeling =
       semanticModeling ||
