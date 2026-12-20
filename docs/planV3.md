@@ -218,3 +218,28 @@ l'enchaînement actuel. La latence d'un fournisseur LLM s'y ajoute en production
 Effet de bord traité : une fois les synonymes trouvés, le chemin « intention métier » répondait aussi aux questions
 temporelles sur un schéma en étoile, en lisant les périodes les plus anciennes. Il laisse désormais ces questions au
 planificateur de séries (`date_trunc`, périodes les plus récentes) dès qu'une vraie colonne date existe.
+
+### V3-1 — découpage en nœuds (20/12/2026)
+
+Trois graphes déclarés dans `backend/api-gateway/src/copilot/pipeline/`, exécutés par un moteur de 47 lignes (`graph.ts`) :
+
+| Graphe | Nœuds | Remplace |
+|---|---|---|
+| `generate` | context → classify → retrieve → plan → validate → finalize | `generateQueryInternal` |
+| `llm_plan` | init → generate ⇄ check → next_provider | la double boucle fournisseurs × corrections |
+| `execute` | guard → classify → retrieve → authorize → run → forecast → narrate → persist | `executeQueryInternal` et `executeSemanticSelect` |
+
+Les nœuds accèdent au service par des « ports » (interfaces), qui reprennent les mêmes appels qu'avant. Les
+points d'entrée et les tests existants sont inchangés.
+
+| Mesure | V3-0 | V3-1 |
+|---|---|---|
+| Évaluations | 47/51 (51/51 après les prérequis) | 51/51 (3 passages) |
+| `generateQuery`, p50 / p95 | 0,4–0,8 ms / 10–11 ms (avant prérequis) | 0,4–1,0 ms / 13–15 ms |
+| Jest | 199/200 | 208/208 (moteur : 4 tests ; boucle LLM : 2 tests ajoutés) |
+| Contrats ; e2e PostgreSQL ; e2e fichiers | 15/15 ; 12/12 ; 33/33 | 15/15 ; 12/12 ; 33/33 |
+| `text-to-sql-generator.service.ts` | 4 510 lignes | 4 276 lignes (+ 663 lignes de graphes) |
+
+Le p95 augmente d'environ 3 ms dès les prérequis : le planificateur trouve désormais plus de plans. L'écart reste dans
+la variation entre passages. Défaut corrigé au passage : une valeur invalide de `TEXT_TO_SQL_MAX_REPAIRS` (« abc »,
+« undefined ») donnait `NaN` et désactivait toute tentative LLM ; elle vaut désormais 1.

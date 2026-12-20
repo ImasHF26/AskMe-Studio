@@ -906,4 +906,51 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
       process.env.TEXT_TO_SQL_MAX_REPAIRS = previous.repairs;
     }
   });
+
+  it('passe au fournisseur suivant quand le premier ne renvoie pas de SQL', async () => {
+    const fake = (id: string) => ({ provider: { id, name: id }, model: { id: `${id}-m`, model: `${id}-m` } });
+    (generator as any).fallbackLlmRegistry = { candidates: async () => [fake('p1'), fake('p2')] };
+    const base = { requestCompleted: true, confidence: 0.8, reasoning: 'ok', warnings: [] };
+    const candidateSpy = jest
+      .spyOn(generator as any, 'requestLlmSqlCandidate')
+      .mockResolvedValueOnce({ ...base, provider: 'p1', model: 'p1-m', sql: '' })
+      .mockResolvedValueOnce({ ...base, provider: 'p2', model: 'p2-m', sql: 'SELECT SUM(montant_total) AS total FROM f_ventes LIMIT 1' });
+
+    const result = await (generator as any).buildLlmSemanticQueryPlan('Total des ventes', sampleSemanticLayer, [], 'auto');
+
+    expect(candidateSpy).toHaveBeenCalledTimes(2);
+    expect(candidateSpy.mock.calls[1][0]).toEqual(fake('p2'));
+    expect(candidateSpy.mock.calls[1][5]).toBeUndefined();
+    expect(result).toMatchObject({ provider: 'p2', model: 'p2-m' });
+    expect(result.plan?.sql).toContain('LIMIT 1');
+  });
+
+  it('renvoie l’erreur de la base au LLM quand la validation à blanc échoue', async () => {
+    const fake = { provider: { id: 'p1', name: 'p1' }, model: { id: 'p1-m', model: 'p1-m' } };
+    (generator as any).fallbackLlmRegistry = { candidates: async () => [fake] };
+    const previousRepairs = process.env.TEXT_TO_SQL_MAX_REPAIRS;
+    process.env.TEXT_TO_SQL_MAX_REPAIRS = '1';
+    const base = { provider: 'p1', model: 'p1-m', requestCompleted: true, confidence: 0.8, reasoning: 'ok', warnings: [] };
+    const candidateSpy = jest
+      .spyOn(generator as any, 'requestLlmSqlCandidate')
+      .mockResolvedValue({ ...base, sql: 'SELECT SUM(montant_total) AS total FROM f_ventes LIMIT 1' });
+    jest.spyOn(queryExecution, 'supports').mockReturnValue(true);
+    jest
+      .spyOn(queryExecution, 'dryRun')
+      .mockResolvedValueOnce({ ok: false, sqlError: true, error: 'colonne absente' })
+      .mockResolvedValueOnce({ ok: true });
+
+    try {
+      const result = await (generator as any).buildLlmSemanticQueryPlan('Total des ventes', sampleSemanticLayer, [], 'auto', undefined, {
+        type: 'postgresql'
+      });
+      expect(candidateSpy).toHaveBeenCalledTimes(2);
+      expect(candidateSpy.mock.calls[1][5]).toEqual(expect.objectContaining({ error: 'colonne absente' }));
+      expect(result.warnings.join(' ')).toContain('refusé par la base');
+      expect(result.plan).toBeDefined();
+    } finally {
+      if (previousRepairs === undefined) delete process.env.TEXT_TO_SQL_MAX_REPAIRS;
+      else process.env.TEXT_TO_SQL_MAX_REPAIRS = previousRepairs;
+    }
+  });
 });

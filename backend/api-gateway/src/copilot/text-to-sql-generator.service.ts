@@ -22,6 +22,10 @@ import {
 import { ConversationContextResolver } from '../conversation/conversation-context-resolver.service';
 import { AIMonitoringService, type AIMonitoringEventInput } from '../monitoring/ai-monitoring.service';
 import { newId } from '../common/utils/id.utils';
+import { runGraph, type StepEvent } from './pipeline/graph';
+import { buildLlmPlanGraph, maxRepairsFromEnv } from './pipeline/llm-plan.graph';
+import { buildGenerateGraph, initialGenerateState, type GeneratePorts } from './pipeline/generate.graph';
+import { buildExecuteGraph, initialExecuteState, type ExecutePorts } from './pipeline/execute.graph';
 import { aiGenerationConfig } from '../config/ai.config';
 import { semanticRetrievalConfig } from '../config/retrieval.config';
 import type { AuthUser, UserRole } from '../auth/auth.service';
@@ -107,6 +111,8 @@ export class TextToSqlGeneratorService {
   ) {}
 
   private fallbackLlmRegistry?: LlmRegistryService;
+  /** Étapes du pipeline (graphe, nœud, durée) ; branché sur la trace et la diffusion. */
+  private pipelineStepListener?: (event: StepEvent) => void;
 
   /** Registre des modèles ; hors Nest (tests, outils) il est construit depuis les variables d'environnement. */
   private get llm(): LlmRegistryService {
@@ -801,179 +807,131 @@ export class TextToSqlGeneratorService {
     sessionId?: string,
     dashboardId?: string
   ): Promise<MonitoredGenerateQueryResult> {
-    const conversationSession = this.resolveConversationSessionId(user.id, datasourceId, sessionId);
-    const conversationWarnings = conversationSession.warning ? [conversationSession.warning] : [];
-
-    if (!datasourceId) {
-      return {
-        status: 'cannot_answer',
-        sql: '',
-        language: 'sql',
-        canExecute: false,
-        confidence: 0.2,
-        reasoning: 'Aucune source de données n’est sélectionnée. Sélectionnez une source pour qu’AskMe utilise sa couche sémantique.',
-        usedEntities: [],
-        provenance: this.emptyQueryProvenance(datasourceId, false, 'Aucune source de données sélectionnée.'),
-        warnings: Array.from(new Set(['Aucune source de données sélectionnée.', ...conversationWarnings]))
-      };
-    }
-
-    const previousContext = await this.conversationMemory.getContext(conversationSession.sessionId);
-    const followUp = this.conversationContextResolver.resolveFollowUp(question, previousContext);
-    let effectiveQuestion = question;
-    let inheritedIntent = followUp.inheritedIntent;
-
-    if (followUp.isFollowUp) {
-      console.log(`[conversation-context] follow-up detected: ${conversationSession.sessionId}`);
-    }
-
-    if (followUp.action === 'answer_from_memory' && followUp.answer) {
-      await this.saveConversationMemoryAnswer(
-        conversationSession.sessionId,
-        datasourceId,
-        dashboardId,
-        question,
-        followUp.answer,
-        previousContext,
-        inheritedIntent
-      );
-      return {
-        status: 'ok',
-        sql: '',
-        language: 'sql',
-        canExecute: false,
-        confidence: 0.94,
-        answerSource: 'memory',
-        reasoning: followUp.answer,
-        usedEntities: [],
-        provenance: this.emptyQueryProvenance(datasourceId, true, 'Réponse issue de la mémoire conversationnelle.'),
-        warnings: Array.from(new Set(['Réponse issue de la mémoire conversationnelle.', ...conversationWarnings]))
-      };
-    }
-
-    if (followUp.action === 'reuse_context_generate_sql' && followUp.resolvedQuestion) {
-      console.log(`[conversation-context] context reused for SQL: ${conversationSession.sessionId}`);
-      effectiveQuestion = followUp.resolvedQuestion;
-    }
-
-    const intent = this.classifyQuestionIntent(effectiveQuestion);
-    if (intent.category !== 'IN_SCOPE_BI') {
-      return this.invalidGenerateQueryResult(datasourceId, intent, conversationWarnings);
-    }
-
-    const layer = await this.getSemanticLayer(user, datasourceId);
-    const retrievalHits = await this.searchSemanticVectorIndex(user.id, datasourceId, effectiveQuestion, layer);
-    const scope = this.validateQuestionScope(effectiveQuestion, layer, retrievalHits, intent);
-    if (!scope.ok) {
-      return this.invalidGenerateQueryResult(datasourceId, scope, conversationWarnings);
-    }
-
-    const providerMode = String(textToSqlProvider || process.env.TEXT_TO_SQL_PROVIDER || 'auto').trim();
-    const deterministicBusinessPlan =
-      providerMode === 'static' && this.shouldPreferBusinessIntentPlan(effectiveQuestion, layer, inheritedIntent)
-      ? this.buildSemanticQueryPlan(effectiveQuestion, layer, retrievalHits)
-      : null;
-    const llmPlanResult = deterministicBusinessPlan
-      ? { warnings: [] }
-      : await this.buildLlmSemanticQueryPlan(
-          effectiveQuestion,
-          layer,
-          retrievalHits,
-          textToSqlProvider,
-          inheritedIntent,
-          await this.resolveDatasourceContext(user.id, datasourceId).catch(() => undefined)
-        );
-    const plan = deterministicBusinessPlan || llmPlanResult.plan || this.buildSemanticQueryPlan(effectiveQuestion, layer, retrievalHits);
-    const usedSemanticFallback =
-      providerMode !== 'static' && !deterministicBusinessPlan && !llmPlanResult.plan && Boolean(plan);
-    const planningWarnings = Array.from(
-      new Set([
-        ...llmPlanResult.warnings,
-        ...(usedSemanticFallback
-          ? ['Le modèle Text-to-SQL n’a pas fourni de SQL exploitable ; AskMe a généré une requête de secours à partir de la couche sémantique.']
-          : [])
-      ])
+    const final = await runGraph(
+      buildGenerateGraph(this.generatePorts()),
+      initialGenerateState({ user, question, datasourceId, provider: textToSqlProvider, sessionId, dashboardId }),
+      { onStep: this.pipelineStepListener }
     );
-    const monitoringUsage = llmPlanResult.provider
-      ? {
-          provider: llmPlanResult.provider,
-          model: llmPlanResult.model || 'unknown',
-          inputTokens: llmPlanResult.inputTokens,
-          outputTokens: llmPlanResult.outputTokens,
-          totalTokens: llmPlanResult.totalTokens,
-          usageReported: llmPlanResult.usageReported ?? false,
-          llmLatencyMs: llmPlanResult.llmLatencyMs
-        }
-      : {
-          provider: 'semantic',
-          model: deterministicBusinessPlan ? 'business-intent' : 'semantic-fallback',
-          usageReported: false
-        };
-    if (!plan) {
-      // Couche présente mais aucune requête fiable : on l'explique au lieu d'afficher « couche introuvable ».
-      const noPlanReason = layer.tables.length
-        ? 'AskMe n’a pas pu construire une requête fiable pour cette question avec la couche sémantique actuelle (par exemple : axe temporel demandé sans dimension calendrier reliée, ou dimension introuvable). Reformulez en citant la mesure et la dimension, ou complétez la couche sémantique (relations, dimension date).'
-        : 'No usable semantic layer was found for this datasource. Generate and save the semantic layer before asking data questions.';
-      return {
-        status: 'cannot_answer',
-        sql: '',
-        language: 'sql',
-        canExecute: false,
-        confidence: 0.25,
-        reasoning: noPlanReason,
-        usedEntities: [],
-        provenance: this.emptyQueryProvenance(datasourceId, false, noPlanReason),
-        warnings: Array.from(new Set([...planningWarnings, noPlanReason, ...conversationWarnings])),
-        monitoringUsage
-      };
-    }
+    return final.result!;
+  }
 
-    const validation = llmPlanResult.plan && llmPlanResult.validation ? llmPlanResult.validation : this.validateSemanticSql(plan.sql, layer, plan);
-    if (!validation.ok) {
-      return {
-        status: 'cannot_answer',
-        sql: '',
-        language: 'sql',
-        canExecute: false,
-        confidence: 0.2,
-        reasoning: `Generated SQL failed validation: ${validation.reason || 'unknown validation error'}.`,
-        usedEntities: this.getPlanUsedEntities(plan),
-        provenance: this.buildQueryProvenance(plan, datasourceId, validation, retrievalHits),
-        warnings: Array.from(
-          new Set([
-            ...planningWarnings,
-            `Generated SQL failed validation: ${validation.reason || 'unknown validation error'}.`,
-            ...conversationWarnings
-          ])
-        ),
-        monitoringUsage
-      };
-    }
-
-    await this.saveConversationContextFromPlan(
-      conversationSession.sessionId,
-      datasourceId,
-      dashboardId,
-      question,
-      plan,
-      undefined,
-      undefined,
-      inheritedIntent
-    );
-
+  /** Accès du graphe de génération au service ; appels différés (`this.x(...)`) pour rester espionnables en test. */
+  private generatePorts(): GeneratePorts {
+    const unique = (values: string[]) => Array.from(new Set(values));
     return {
-      status: 'ok',
-      sql: plan.sql,
-      language: 'sql',
-      canExecute: true,
-      // Un plan heuristique utilisé à la place du LLM peut répondre à une question voisine : confiance plafonnée.
-      confidence: usedSemanticFallback ? Math.min(plan.confidence, 0.5) : plan.confidence,
-      answerSource: llmPlanResult.plan ? 'llm' : 'heuristic',
-      reasoning: plan.reasoning,
-      usedEntities: this.getPlanUsedEntities(plan),
-      provenance: this.buildQueryProvenance(plan, datasourceId, validation, retrievalHits),
-      warnings: Array.from(new Set([...planningWarnings, ...validation.warnings, ...conversationWarnings])),
-      monitoringUsage
+      resolveSession: (userId, datasourceId, sessionId) => this.resolveConversationSessionId(userId, datasourceId, sessionId),
+      getContext: (sessionId) => this.conversationMemory.getContext(sessionId),
+      resolveFollowUp: (q, context) => this.conversationContextResolver.resolveFollowUp(q, context ?? undefined),
+      saveMemoryAnswer: (state, answer) =>
+        this.saveConversationMemoryAnswer(
+          state.conversationSessionId!,
+          state.datasourceId!,
+          state.dashboardId,
+          state.question,
+          answer,
+          state.previousContext ?? undefined,
+          state.inheritedIntent
+        ),
+      classify: (q) => this.classifyQuestionIntent(q),
+      getLayer: (u, datasourceId) => this.getSemanticLayer(u, datasourceId),
+      search: (userId, datasourceId, q, layer) => this.searchSemanticVectorIndex(userId, datasourceId, q, layer),
+      validateScope: (q, layer, hits, intent) => this.validateQuestionScope(q, layer, hits, intent),
+      invalidResult: (datasourceId, scope, warnings) => this.invalidGenerateQueryResult(datasourceId, scope, warnings),
+      preferBusinessPlan: (q, layer, inherited) => this.shouldPreferBusinessIntentPlan(q, layer, inherited),
+      semanticPlan: (q, layer, hits) => this.buildSemanticQueryPlan(q, layer, hits),
+      llmPlan: (q, layer, hits, provider, inherited, context) => this.buildLlmSemanticQueryPlan(q, layer, hits, provider, inherited, context),
+      datasourceContext: (userId, datasourceId) => this.resolveDatasourceContext(userId, datasourceId),
+      validate: (sql, layer, plan) => this.validateSemanticSql(sql, layer, plan),
+      saveContext: (state) =>
+        this.saveConversationContextFromPlan(
+          state.conversationSessionId!,
+          state.datasourceId!,
+          state.dashboardId,
+          state.question,
+          state.plan!,
+          undefined,
+          undefined,
+          state.inheritedIntent
+        ),
+      result: (kind, state) => {
+        const { datasourceId, conversationWarnings, planningWarnings, monitoringUsage } = state;
+        if (kind === 'no_datasource') {
+          return {
+            status: 'cannot_answer',
+            sql: '',
+            language: 'sql',
+            canExecute: false,
+            confidence: 0.2,
+            reasoning: 'Aucune source de données n’est sélectionnée. Sélectionnez une source pour qu’AskMe utilise sa couche sémantique.',
+            usedEntities: [],
+            provenance: this.emptyQueryProvenance(datasourceId, false, 'Aucune source de données sélectionnée.'),
+            warnings: unique(['Aucune source de données sélectionnée.', ...conversationWarnings])
+          };
+        }
+        if (kind === 'memory') {
+          return {
+            status: 'ok',
+            sql: '',
+            language: 'sql',
+            canExecute: false,
+            confidence: 0.94,
+            answerSource: 'memory',
+            reasoning: state.followUp!.answer!,
+            usedEntities: [],
+            provenance: this.emptyQueryProvenance(datasourceId, true, 'Réponse issue de la mémoire conversationnelle.'),
+            warnings: unique(['Réponse issue de la mémoire conversationnelle.', ...conversationWarnings])
+          };
+        }
+        if (kind === 'no_plan') {
+          // Couche présente mais aucune requête fiable : on l'explique au lieu d'afficher « couche introuvable ».
+          const reason = state.layer!.tables.length
+            ? 'AskMe n’a pas pu construire une requête fiable pour cette question avec la couche sémantique actuelle (par exemple : axe temporel demandé sans dimension calendrier reliée, ou dimension introuvable). Reformulez en citant la mesure et la dimension, ou complétez la couche sémantique (relations, dimension date).'
+            : 'No usable semantic layer was found for this datasource. Generate and save the semantic layer before asking data questions.';
+          return {
+            status: 'cannot_answer',
+            sql: '',
+            language: 'sql',
+            canExecute: false,
+            confidence: 0.25,
+            reasoning: reason,
+            usedEntities: [],
+            provenance: this.emptyQueryProvenance(datasourceId, false, reason),
+            warnings: unique([...planningWarnings, reason, ...conversationWarnings]),
+            monitoringUsage
+          };
+        }
+        const plan = state.plan!;
+        const validation = state.validation!;
+        if (kind === 'invalid') {
+          const message = `Generated SQL failed validation: ${validation.reason || 'unknown validation error'}.`;
+          return {
+            status: 'cannot_answer',
+            sql: '',
+            language: 'sql',
+            canExecute: false,
+            confidence: 0.2,
+            reasoning: message,
+            usedEntities: this.getPlanUsedEntities(plan),
+            provenance: this.buildQueryProvenance(plan, datasourceId, validation, state.hits),
+            warnings: unique([...planningWarnings, message, ...conversationWarnings]),
+            monitoringUsage
+          };
+        }
+        return {
+          status: 'ok',
+          sql: plan.sql,
+          language: 'sql',
+          canExecute: true,
+          // Un plan heuristique utilisé à la place du LLM peut répondre à une question voisine : confiance plafonnée.
+          confidence: state.usedSemanticFallback ? Math.min(plan.confidence, 0.5) : plan.confidence,
+          answerSource: state.llmPlan?.plan ? 'llm' : 'heuristic',
+          reasoning: plan.reasoning,
+          usedEntities: this.getPlanUsedEntities(plan),
+          provenance: this.buildQueryProvenance(plan, datasourceId, validation, state.hits),
+          warnings: unique([...planningWarnings, ...validation.warnings, ...conversationWarnings]),
+          monitoringUsage
+        };
+      }
     };
   }
 
@@ -1030,154 +988,76 @@ export class TextToSqlGeneratorService {
     sessionId?: string,
     dashboardId?: string
   ): Promise<ExecuteQueryResult> {
-    const startedAt = Date.now();
-    let result: ExecuteQueryResult | undefined;
-    let layer: SemanticLayerResponse | undefined;
-    let plan: SemanticQueryPlan | undefined;
-    const conversationSession = this.resolveConversationSessionId(user.id, datasourceId, sessionId);
+    const final = await runGraph(
+      buildExecuteGraph(this.executePorts()),
+      initialExecuteState({ user, question, sql, datasourceId, sessionId, dashboardId }),
+      { onStep: this.pipelineStepListener }
+    );
+    return final.result!;
+  }
 
-    if (!datasourceId) {
-      result = this.semanticFallbackResult(
-        question,
-        sql,
-        undefined,
-        undefined,
-        startedAt,
-        'Aucune source de données n’est sélectionnée. Sélectionnez une source avant d’exécuter une requête.',
-        'cannot_answer',
-        datasourceId
-      );
-      await this.addHistory(user.id, question, sql || '[not executed: no datasource]');
-      return result;
-    }
-
-    if (datasourceId) {
-      const intent = this.classifyQuestionIntent(question);
-      if (intent.category !== 'IN_SCOPE_BI') {
-        result = this.semanticFallbackResult(
-          question,
-          sql,
-          undefined,
-          undefined,
-          startedAt,
-          intent.reason,
-          intent.category === 'DESTRUCTIVE_REQUEST' ? 'validation_error' : 'cannot_answer',
-          datasourceId,
-          this.failedValidation(intent.category)
-        );
-        await this.addHistory(user.id, question, sql || `[not executed: ${intent.category}]`);
-        return {
-          ...result,
-          warnings: Array.from(new Set([intent.category, intent.reason, intent.reformulation]))
-        };
-      }
-
-      layer = await this.getSemanticLayer(user, datasourceId);
-      const retrievalHits = await this.searchSemanticVectorIndex(user.id, datasourceId, question, layer);
-      const scope = this.validateQuestionScope(question, layer, retrievalHits, intent);
-      if (!scope.ok) {
-        result = this.semanticFallbackResult(
-          question,
-          sql,
-          layer,
-          undefined,
-          startedAt,
-          scope.reason,
-          'cannot_answer',
-          datasourceId,
-          this.failedValidation(scope.category),
-          retrievalHits
-        );
-        await this.addHistory(user.id, question, sql || `[not executed: ${scope.category}]`);
-        return {
-          ...result,
-          warnings: Array.from(new Set([scope.category, scope.reason, scope.reformulation]))
-        };
-      }
-
-      plan =
-        this.buildSemanticQueryPlanFromSql(question, sql, layer, retrievalHits)?.plan ||
-        this.buildSemanticQueryPlan(question, layer, retrievalHits) ||
-        undefined;
-      const context = await this.resolveDatasourceContext(user.id, datasourceId);
-      const approved = user.role === 'Admin' || (await this.isApprovedSql(user.id, datasourceId, sql));
-      const validation = approved
-        ? this.validateSemanticSql(sql, layer, plan)
-        : this.failedValidation('Ce SQL n’a pas été généré par AskMe pour cette source. Relancez la question pour obtenir une requête validée.');
-
-      if (!validation.ok) {
-        result = this.semanticFallbackResult(
-          question,
-          sql,
-          layer,
-          plan,
-          startedAt,
-          `Query rejected by semantic validation: ${validation.reason || 'unknown validation error'}.`,
-          'validation_error',
-          datasourceId,
+  /** Accès du graphe d'exécution au service (mêmes appels qu'avant le découpage). */
+  private executePorts(): ExecutePorts {
+    return {
+      resolveSession: (userId, datasourceId, sessionId) => this.resolveConversationSessionId(userId, datasourceId, sessionId),
+      fallback: (state, reason, status, validation) =>
+        this.semanticFallbackResult(
+          state.question,
+          state.sql,
+          state.layer,
+          state.plan,
+          state.startedAt,
+          reason,
+          status,
+          state.datasourceId,
           validation,
-          retrievalHits
-        );
-      } else if (this.queryExecution.supports(context.type)) {
-        try {
-          result = await this.executeSemanticSelect(
-            context,
-            question,
-            sql,
-            plan,
-            startedAt,
-            datasourceId,
-            validation,
-            retrievalHits
-          );
-        } catch (error) {
-          result = this.semanticFallbackResult(
-            question,
-            sql,
-            layer,
-            plan,
-            startedAt,
-            `SQL execution failed: ${error instanceof Error ? error.message : 'unknown error'}.`,
-            'execution_error',
-            datasourceId,
-            validation,
-            retrievalHits
-          );
-        }
-      } else {
-        result = this.semanticFallbackResult(
-          question,
-          sql,
-          layer,
-          plan,
-          startedAt,
-          `Execution is not yet available for datasource type ${context.type}.`,
-          'cannot_answer',
-          datasourceId,
-          validation,
-          retrievalHits
-        );
-      }
-    }
-
-    if (!result) {
-      result = this.semanticFallbackResult(
-        question,
-        sql,
-        layer,
-        plan,
-        startedAt,
-        'La requête ne peut pas être exécutée avec le contexte sémantique disponible.',
-        'cannot_answer',
-        datasourceId
-      );
-    }
-
-    await this.addHistory(user.id, question, sql);
-    if (datasourceId) {
-      await this.saveConversationContextFromPlan(conversationSession.sessionId, datasourceId, dashboardId, question, plan, result, sql);
-    }
-    return result;
+          state.hits
+        ),
+      failedValidation: (reason) => this.failedValidation(reason),
+      classify: (q) => this.classifyQuestionIntent(q),
+      getLayer: (u, datasourceId) => this.getSemanticLayer(u, datasourceId),
+      search: (userId, datasourceId, q, layer) => this.searchSemanticVectorIndex(userId, datasourceId, q, layer),
+      validateScope: (q, layer, hits, intent) => this.validateQuestionScope(q, layer, hits, intent),
+      planFromSql: (q, sql, layer, hits) => this.buildSemanticQueryPlanFromSql(q, sql, layer, hits)?.plan,
+      semanticPlan: (q, layer, hits) => this.buildSemanticQueryPlan(q, layer, hits),
+      datasourceContext: (userId, datasourceId) => this.resolveDatasourceContext(userId, datasourceId),
+      isApproved: async (u, datasourceId, sql) => u.role === 'Admin' || (await this.isApprovedSql(u.id, datasourceId, sql)),
+      validate: (sql, layer, plan) => this.validateSemanticSql(sql, layer, plan),
+      supports: (type) => this.queryExecution.supports(type),
+      execute: (context, sql) => this.queryExecution.execute(context, sql),
+      forecast: (q, columns, rows) => this.statisticalForecast.applyForecast(q, columns, rows),
+      narrate: (q, rows, columns, plan, explanation) => this.buildVerifiedNarrative(q, rows, columns, plan, explanation),
+      assemble: (state) => {
+        const { forecast, plan, validation, narrative } = state;
+        const withForecast = Boolean(forecast?.isForecastRequested && forecast.hasSufficientHistory);
+        const explanation = forecast?.isForecastRequested ? forecast.explanation : '';
+        return {
+          status: 'ok',
+          columns: state.columns!,
+          rows: state.rows!,
+          chartType: (withForecast ? 'bar' : undefined) || this.resolveResultChartType(state.question, state.columns!, state.rows!, plan),
+          narrative: explanation ? (withForecast ? `${forecast!.explanation} ${narrative!.narrative}` : forecast!.explanation) : narrative!.narrative,
+          executionMs: Date.now() - state.startedAt,
+          confidence: plan?.confidence || 0.5,
+          usedEntities: plan ? this.getPlanUsedEntities(plan) : [],
+          provenance: plan
+            ? this.buildQueryProvenance(plan, state.datasourceId, validation!, state.hits)
+            : this.emptyQueryProvenance(state.datasourceId, validation!.ok, validation!.reason),
+          warnings: Array.from(new Set([...validation!.warnings, ...narrative!.warnings]))
+        };
+      },
+      addHistory: (userId, q, sql) => this.addHistory(userId, q, sql),
+      saveContext: (state) =>
+        this.saveConversationContextFromPlan(
+          state.conversationSessionId!,
+          state.datasourceId!,
+          state.dashboardId,
+          state.question,
+          state.plan,
+          state.result,
+          state.sql
+        )
+    };
   }
 
   /**
@@ -1390,103 +1270,31 @@ export class TextToSqlGeneratorService {
     conversationIntent?: ConversationIntent,
     datasourceContext?: DatasourceResolvedContext
   ): Promise<LlmSqlPlanResult> {
-    const requested = String(requestedProvider || process.env.TEXT_TO_SQL_PROVIDER || 'auto').trim();
-    if (requested === 'static') return { warnings: [] };
-
-    const providers = await this.llm.candidates('sql', requested);
-    if (!providers.length) {
-      return {
-        warnings: ['LLM Text-to-SQL ignoré : aucun modèle SQL activé (Admin → Modèles IA).']
-      };
-    }
-
-    const warnings: string[] = [];
-    let monitoringUsage: Pick<
-      LlmSqlPlanResult,
-      'provider' | 'model' | 'inputTokens' | 'outputTokens' | 'totalTokens' | 'usageReported' | 'llmLatencyMs'
-    > = {};
-    const maxRepairs = Math.max(0, Math.min(3, Number(process.env.TEXT_TO_SQL_MAX_REPAIRS ?? 1)));
-    const addTokens = (a?: number, b?: number) => (a === undefined && b === undefined ? undefined : (a || 0) + (b || 0));
-    for (const provider of providers) {
-      const providerLabel = `${provider.provider.name}/${provider.model.model}`;
-      let previousAttempt: { sql: string; error: string } | undefined;
-      for (let attempt = 0; attempt <= maxRepairs; attempt += 1) {
-        const candidate = await this.requestLlmSqlCandidate(
-          provider,
-          question,
-          layer,
-          retrievalHits,
-          conversationIntent,
-          previousAttempt
-        );
-        if (candidate.requestCompleted) {
-          // Les tentatives de réparation s'additionnent dans le coût suivi par le monitoring.
-          const sameProvider = monitoringUsage.provider === candidate.provider && attempt > 0;
-          monitoringUsage = {
-            provider: candidate.provider,
-            model: candidate.model,
-            inputTokens: sameProvider ? addTokens(monitoringUsage.inputTokens, candidate.inputTokens) : candidate.inputTokens,
-            outputTokens: sameProvider ? addTokens(monitoringUsage.outputTokens, candidate.outputTokens) : candidate.outputTokens,
-            totalTokens: sameProvider ? addTokens(monitoringUsage.totalTokens, candidate.totalTokens) : candidate.totalTokens,
-            usageReported: candidate.usageReported,
-            llmLatencyMs: sameProvider
-              ? (monitoringUsage.llmLatencyMs || 0) + (candidate.llmLatencyMs || 0)
-              : candidate.llmLatencyMs
-          };
-        }
-        if (!candidate.sql) {
-          if (!candidate.requestCompleted) warnings.push(...candidate.warnings);
-          break;
-        }
-        warnings.push(...candidate.warnings);
-
-        const planned = this.buildSemanticQueryPlanFromSql(question, candidate.sql, layer, retrievalHits, candidate);
-        if (!planned?.plan) {
-          previousAttempt = {
-            sql: candidate.sql,
-            error: 'Le SQL utilise des tables ou colonnes absentes du contexte sémantique fourni.'
-          };
-          warnings.push(`Text-to-SQL ${providerLabel} : SQL hors couche sémantique (tentative ${attempt + 1}).`);
-          continue;
-        }
-
-        const validation = this.validateSemanticSql(planned.plan.sql, layer, planned.plan);
-        if (!validation.ok) {
-          previousAttempt = { sql: candidate.sql, error: validation.reason || 'erreur de validation inconnue' };
-          warnings.push(
-            `Candidat Text-to-SQL ${providerLabel} rejeté par la validation (tentative ${attempt + 1}) : ${previousAttempt.error}.`
-          );
-          continue;
-        }
-
-        // Dry-run contre la base réelle : une colonne inexistante est détectée avant d'afficher le SQL.
-        if (datasourceContext && this.queryExecution.supports(datasourceContext.type)) {
-          const dry = await this.queryExecution.dryRun(datasourceContext, planned.plan.sql);
-          if (!dry.ok && dry.sqlError) {
-            previousAttempt = { sql: candidate.sql, error: dry.error };
-            warnings.push(`Candidat Text-to-SQL ${providerLabel} refusé par la base (tentative ${attempt + 1}) : ${dry.error}`);
-            continue;
-          }
-        }
-
-        return {
-          plan: planned.plan,
-          validation,
-          ...monitoringUsage,
-          warnings: Array.from(
-            new Set([
-              ...warnings,
-              ...validation.warnings,
-              `Text-to-SQL généré par ${candidate.provider}/${candidate.model} et validé avec la couche sémantique${
-                attempt > 0 ? ` après ${attempt} correction(s)` : ''
-              }.`
-            ])
-          )
-        };
-      }
-    }
-
-    return { ...monitoringUsage, warnings: Array.from(new Set(warnings)) };
+    const final = await runGraph(
+      buildLlmPlanGraph({
+        candidates: (requested) => this.llm.candidates('sql', requested),
+        requestCandidate: (...args) => this.requestLlmSqlCandidate(...args),
+        planFromSql: (q, sql, l, hits, candidate) => this.buildSemanticQueryPlanFromSql(q, sql, l, hits, candidate)?.plan,
+        validate: (sql, l, plan) => this.validateSemanticSql(sql, l, plan),
+        dryRun: async (context, sql) => (this.queryExecution.supports(context.type) ? this.queryExecution.dryRun(context, sql) : undefined)
+      }),
+      {
+        question,
+        layer,
+        hits: retrievalHits,
+        requested: String(requestedProvider || process.env.TEXT_TO_SQL_PROVIDER || 'auto').trim(),
+        intent: conversationIntent,
+        datasourceContext,
+        maxRepairs: maxRepairsFromEnv(process.env.TEXT_TO_SQL_MAX_REPAIRS),
+        providers: [],
+        providerIndex: 0,
+        attempt: 0,
+        usage: {},
+        warnings: []
+      },
+      { onStep: this.pipelineStepListener }
+    );
+    return final.result || { warnings: [] };
   }
 
   private isEnvEnabled(name: string, defaultValue: boolean) {
@@ -4192,61 +4000,6 @@ export class TextToSqlGeneratorService {
 
   private escapeRegExp(value: string) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  }
-
-  private async executeSemanticSelect(
-    context: DatasourceResolvedContext,
-    question: string,
-    sql: string,
-    plan: SemanticQueryPlan | undefined,
-    startedAt: number,
-    datasourceId: string | undefined,
-    validation: SqlValidationResult,
-    retrievalHits: SemanticSearchHit[] = []
-  ): Promise<ExecuteQueryResult> {
-    try {
-      // Lecture seule + timeout + search_path appliqués par QueryExecutionService.
-      const executed = await this.queryExecution.execute(context, sql);
-      let columns = executed.columns;
-      // Séries temporelles lues « des plus récentes » (LIMIT) : on les remet dans l'ordre chronologique pour les graphes.
-      let rows = /order\s+by\s+period\s+desc\s+limit\s+\d+\s*;?\s*$/i.test(sql) ? [...executed.rows].reverse() : executed.rows;
-
-      const forecast = this.statisticalForecast.applyForecast(question, columns, rows);
-      let forecastExplanation = '';
-      if (forecast.isForecastRequested) {
-        if (forecast.hasSufficientHistory) {
-          rows = forecast.enrichedRows;
-          columns = forecast.enrichedColumns;
-          forecastExplanation = forecast.explanation;
-        } else {
-          forecastExplanation = forecast.explanation;
-        }
-      }
-
-      const narrativeResult = await this.buildVerifiedNarrative(question, rows, columns, plan, forecastExplanation || undefined);
-      const finalNarrative = forecastExplanation
-        ? (forecast.hasSufficientHistory ? `${forecast.explanation} ${narrativeResult.narrative}` : forecast.explanation)
-        : narrativeResult.narrative;
-
-      return {
-        status: 'ok',
-        columns,
-        rows,
-        chartType:
-          (forecast.isForecastRequested && forecast.hasSufficientHistory ? 'bar' : undefined) ||
-          this.resolveResultChartType(question, columns, rows, plan),
-        narrative: finalNarrative,
-        executionMs: Date.now() - startedAt,
-        confidence: plan?.confidence || 0.5,
-        usedEntities: plan ? this.getPlanUsedEntities(plan) : [],
-        provenance: plan
-          ? this.buildQueryProvenance(plan, datasourceId, validation, retrievalHits)
-          : this.emptyQueryProvenance(datasourceId, validation.ok, validation.reason),
-        warnings: Array.from(new Set([...validation.warnings, ...narrativeResult.warnings]))
-      };
-    } finally {
-      // pool géré (et mis en cache) par QueryExecutionService
-    }
   }
 
   public semanticFallbackResult(
