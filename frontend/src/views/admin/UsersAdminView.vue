@@ -9,20 +9,20 @@
         </p>
       </div>
       <div class="header-actions">
-        <v-btn prepend-icon="mdi-refresh" variant="tonal" size="small" :loading="loading" @click="loadUsers">Actualiser</v-btn>
-        <v-btn prepend-icon="mdi-account-plus" color="primary" size="small" @click="openCreate">Nouvel utilisateur</v-btn>
+        <UiBtn prepend-icon="mdi-refresh" variant="tonal" size="small" :loading="loading" @click="loadUsers">Actualiser</UiBtn>
+        <UiBtn prepend-icon="mdi-account-plus" color="primary" size="small" @click="openCreate">Nouvel utilisateur</UiBtn>
       </div>
     </div>
 
-    <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="error = ''">
+    <UiAlert v-if="error" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="error = ''">
       {{ error }}
-    </v-alert>
-    <v-alert v-if="notice" type="success" variant="tonal" density="compact" class="mb-4" closable @click:close="notice = ''">
+    </UiAlert>
+    <UiAlert v-if="notice" type="success" variant="tonal" density="compact" class="mb-4" closable @click:close="notice = ''">
       {{ notice }}
-    </v-alert>
+    </UiAlert>
 
-    <v-card class="users-card" variant="flat">
-      <v-table density="comfortable">
+    <UiCard class="users-card" variant="flat">
+      <UiTable density="comfortable">
         <thead>
           <tr>
             <th>Utilisateur</th>
@@ -37,12 +37,12 @@
             <td>
               <div class="user-name">
                 {{ user.fullName }}
-                <v-chip v-if="user.id === auth.user?.id" size="x-small" color="primary" variant="tonal" class="ml-2">Vous</v-chip>
+                <UiChip v-if="user.id === auth.user?.id" size="x-small" color="primary" variant="tonal" class="ml-2">Vous</UiChip>
               </div>
               <div class="user-email">{{ user.email }}</div>
             </td>
             <td>
-              <v-select
+              <UiSelect
                 :model-value="user.role"
                 :items="roleItems"
                 density="compact"
@@ -54,7 +54,7 @@
               />
             </td>
             <td>
-              <v-switch
+              <UiSwitch
                 :model-value="user.isActive"
                 color="primary"
                 density="compact"
@@ -65,16 +65,16 @@
                 @update:model-value="(isActive) => updateUser(user, { isActive: Boolean(isActive) })"
               />
             </td>
-            <td class="text-caption">{{ formatDate(user.createdAt) }}</td>
+            <td class="text-xs">{{ formatDate(user.createdAt) }}</td>
             <td class="text-right">
-              <v-btn
+              <UiBtn
                 icon="mdi-lock-reset"
                 variant="text"
                 size="small"
                 :aria-label="`Réinitialiser le mot de passe de ${user.email}`"
                 @click="openReset(user)"
               />
-              <v-btn
+              <UiBtn
                 icon="mdi-delete-outline"
                 variant="text"
                 size="small"
@@ -86,11 +86,11 @@
             </td>
           </tr>
           <tr v-if="!loading && !users.length">
-            <td colspan="5" class="text-center text-medium-emphasis py-6">Aucun utilisateur.</td>
+            <td colspan="5" class="text-center text-muted-foreground py-6">Aucun utilisateur.</td>
           </tr>
         </tbody>
-      </v-table>
-    </v-card>
+      </UiTable>
+    </UiCard>
 
     <div class="roles-help">
       <strong>Admin</strong> : tout, dont la gestion des utilisateurs, le monitoring et le SQL écrit à la main ·
@@ -99,13 +99,13 @@
     </div>
 
     <!-- Création -->
-    <v-dialog v-model="createOpen" max-width="480">
-      <v-card title="Nouvel utilisateur">
-        <v-card-text>
-          <v-form ref="createForm" @submit.prevent="createUser">
-            <v-text-field v-model="draft.fullName" label="Nom complet" :rules="[required]" autocomplete="off" />
-            <v-text-field v-model="draft.email" label="Email" type="email" :rules="[required, validEmail]" autocomplete="off" />
-            <v-text-field
+    <UiDialog v-model="createOpen" max-width="480">
+      <UiCard title="Nouvel utilisateur">
+        <UiCardText>
+          <form ref="createForm" @submit.prevent="createUser">
+            <UiTextField v-model="draft.fullName" label="Nom complet" :rules="[required]" autocomplete="off" />
+            <UiTextField v-model="draft.email" label="Email" type="email" :rules="[required, validEmail]" autocomplete="off" />
+            <UiTextField
               v-model="draft.password"
               label="Mot de passe initial"
               :type="showPassword ? 'text' : 'password'"
@@ -114,22 +114,22 @@
               autocomplete="new-password"
               @click:append-inner="showPassword = !showPassword"
             />
-            <v-select v-model="draft.role" :items="roleItems" label="Rôle" />
-          </v-form>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="createOpen = false">Annuler</v-btn>
-          <v-btn color="primary" :loading="saving" @click="createUser">Créer</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+            <UiSelect v-model="draft.role" :items="roleItems" label="Rôle" />
+          </form>
+        </UiCardText>
+        <UiCardActions>
+          <UiSpacer />
+          <UiBtn variant="text" @click="createOpen = false">Annuler</UiBtn>
+          <UiBtn color="primary" :loading="saving" @click="createUser">Créer</UiBtn>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
 
     <!-- Réinitialisation du mot de passe -->
-    <v-dialog v-model="resetOpen" max-width="440">
-      <v-card :title="`Nouveau mot de passe — ${resetTarget?.email || ''}`">
-        <v-card-text>
-          <v-text-field
+    <UiDialog v-model="resetOpen" max-width="440">
+      <UiCard :title="`Nouveau mot de passe — ${resetTarget?.email || ''}`">
+        <UiCardText>
+          <UiTextField
             v-model="newPassword"
             label="Nouveau mot de passe"
             :type="showPassword ? 'text' : 'password'"
@@ -138,30 +138,30 @@
             autocomplete="new-password"
             @click:append-inner="showPassword = !showPassword"
           />
-          <div class="text-caption text-medium-emphasis">Les sessions ouvertes de ce compte seront fermées.</div>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="resetOpen = false">Annuler</v-btn>
-          <v-btn color="primary" :loading="saving" :disabled="newPassword.length < 8" @click="resetPassword">Enregistrer</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+          <div class="text-xs text-muted-foreground">Les sessions ouvertes de ce compte seront fermées.</div>
+        </UiCardText>
+        <UiCardActions>
+          <UiSpacer />
+          <UiBtn variant="text" @click="resetOpen = false">Annuler</UiBtn>
+          <UiBtn color="primary" :loading="saving" :disabled="newPassword.length < 8" @click="resetPassword">Enregistrer</UiBtn>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
 
     <!-- Suppression -->
-    <v-dialog :model-value="Boolean(toDelete)" max-width="440" @update:model-value="(open) => !open && (toDelete = null)">
-      <v-card title="Supprimer ce compte ?">
-        <v-card-text>
+    <UiDialog :model-value="Boolean(toDelete)" max-width="440" @update:model-value="(open) => !open && (toDelete = null)">
+      <UiCard title="Supprimer ce compte ?">
+        <UiCardText>
           <strong>{{ toDelete?.email }}</strong> sera supprimé avec ses sources de données, conversations et historiques.
           Pour simplement bloquer l'accès, préférez « Actif » = non.
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="toDelete = null">Annuler</v-btn>
-          <v-btn color="error" :loading="saving" @click="deleteUser">Supprimer</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+        </UiCardText>
+        <UiCardActions>
+          <UiSpacer />
+          <UiBtn variant="text" @click="toDelete = null">Annuler</UiBtn>
+          <UiBtn color="error" :loading="saving" @click="deleteUser">Supprimer</UiBtn>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
   </div>
 </template>
 
@@ -321,7 +321,6 @@ onMounted(loadUsers);
 
 .text-subtitle {
   max-width: 640px;
-  opacity: 0.75;
 }
 
 .users-card {

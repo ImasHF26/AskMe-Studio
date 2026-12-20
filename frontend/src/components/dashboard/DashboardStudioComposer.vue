@@ -12,7 +12,7 @@
     </div>
 
     <div class="studio-input">
-      <v-textarea
+      <UiTextarea
         v-model="prompt"
         label="Besoin métier"
         placeholder="Ex. Afficher la répartition des ventes par client"
@@ -24,11 +24,11 @@
         :disabled="disabled || generating"
       />
       <div class="studio-actions">
-        <v-chip size="small" color="primary" variant="tonal">
+        <UiChip size="small" color="primary" variant="tonal">
           {{ datasourceLabel }}
-        </v-chip>
-        <v-spacer />
-        <v-btn
+        </UiChip>
+        <UiSpacer />
+        <UiBtn
           color="primary"
           :disabled="!canGenerate"
           :loading="generating"
@@ -36,21 +36,21 @@
           @click="generatePreview"
         >
           Générer l’aperçu
-        </v-btn>
+        </UiBtn>
       </div>
     </div>
 
-    <v-alert v-if="error" type="error" variant="tonal" density="compact">{{ error }}</v-alert>
+    <UiAlert v-if="error" type="error" variant="tonal" density="compact">{{ error }}</UiAlert>
 
     <div v-if="preview" class="studio-preview">
       <div class="preview-controls">
-        <v-text-field
+        <UiTextField
           v-model="title"
           label="Titre du widget"
           variant="outlined"
           density="comfortable"
         />
-        <v-select
+        <UiSelect
           v-model="chartType"
           :items="chartTypeItems"
           label="Type de graphique"
@@ -60,37 +60,37 @@
       </div>
 
       <div class="recommendation-strip">
-        <v-chip color="primary" variant="tonal" prepend-icon="mdi-chart-areaspline" size="small">
+        <UiChip color="primary" variant="tonal" prepend-icon="mdi-chart-areaspline" size="small">
           Recommandé : {{ preview.executed.chartType }}
-        </v-chip>
-        <v-chip color="primary" variant="tonal" prepend-icon="mdi-timer-outline" size="small">
+        </UiChip>
+        <UiChip color="primary" variant="tonal" prepend-icon="mdi-timer-outline" size="small">
           {{ preview.executed.executionMs }} ms
-        </v-chip>
-        <v-chip color="primary" variant="tonal" prepend-icon="mdi-table-row" size="small">
+        </UiChip>
+        <UiChip color="primary" variant="tonal" prepend-icon="mdi-table-row" size="small">
           {{ preview.executed.rows.length }} lignes
-        </v-chip>
-        <v-chip color="primary" variant="tonal" prepend-icon="mdi-shield-check-outline" size="small">
+        </UiChip>
+        <UiChip color="primary" variant="tonal" prepend-icon="mdi-shield-check-outline" size="small">
           {{ Math.round((preview.executed.confidence || preview.generated.confidence || 0) * 100) }}%
-        </v-chip>
+        </UiChip>
       </div>
 
-      <v-tabs v-model="activeTab" class="studio-tabs" color="primary">
-        <v-tab value="visual">Aperçu graphique</v-tab>
-        <v-tab value="table">Aperçu tabulaire</v-tab>
-        <v-tab value="sql">SQL & contexte</v-tab>
-        <v-tab value="config">Configuration</v-tab>
-      </v-tabs>
+      <UiTabs v-model="activeTab" class="studio-tabs" color="primary">
+        <UiTab value="visual">Aperçu graphique</UiTab>
+        <UiTab value="table">Aperçu tabulaire</UiTab>
+        <UiTab value="sql">SQL & contexte</UiTab>
+        <UiTab value="config">Configuration</UiTab>
+      </UiTabs>
 
-      <v-window v-model="activeTab">
-        <v-window-item value="visual">
+      <UiWindow v-model="activeTab">
+        <UiWindowItem value="visual">
           <ChartWidget :columns="preview.executed.columns" :rows="preview.executed.rows" :chart-type="chartType" />
-        </v-window-item>
+        </UiWindowItem>
 
-        <v-window-item value="table">
+        <UiWindowItem value="table">
           <ChartWidget :columns="preview.executed.columns" :rows="preview.executed.rows" chart-type="table" />
-        </v-window-item>
+        </UiWindowItem>
 
-        <v-window-item value="sql">
+        <UiWindowItem value="sql">
           <div class="sql-context">
             <div>
               <span class="eyebrow">SQL généré</span>
@@ -100,7 +100,7 @@
               <span class="eyebrow">Contexte sémantique</span>
               <p>{{ preview.generated.reasoning }}</p>
               <div class="entity-list">
-                <v-chip
+                <UiChip
                   v-for="entity in preview.generated.usedEntities || []"
                   :key="`${entity.type}-${entity.name}-${entity.technicalName || ''}`"
                   size="small"
@@ -108,14 +108,14 @@
                   variant="tonal"
                 >
                   {{ entity.type }} · {{ entity.name }}
-                </v-chip>
+                </UiChip>
               </div>
             </div>
           </div>
-        </v-window-item>
+        </UiWindowItem>
 
-        <v-window-item value="config">
-          <v-textarea
+        <UiWindowItem value="config">
+          <UiTextarea
             v-model="configJson"
             label="Configuration JSON du widget"
             variant="outlined"
@@ -123,18 +123,18 @@
             rows="12"
             class="config-editor"
           />
-          <v-alert v-if="configError" type="warning" variant="tonal" density="compact">{{ configError }}</v-alert>
-        </v-window-item>
-      </v-window>
+          <UiAlert v-if="configError" type="warning" variant="tonal" density="compact">{{ configError }}</UiAlert>
+        </UiWindowItem>
+      </UiWindow>
 
       <div class="confirm-row">
-        <v-btn variant="tonal" :disabled="generating" prepend-icon="mdi-refresh" @click="generatePreview">
+        <UiBtn variant="tonal" :disabled="generating" prepend-icon="mdi-refresh" @click="generatePreview">
           Régénérer
-        </v-btn>
-        <v-spacer />
-        <v-btn color="primary" :loading="saving" :disabled="!canConfirm" prepend-icon="mdi-plus-box" @click="confirmWidget">
+        </UiBtn>
+        <UiSpacer />
+        <UiBtn color="primary" :loading="saving" :disabled="!canConfirm" prepend-icon="mdi-plus-box" @click="confirmWidget">
           Valider et ajouter au dashboard
-        </v-btn>
+        </UiBtn>
       </div>
     </div>
   </section>

@@ -7,21 +7,21 @@
         <p>{{ dashboard.current?.description || 'Visualisation du tableau de bord sauvegardé.' }}</p>
       </div>
       <div class="viewer-actions">
-        <v-chip color="primary" variant="tonal" prepend-icon="mdi-database">
+        <UiChip color="primary" variant="tonal" prepend-icon="mdi-database">
           {{ currentDashboardDatasourceLabel }}
-        </v-chip>
-        <v-btn
+        </UiChip>
+        <UiBtn
           variant="tonal"
           prepend-icon="mdi-pencil-ruler"
           :disabled="!dashboard.current"
           :to="dashboard.current ? `/dashboards/${dashboard.current.id}/edit` : undefined"
         >
           Modifier
-        </v-btn>
-        <v-btn variant="tonal" prepend-icon="mdi-table" to="/dashboards">Liste dashboards</v-btn>
-        <v-btn variant="tonal" :loading="dashboard.loading" prepend-icon="mdi-refresh" @click="reload">
+        </UiBtn>
+        <UiBtn variant="tonal" prepend-icon="mdi-table" to="/dashboards">Liste dashboards</UiBtn>
+        <UiBtn variant="tonal" :loading="dashboard.loading" prepend-icon="mdi-refresh" @click="reload">
           Rafraîchir
-        </v-btn>
+        </UiBtn>
       </div>
     </header>
 

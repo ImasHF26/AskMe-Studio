@@ -9,20 +9,20 @@
         <p>{{ canvasKicker }}</p>
         <h3>{{ canvasTitle }}</h3>
       </div>
-      <v-chip size="small" color="teal" variant="tonal">
+      <UiChip size="small" color="teal" variant="tonal">
         {{ dashboard?.widgets.length || 0 }} widgets
-      </v-chip>
+      </UiChip>
     </div>
 
     <!-- Cas : aucun dashboard chargé -->
-    <v-alert v-if="!dashboard" type="info" variant="tonal" density="compact">
+    <UiAlert v-if="!dashboard" type="info" variant="tonal" density="compact">
       Sélectionnez ou créez un dashboard pour commencer.
-    </v-alert>
+    </UiAlert>
 
     <template v-else>
       <!-- Empty state — affiché en overlay quand aucun widget. La grille reste rendue dessous. -->
       <div v-if="!dashboard.widgets.length" class="empty-canvas">
-        <v-icon icon="mdi-view-dashboard-edit-outline" size="52" />
+        <UiIcon icon="mdi-view-dashboard-edit-outline" size="52" />
         <h4>Glissez un widget ici pour commencer</h4>
         <p>KPI, graphiques, tableaux ou zones de texte.</p>
         <div class="empty-grid-hint">
@@ -68,35 +68,35 @@
           >
             <header class="widget-head">
               <div class="widget-drag-handle" :title="isReadonly ? '' : 'Déplacer le widget'">
-                <v-icon v-if="!isReadonly" icon="mdi-drag" size="16" class="drag-icon" />
+                <UiIcon v-if="!isReadonly" icon="mdi-drag" size="16" class="drag-icon" />
                 <div>
                   <span>{{ widget.type }} · {{ widget.chartType }}</span>
                   <strong>{{ widget.title }}</strong>
                 </div>
               </div>
               <div v-if="!isReadonly" class="widget-actions">
-                <v-btn
+                <UiBtn
                   size="x-small"
                   variant="text"
                   icon="mdi-creation"
                   title="Alimenter avec AskMe"
                   @click.stop="emit('feed-widget', widget)"
                 />
-                <v-btn
+                <UiBtn
                   size="x-small"
                   variant="text"
                   icon="mdi-refresh"
                   title="Rafraîchir"
                   @click.stop="emit('refresh-widget', widget)"
                 />
-                <v-btn
+                <UiBtn
                   size="x-small"
                   variant="text"
                   icon="mdi-pencil-outline"
                   title="Modifier"
                   @click.stop="emit('edit-widget', widget)"
                 />
-                <v-btn
+                <UiBtn
                   size="x-small"
                   variant="text"
                   icon="mdi-delete-outline"
@@ -119,10 +119,10 @@
 
             <!-- État vide -->
             <div v-else-if="isWidgetEmpty(widget)" class="empty-widget-state widget-body">
-              <v-icon :icon="widgetIcon(widget)" size="30" />
+              <UiIcon :icon="widgetIcon(widget)" size="30" />
               <strong>Ce widget n'a pas encore de données</strong>
               <span>Alimentez-le avec AskMe pour générer la requête et le rendu.</span>
-              <v-btn
+              <UiBtn
                 v-if="!isReadonly"
                 size="small"
                 color="primary"
@@ -131,15 +131,15 @@
                 @click.stop="emit('feed-widget', widget)"
               >
                 Alimenter avec AskMe
-              </v-btn>
+              </UiBtn>
             </div>
 
             <!-- Texte / narratif -->
-            <v-sheet v-else-if="widget.type === 'text'" class="text-widget widget-body" rounded="lg" border>
-              <div class="text-body-2">
+            <UiSheet v-else-if="widget.type === 'text'" class="text-widget widget-body" rounded="lg" border>
+              <div class="text-sm">
                 {{ String(widget.config.text || widget.config.narrative || 'Aucun texte') }}
               </div>
-            </v-sheet>
+            </UiSheet>
 
             <!-- Chart / Table -->
             <ChartWidget
@@ -152,9 +152,9 @@
 
             <footer class="widget-foot">
               <span>{{ widget.config.prompt || (isWidgetEmpty(widget) ? 'Widget vide à alimenter' : 'Widget manuel') }}</span>
-              <v-chip v-if="widget.config.datasourceId" size="x-small" color="primary" variant="tonal">
+              <UiChip v-if="widget.config.datasourceId" size="x-small" color="primary" variant="tonal">
                 datasource
-              </v-chip>
+              </UiChip>
             </footer>
           </article>
         </grid-item>

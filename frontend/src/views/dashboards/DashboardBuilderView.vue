@@ -2,18 +2,18 @@
   <section class="dashboard-builder-studio" :class="{ 'focus-mode': focusMode }">
     <header class="builder-topbar">
       <div class="topbar-identity">
-        <v-btn icon="mdi-arrow-left" size="small" variant="text" to="/dashboards" />
+        <UiBtn icon="mdi-arrow-left" size="small" variant="text" to="/dashboards" />
         <div>
           <span>{{ dashboard.current?.name || 'Tableau de bord' }}</span>
           <strong>{{ currentDashboardDatasourceLabel }}</strong>
         </div>
       </div>
       <div class="topbar-actions">
-        <v-btn-toggle v-model="builderMode" class="mode-switch" mandatory divided density="compact">
-          <v-btn value="edit" prepend-icon="mdi-pencil-outline">Édition</v-btn>
-          <v-btn value="read" prepend-icon="mdi-eye-outline">Lecture</v-btn>
-        </v-btn-toggle>
-        <v-btn
+        <UiBtnToggle v-model="builderMode" class="mode-switch" mandatory divided density="compact">
+          <UiBtn value="edit" prepend-icon="mdi-pencil-outline">Édition</UiBtn>
+          <UiBtn value="read" prepend-icon="mdi-eye-outline">Lecture</UiBtn>
+        </UiBtnToggle>
+        <UiBtn
           color="primary"
           size="small"
           prepend-icon="mdi-plus-box-multiple"
@@ -21,8 +21,8 @@
           @click="openCreateWidgetModal"
         >
           Ajouter un widget
-        </v-btn>
-        <v-btn
+        </UiBtn>
+        <UiBtn
           variant="tonal"
           size="small"
           prepend-icon="mdi-presentation-play"
@@ -30,16 +30,16 @@
           :to="dashboard.current ? `/dashboards/${dashboard.current.id}/view` : undefined"
         >
           Visualiser
-        </v-btn>
-        <v-btn
+        </UiBtn>
+        <UiBtn
           variant="tonal"
           size="small"
           :prepend-icon="focusMode ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'"
           @click="focusMode = !focusMode"
         >
           Focus
-        </v-btn>
-        <v-btn
+        </UiBtn>
+        <UiBtn
           variant="tonal"
           size="small"
           :loading="dashboard.saving || dashboard.loading"
@@ -47,7 +47,7 @@
           @click="selectedWidget ? applyInspectorChanges() : reload()"
         >
           Sauvegarder
-        </v-btn>
+        </UiBtn>
       </div>
     </header>
 
@@ -60,7 +60,7 @@
     >
       <aside class="builder-sidebar left-sidebar" :class="{ collapsed: leftPanelCollapsed || focusMode }">
         <div class="panel-chrome">
-          <v-btn
+          <UiBtn
             :icon="leftPanelCollapsed ? 'mdi-chevron-right' : 'mdi-chevron-left'"
             size="small"
             variant="text"
@@ -80,7 +80,7 @@
           @dragstart="startPaletteDrag(item.key)"
           @click="addEmptyWidget(item.key)"
         >
-          <v-icon :icon="item.icon" size="22" />
+          <UiIcon :icon="item.icon" size="22" />
           <span v-if="!leftPanelCollapsed && !focusMode">
             <strong>{{ item.title }}</strong>
             <small>{{ item.description }}</small>
@@ -97,11 +97,11 @@
         @drop="dropPaletteWidget"
       >
         <div class="canvas-mini-toolbar">
-          <v-chip size="small" color="primary" variant="tonal" prepend-icon="mdi-grid">
+          <UiChip size="small" color="primary" variant="tonal" prepend-icon="mdi-grid">
             12 colonnes · 72px
-          </v-chip>
-          <v-spacer />
-          <v-btn
+          </UiChip>
+          <UiSpacer />
+          <UiBtn
             v-if="focusMode"
             size="small"
             variant="tonal"
@@ -109,8 +109,8 @@
             @click="focusMode = false"
           >
             Quitter Focus
-          </v-btn>
-          <v-btn
+          </UiBtn>
+          <UiBtn
             size="small"
             variant="tonal"
             prepend-icon="mdi-view-dashboard-edit-outline"
@@ -118,7 +118,7 @@
             @click="addEmptyWidget('bar')"
           >
             Widget rapide
-          </v-btn>
+          </UiBtn>
         </div>
         <DashboardCanvas
           ref="canvasRef"
@@ -137,7 +137,7 @@
 
       <aside class="builder-sidebar right-sidebar" :class="{ collapsed: rightPanelCollapsed || focusMode }">
         <div class="panel-chrome">
-          <v-btn
+          <UiBtn
             :icon="rightPanelCollapsed ? 'mdi-chevron-left' : 'mdi-chevron-right'"
             size="small"
             variant="text"
@@ -147,13 +147,13 @@
             <span class="eyebrow">Inspector</span>
             <h3>Propriétés</h3>
           </div>
-          <v-icon v-else icon="mdi-tune-variant" size="22" />
+          <UiIcon v-else icon="mdi-tune-variant" size="22" />
         </div>
 
         <template v-if="rightPanelCollapsed || focusMode">
           <div class="collapsed-rail">
-            <v-btn icon="mdi-tune-variant" size="small" variant="tonal" @click="rightPanelCollapsed = false; focusMode = false" />
-            <v-btn
+            <UiBtn icon="mdi-tune-variant" size="small" variant="tonal" @click="rightPanelCollapsed = false; focusMode = false" />
+            <UiBtn
               icon="mdi-creation"
               size="small"
               variant="text"
@@ -164,13 +164,13 @@
         </template>
 
         <div v-else-if="isReadMode" class="readonly-inspector">
-          <v-icon icon="mdi-eye-outline" size="42" />
+          <UiIcon icon="mdi-eye-outline" size="42" />
           <p>Mode lecture actif. Passez en édition pour déplacer, redimensionner ou modifier les widgets.</p>
         </div>
 
         <div v-else-if="selectedWidget" class="inspector-content">
-          <v-text-field v-model="inspectorTitle" label="Titre" variant="outlined" density="comfortable" />
-          <v-select
+          <UiTextField v-model="inspectorTitle" label="Titre" variant="outlined" density="comfortable" />
+          <UiSelect
             v-model="inspectorChartType"
             :items="chartTypeItems"
             label="Type de graphique"
@@ -199,31 +199,31 @@
               <strong>Position & dimensions</strong>
             </div>
             <div class="position-grid">
-              <v-text-field v-model.number="positionDraft.x" type="number" label="X" min="0" max="11" variant="outlined" density="compact" hide-details />
-              <v-text-field v-model.number="positionDraft.y" type="number" label="Y" min="0" variant="outlined" density="compact" hide-details />
-              <v-text-field v-model.number="positionDraft.w" type="number" label="W" min="2" max="12" variant="outlined" density="compact" hide-details />
-              <v-text-field v-model.number="positionDraft.h" type="number" label="H" min="3" variant="outlined" density="compact" hide-details />
+              <UiTextField v-model.number="positionDraft.x" type="number" label="X" min="0" max="11" variant="outlined" density="compact" hide-details />
+              <UiTextField v-model.number="positionDraft.y" type="number" label="Y" min="0" variant="outlined" density="compact" hide-details />
+              <UiTextField v-model.number="positionDraft.w" type="number" label="W" min="2" max="12" variant="outlined" density="compact" hide-details />
+              <UiTextField v-model.number="positionDraft.h" type="number" label="H" min="3" variant="outlined" density="compact" hide-details />
             </div>
-            <v-btn block size="small" variant="tonal" prepend-icon="mdi-axis-arrow" @click="applyPositionDraft">
+            <UiBtn block size="small" variant="tonal" prepend-icon="mdi-axis-arrow" @click="applyPositionDraft">
               Appliquer la position
-            </v-btn>
+            </UiBtn>
             <div class="align-grid">
-              <v-btn size="small" variant="text" prepend-icon="mdi-align-horizontal-left" @click="alignSelected('left')">Gauche</v-btn>
-              <v-btn size="small" variant="text" prepend-icon="mdi-align-horizontal-center" @click="alignSelected('center')">Centre</v-btn>
-              <v-btn size="small" variant="text" prepend-icon="mdi-align-horizontal-right" @click="alignSelected('right')">Droite</v-btn>
-              <v-btn size="small" variant="text" prepend-icon="mdi-align-vertical-top" @click="alignSelected('top')">Haut</v-btn>
-              <v-btn size="small" variant="text" prepend-icon="mdi-arrow-expand-horizontal" @click="alignSelected('full')">Pleine largeur</v-btn>
-              <v-btn size="small" variant="text" prepend-icon="mdi-arrow-expand-vertical" @click="alignSelected('tall')">Plus haut</v-btn>
+              <UiBtn size="small" variant="text" prepend-icon="mdi-align-horizontal-left" @click="alignSelected('left')">Gauche</UiBtn>
+              <UiBtn size="small" variant="text" prepend-icon="mdi-align-horizontal-center" @click="alignSelected('center')">Centre</UiBtn>
+              <UiBtn size="small" variant="text" prepend-icon="mdi-align-horizontal-right" @click="alignSelected('right')">Droite</UiBtn>
+              <UiBtn size="small" variant="text" prepend-icon="mdi-align-vertical-top" @click="alignSelected('top')">Haut</UiBtn>
+              <UiBtn size="small" variant="text" prepend-icon="mdi-arrow-expand-horizontal" @click="alignSelected('full')">Pleine largeur</UiBtn>
+              <UiBtn size="small" variant="text" prepend-icon="mdi-arrow-expand-vertical" @click="alignSelected('tall')">Plus haut</UiBtn>
             </div>
           </div>
 
-          <v-alert v-if="selectedIsEmpty" type="info" variant="tonal" density="compact">
+          <UiAlert v-if="selectedIsEmpty" type="info" variant="tonal" density="compact">
             Ce widget est vide. Cliquez sur “Alimenter avec AskMe” pour générer le SQL et sauvegarder les données.
-          </v-alert>
+          </UiAlert>
           <div v-if="selectedWidget.type === 'kpi'" class="kpi-color-tools">
             <span>Couleur KPI</span>
-            <v-btn-toggle v-model="inspectorKpiColor" mandatory divided density="compact">
-              <v-btn
+            <UiBtnToggle v-model="inspectorKpiColor" mandatory divided density="compact">
+              <UiBtn
                 v-for="item in kpiColorItems"
                 :key="item.value"
                 :value="item.value"
@@ -232,55 +232,55 @@
                 :title="item.title"
               >
                 <span class="kpi-color-swatch" :style="{ backgroundColor: item.hex }" />
-              </v-btn>
-            </v-btn-toggle>
+              </UiBtn>
+            </UiBtnToggle>
           </div>
-          <v-btn block color="primary" prepend-icon="mdi-creation" @click="openAskMeForWidget(selectedWidget)">
+          <UiBtn block color="primary" prepend-icon="mdi-creation" @click="openAskMeForWidget(selectedWidget)">
             Alimenter avec AskMe
-          </v-btn>
-          <v-btn block variant="tonal" prepend-icon="mdi-arrow-expand-horizontal" @click="alignSelected('full')">
+          </UiBtn>
+          <UiBtn block variant="tonal" prepend-icon="mdi-arrow-expand-horizontal" @click="alignSelected('full')">
             Pleine largeur
-          </v-btn>
-          <v-btn block variant="tonal" prepend-icon="mdi-content-duplicate" @click="duplicateSelectedWidget">
+          </UiBtn>
+          <UiBtn block variant="tonal" prepend-icon="mdi-content-duplicate" @click="duplicateSelectedWidget">
             Dupliquer
-          </v-btn>
-          <v-btn block variant="tonal" prepend-icon="mdi-content-save" @click="applyInspectorChanges">
+          </UiBtn>
+          <UiBtn block variant="tonal" prepend-icon="mdi-content-save" @click="applyInspectorChanges">
             Appliquer les options
-          </v-btn>
-          <v-btn block variant="tonal" prepend-icon="mdi-refresh" @click="refreshWidget(selectedWidget)">
+          </UiBtn>
+          <UiBtn block variant="tonal" prepend-icon="mdi-refresh" @click="refreshWidget(selectedWidget)">
             Rafraîchir les données
-          </v-btn>
-          <v-btn block variant="tonal" prepend-icon="mdi-code-json" @click="openEditWidgetModal(selectedWidget)">
+          </UiBtn>
+          <UiBtn block variant="tonal" prepend-icon="mdi-code-json" @click="openEditWidgetModal(selectedWidget)">
             Configuration avancée
-          </v-btn>
-          <v-btn block color="red-lighten-1" variant="tonal" prepend-icon="mdi-delete" @click="removeWidget(selectedWidget.id)">
+          </UiBtn>
+          <UiBtn block color="red-lighten-1" variant="tonal" prepend-icon="mdi-delete" @click="removeWidget(selectedWidget.id)">
             Supprimer
-          </v-btn>
+          </UiBtn>
         </div>
 
         <div v-else class="empty-inspector">
-          <v-icon icon="mdi-cursor-default-click-outline" size="42" />
+          <UiIcon icon="mdi-cursor-default-click-outline" size="42" />
           <p>Sélectionnez un widget sur le canvas pour modifier ses options.</p>
         </div>
       </aside>
     </div>
 
-    <v-dialog v-model="askMeDialogOpen" max-width="1440" :height="'90vh'" scrollable>
-      <v-card class="askme-widget-dialog" style="display:flex;flex-direction:column;height:100%;max-height:90vh;">
+    <UiDialog v-model="askMeDialogOpen" max-width="1440" :height="'90vh'" scrollable>
+      <UiCard class="askme-widget-dialog" style="display:flex;flex-direction:column;height:100%;max-height:90vh;">
         <!-- Header fixe -->
-        <v-card-title class="dialog-head pa-0">
+        <UiCardTitle class="dialog-head p-0">
           <div class="dialog-head-inner">
             <div class="dialog-head-info">
               <span class="eyebrow">AskMe Widget Copilot</span>
               <h3>Alimenter le widget</h3>
               <p>{{ feedTargetWidget?.title || 'Nouveau widget' }}</p>
             </div>
-            <v-btn icon="mdi-close" variant="text" size="small" @click="askMeDialogOpen = false" />
+            <UiBtn icon="mdi-close" variant="text" size="small" @click="askMeDialogOpen = false" />
           </div>
-        </v-card-title>
+        </UiCardTitle>
 
         <!-- Corps scrollable -->
-        <v-card-text class="dialog-body pa-0 flex-grow-1 overflow-y-auto">
+        <UiCardText class="dialog-body p-0 grow overflow-y-auto">
           <DashboardStudioComposer
             class="dialog-composer"
             :disabled="!dashboard.current || !dashboard.current.datasourceId"
@@ -290,9 +290,9 @@
             :widget-count="dashboard.current?.widgets.length || 0"
             @save="saveStudioWidget"
           />
-        </v-card-text>
-      </v-card>
-    </v-dialog>
+        </UiCardText>
+      </UiCard>
+    </UiDialog>
 
     <WidgetEditorModal
       v-model="widgetModalOpen"

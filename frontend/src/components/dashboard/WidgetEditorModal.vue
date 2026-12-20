@@ -1,25 +1,25 @@
 <template>
-  <v-dialog :model-value="modelValue" max-width="720" @update:model-value="emit('update:modelValue', $event)">
-    <v-card class="pa-4">
-      <div class="d-flex align-center justify-space-between mb-3">
-        <h3 class="text-h6">{{ mode === 'edit' ? 'Edit Widget' : 'New Widget' }}</h3>
-        <v-btn icon="mdi-close" size="small" variant="text" @click="emit('update:modelValue', false)" />
+  <UiDialog :model-value="modelValue" max-width="720" @update:model-value="emit('update:modelValue', $event)">
+    <UiCard class="p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-semibold">{{ mode === 'edit' ? 'Edit Widget' : 'New Widget' }}</h3>
+        <UiBtn icon="mdi-close" size="small" variant="text" @click="emit('update:modelValue', false)" />
       </div>
 
-      <v-text-field v-model="title" label="Title" variant="outlined" density="comfortable" class="mb-3" />
+      <UiTextField v-model="title" label="Title" variant="outlined" density="comfortable" class="mb-3" />
 
-      <v-row>
-        <v-col cols="12" md="6">
-          <v-select
+      <UiRow>
+        <UiCol cols="12" md="6">
+          <UiSelect
             v-model="type"
             :items="widgetTypeItems"
             label="Type"
             variant="outlined"
             density="comfortable"
           />
-        </v-col>
-        <v-col cols="12" md="6">
-          <v-select
+        </UiCol>
+        <UiCol cols="12" md="6">
+          <UiSelect
             v-model="chartType"
             :items="chartTypeItems"
             label="Chart Type"
@@ -27,10 +27,10 @@
             density="comfortable"
             :disabled="type !== 'chart' && type !== 'table'"
           />
-        </v-col>
-      </v-row>
+        </UiCol>
+      </UiRow>
 
-      <v-textarea
+      <UiTextarea
         v-model="query"
         label="SQL Query (optional)"
         variant="outlined"
@@ -39,22 +39,22 @@
         class="mb-3"
       />
 
-      <v-row>
-        <v-col cols="6" md="3">
-          <v-text-field v-model.number="x" type="number" label="X" variant="outlined" density="compact" />
-        </v-col>
-        <v-col cols="6" md="3">
-          <v-text-field v-model.number="y" type="number" label="Y" variant="outlined" density="compact" />
-        </v-col>
-        <v-col cols="6" md="3">
-          <v-text-field v-model.number="w" type="number" label="W" variant="outlined" density="compact" />
-        </v-col>
-        <v-col cols="6" md="3">
-          <v-text-field v-model.number="h" type="number" label="H" variant="outlined" density="compact" />
-        </v-col>
-      </v-row>
+      <UiRow>
+        <UiCol cols="6" md="3">
+          <UiTextField v-model.number="x" type="number" label="X" variant="outlined" density="compact" />
+        </UiCol>
+        <UiCol cols="6" md="3">
+          <UiTextField v-model.number="y" type="number" label="Y" variant="outlined" density="compact" />
+        </UiCol>
+        <UiCol cols="6" md="3">
+          <UiTextField v-model.number="w" type="number" label="W" variant="outlined" density="compact" />
+        </UiCol>
+        <UiCol cols="6" md="3">
+          <UiTextField v-model.number="h" type="number" label="H" variant="outlined" density="compact" />
+        </UiCol>
+      </UiRow>
 
-      <v-textarea
+      <UiTextarea
         v-if="type === 'text'"
         v-model="textContent"
         label="Text Content"
@@ -64,18 +64,18 @@
         class="mb-3"
       />
 
-      <v-row v-if="type === 'kpi'">
-        <v-col cols="12" md="6">
-          <v-text-field v-model="kpiValue" label="KPI Value" variant="outlined" density="comfortable" />
-        </v-col>
-        <v-col cols="12" md="6">
-          <v-text-field v-model="kpiCaption" label="KPI Caption" variant="outlined" density="comfortable" />
-        </v-col>
-        <v-col cols="12">
+      <UiRow v-if="type === 'kpi'">
+        <UiCol cols="12" md="6">
+          <UiTextField v-model="kpiValue" label="KPI Value" variant="outlined" density="comfortable" />
+        </UiCol>
+        <UiCol cols="12" md="6">
+          <UiTextField v-model="kpiCaption" label="KPI Caption" variant="outlined" density="comfortable" />
+        </UiCol>
+        <UiCol cols="12">
           <div class="kpi-color-field">
             <span>Couleur KPI</span>
-            <v-btn-toggle v-model="kpiColor" mandatory divided class="kpi-color-toggle">
-              <v-btn
+            <UiBtnToggle v-model="kpiColor" mandatory divided class="kpi-color-toggle">
+              <UiBtn
                 v-for="item in kpiColorItems"
                 :key="item.value"
                 :value="item.value"
@@ -85,17 +85,17 @@
                 class="kpi-color-button"
               >
                 <span class="kpi-swatch" :style="{ backgroundColor: item.hex }" />
-              </v-btn>
-            </v-btn-toggle>
+              </UiBtn>
+            </UiBtnToggle>
           </div>
-        </v-col>
-      </v-row>
+        </UiCol>
+      </UiRow>
 
-      <v-expansion-panels variant="accordion" class="mb-3">
-        <v-expansion-panel>
-          <v-expansion-panel-title>Configuration avancée JSON</v-expansion-panel-title>
-          <v-expansion-panel-text>
-            <v-textarea
+      <UiExpansionPanels variant="accordion" class="mb-3">
+        <UiExpansionPanel>
+          <UiExpansionPanelTitle>Configuration avancée JSON</UiExpansionPanelTitle>
+          <UiExpansionPanelText>
+            <UiTextarea
               v-model="configJson"
               label="Widget config"
               variant="outlined"
@@ -103,17 +103,17 @@
               rows="8"
               class="config-json"
             />
-            <v-alert v-if="configError" type="warning" variant="tonal" density="compact">{{ configError }}</v-alert>
-          </v-expansion-panel-text>
-        </v-expansion-panel>
-      </v-expansion-panels>
+            <UiAlert v-if="configError" type="warning" variant="tonal" density="compact">{{ configError }}</UiAlert>
+          </UiExpansionPanelText>
+        </UiExpansionPanel>
+      </UiExpansionPanels>
 
-      <div class="d-flex justify-end ga-2 mt-2">
-        <v-btn variant="text" @click="emit('update:modelValue', false)">Cancel</v-btn>
-        <v-btn color="teal" :loading="loading" @click="save">Save</v-btn>
+      <div class="flex justify-end gap-2 mt-2">
+        <UiBtn variant="text" @click="emit('update:modelValue', false)">Cancel</UiBtn>
+        <UiBtn color="teal" :loading="loading" @click="save">Save</UiBtn>
       </div>
-    </v-card>
-  </v-dialog>
+    </UiCard>
+  </UiDialog>
 </template>
 
 <script setup lang="ts">

@@ -123,6 +123,32 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+  /* Preflight remet les titres à plat : on leur rend une hiérarchie par défaut. */
+  h1 {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+  h2 {
+    @apply text-xl font-semibold tracking-tight;
+  }
+  h3 {
+    @apply text-base font-semibold;
+  }
+  .view-header .text-subtitle {
+    @apply mt-1 text-sm text-muted-foreground;
+  }
+}
+
+/* Décalage de la barre latérale, pour les éléments fixes centrés sur la zone de contenu (composer du chat). */
+[data-slot='sidebar-wrapper'] {
+  --shell-left: var(--sidebar-width);
+}
+[data-slot='sidebar-wrapper']:has([data-slot='sidebar'][data-state='collapsed']) {
+  --shell-left: var(--sidebar-width-icon);
+}
+@media (max-width: 767px) {
+  [data-slot='sidebar-wrapper'] {
+    --shell-left: 0px;
+  }
 }
 
 /* Transitions Vue partagées (remplacent v-expand-transition et v-slide-y-transition). */

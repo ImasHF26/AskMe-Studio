@@ -6,111 +6,111 @@
         <p class="text-subtitle">Performances, latences, consommation LLM, coûts et fiabilité Text-to-SQL.</p>
       </div>
       <div class="header-actions">
-        <v-btn-toggle v-model="period" mandatory density="compact" color="primary" variant="outlined">
-          <v-btn value="24h">24h</v-btn>
-          <v-btn value="7d">7 jours</v-btn>
-          <v-btn value="30d">30 jours</v-btn>
-          <v-btn value="all">Tout</v-btn>
-        </v-btn-toggle>
-        <v-btn prepend-icon="mdi-refresh" variant="tonal" size="small" @click="loadMonitoringData">
+        <UiBtnToggle v-model="period" mandatory density="compact" color="primary" variant="outlined">
+          <UiBtn value="24h">24h</UiBtn>
+          <UiBtn value="7d">7 jours</UiBtn>
+          <UiBtn value="30d">30 jours</UiBtn>
+          <UiBtn value="all">Tout</UiBtn>
+        </UiBtnToggle>
+        <UiBtn prepend-icon="mdi-refresh" variant="tonal" size="small" @click="loadMonitoringData">
           Actualiser
-        </v-btn>
+        </UiBtn>
       </div>
     </div>
 
-    <v-alert v-if="loadError" type="error" variant="tonal" density="compact" class="mt-4">
+    <UiAlert v-if="loadError" type="error" variant="tonal" density="compact" class="mt-4">
       {{ loadError }}
-    </v-alert>
-    <v-alert v-if="overview.persistence === 'memory'" type="warning" variant="tonal" density="compact" class="mt-4">
+    </UiAlert>
+    <UiAlert v-if="overview.persistence === 'memory'" type="warning" variant="tonal" density="compact" class="mt-4">
       L'API est en mode mémoire : les traces sont temporaires et seront perdues au redémarrage du service.
-    </v-alert>
+    </UiAlert>
 
     <!-- Bandeau KPI global -->
-    <v-row class="mt-2">
-      <v-col cols="12" sm="6" md="2">
-        <v-card class="kpi-card" variant="flat">
+    <UiRow class="mt-2">
+      <UiCol cols="12" sm="6" md="2">
+        <UiCard class="kpi-card" variant="flat">
           <div class="kpi-label">Total Questions</div>
           <div class="kpi-value text-primary">{{ overview.totalQuestions }}</div>
           <div class="kpi-sub">Interactions Copilot</div>
-        </v-card>
-      </v-col>
-      <v-col cols="12" sm="6" md="2">
-        <v-card class="kpi-card" variant="flat">
+        </UiCard>
+      </UiCol>
+      <UiCol cols="12" sm="6" md="2">
+        <UiCard class="kpi-card" variant="flat">
           <div class="kpi-label">Taux de Succès</div>
-          <div class="kpi-value text-teal">{{ overview.successRate }}%</div>
+          <div class="kpi-value text-primary">{{ overview.successRate }}%</div>
           <div class="kpi-sub">Requêtes exécutées</div>
-        </v-card>
-      </v-col>
-      <v-col cols="12" sm="6" md="2">
-        <v-card class="kpi-card" variant="flat">
+        </UiCard>
+      </UiCol>
+      <UiCol cols="12" sm="6" md="2">
+        <UiCard class="kpi-card" variant="flat">
           <div class="kpi-label">Latence Moy.</div>
           <div class="kpi-value">{{ overview.averageResponseTimeMs }} ms</div>
           <div class="kpi-sub">P95 : {{ performance.p95LatencyMs }} ms · P99 : {{ performance.p99LatencyMs }} ms</div>
-        </v-card>
-      </v-col>
-      <v-col cols="12" sm="6" md="2">
-        <v-card class="kpi-card" variant="flat">
+        </UiCard>
+      </UiCol>
+      <UiCol cols="12" sm="6" md="2">
+        <UiCard class="kpi-card" variant="flat">
           <div class="kpi-label">Total Tokens</div>
-          <div class="kpi-value text-blue">{{ overviewTokenLabel() }}</div>
+          <div class="kpi-value text-sky-600 dark:text-sky-400">{{ overviewTokenLabel() }}</div>
           <div class="kpi-sub">{{ overviewTokenHint() }}</div>
-        </v-card>
-      </v-col>
-      <v-col cols="12" sm="6" md="2">
-        <v-card class="kpi-card" variant="flat">
+        </UiCard>
+      </UiCol>
+      <UiCol cols="12" sm="6" md="2">
+        <UiCard class="kpi-card" variant="flat">
           <div class="kpi-label">Total Erreurs</div>
-          <div class="kpi-value text-red">{{ overview.totalErrors }}</div>
+          <div class="kpi-value text-destructive">{{ overview.totalErrors }}</div>
           <div class="kpi-sub">LLM, SQL & Service</div>
-        </v-card>
-      </v-col>
-      <v-col cols="12" sm="6" md="2">
-        <v-card class="kpi-card" variant="flat">
+        </UiCard>
+      </UiCol>
+      <UiCol cols="12" sm="6" md="2">
+        <UiCard class="kpi-card" variant="flat">
           <div class="kpi-label">Coût Estimé</div>
-          <div class="kpi-value text-amber">${{ cost.totalCostUsd }}</div>
+          <div class="kpi-value text-amber-600 dark:text-amber-400">${{ cost.totalCostUsd }}</div>
           <div class="kpi-sub">${{ cost.costPerRequest }} / requête</div>
-        </v-card>
-      </v-col>
-    </v-row>
+        </UiCard>
+      </UiCol>
+    </UiRow>
 
     <!-- Onglets thématiques -->
-    <v-tabs v-model="activeTab" color="primary" density="compact" class="mt-4">
-      <v-tab value="performance" prepend-icon="mdi-speedometer">
-        <v-tooltip activator="parent" location="top">
+    <UiTabs v-model="activeTab" color="primary" density="compact" class="mt-4">
+      <UiTab value="performance" prepend-icon="mdi-speedometer">
+        <UiTooltip activator="parent" location="top">
           Latence moyenne, percentiles P50/P95/P99 et temps d'exécution par modèle
-        </v-tooltip>
+        </UiTooltip>
         Performance & Latence
-      </v-tab>
-      <v-tab value="costs" prepend-icon="mdi-cash-multiple">
-        <v-tooltip activator="parent" location="top">
+      </UiTab>
+      <UiTab value="costs" prepend-icon="mdi-cash-multiple">
+        <UiTooltip activator="parent" location="top">
           Tokens consommés, coût par requête, utilisateur, modèle et session
-        </v-tooltip>
+        </UiTooltip>
         Consommation & Coûts
-      </v-tab>
-      <v-tab value="reliability" prepend-icon="mdi-shield-check">
-        <v-tooltip activator="parent" location="top">
+      </UiTab>
+      <UiTab value="reliability" prepend-icon="mdi-shield-check">
+        <UiTooltip activator="parent" location="top">
           Fiabilité Text-to-SQL, satisfaction utilisateur et usage LLM
-        </v-tooltip>
+        </UiTooltip>
         Fiabilité & Satisfaction
-      </v-tab>
-      <v-tab value="history" prepend-icon="mdi-history">
-        <v-tooltip activator="parent" location="top">
+      </UiTab>
+      <UiTab value="history" prepend-icon="mdi-history">
+        <UiTooltip activator="parent" location="top">
           Traces détaillées de toutes les interactions IA
-        </v-tooltip>
+        </UiTooltip>
         Historique des Traces
-      </v-tab>
-    </v-tabs>
-    <v-divider class="mb-4" />
+      </UiTab>
+    </UiTabs>
+    <UiDivider class="mb-4" />
 
-    <v-window v-model="activeTab">
+    <UiWindow v-model="activeTab">
       <!-- Onglet Performance -->
-      <v-window-item value="performance">
-        <v-row>
-          <v-col cols="12" md="4">
-            <v-card class="section-card" variant="flat">
-              <v-card-title class="d-flex align-center justify-space-between">
+      <UiWindowItem value="performance">
+        <UiRow>
+          <UiCol cols="12" md="4">
+            <UiCard class="section-card" variant="flat">
+              <UiCardTitle class="flex items-center justify-between">
                 <span>Distribution des Latences</span>
-                <v-icon icon="mdi-chart-timeline-variant" color="primary" />
-              </v-card-title>
-              <v-card-text>
+                <UiIcon icon="mdi-chart-timeline-variant" color="primary" />
+              </UiCardTitle>
+              <UiCardText>
                 <div class="latency-grid">
                   <div class="metric-box">
                     <div class="metric-label">Latence moyenne</div>
@@ -118,35 +118,35 @@
                   </div>
                   <div class="metric-box">
                     <div class="metric-label">P50 (médiane)</div>
-                    <div class="metric-num text-teal">{{ performance.p50LatencyMs }} ms</div>
+                    <div class="metric-num text-primary">{{ performance.p50LatencyMs }} ms</div>
                   </div>
                   <div class="metric-box">
                     <div class="metric-label">P95</div>
-                    <div class="metric-num text-amber">{{ performance.p95LatencyMs }} ms</div>
+                    <div class="metric-num text-amber-600 dark:text-amber-400">{{ performance.p95LatencyMs }} ms</div>
                   </div>
                   <div class="metric-box">
                     <div class="metric-label">P99</div>
-                    <div class="metric-num text-red">{{ performance.p99LatencyMs }} ms</div>
+                    <div class="metric-num text-destructive">{{ performance.p99LatencyMs }} ms</div>
                   </div>
                 </div>
-                <v-divider class="my-3" />
-                <div class="d-flex justify-space-between mb-1"><span class="text-muted">Latence LLM moyenne</span><strong>{{ performance.averageLlmLatencyMs }} ms</strong></div>
-                <div class="d-flex justify-space-between"><span class="text-muted">Exécution SQL moyenne</span><strong>{{ performance.averageSqlExecutionTimeMs }} ms</strong></div>
-              </v-card-text>
-            </v-card>
-          </v-col>
+                <UiDivider class="my-3" />
+                <div class="flex justify-between mb-1"><span class="text-muted-foreground">Latence LLM moyenne</span><strong>{{ performance.averageLlmLatencyMs }} ms</strong></div>
+                <div class="flex justify-between"><span class="text-muted-foreground">Exécution SQL moyenne</span><strong>{{ performance.averageSqlExecutionTimeMs }} ms</strong></div>
+              </UiCardText>
+            </UiCard>
+          </UiCol>
 
-          <v-col cols="12" md="8">
-            <v-card class="section-card" variant="flat">
-              <v-card-title class="d-flex align-center justify-space-between">
+          <UiCol cols="12" md="8">
+            <UiCard class="section-card" variant="flat">
+              <UiCardTitle class="flex items-center justify-between">
                 <span>Temps d'Exécution par Modèle</span>
-                <v-icon icon="mdi-cpu-64-bit" color="primary" />
-              </v-card-title>
-              <v-card-text>
-                <div v-if="performance.modelPerformance.length === 0" class="text-center py-8 text-muted">
+                <UiIcon icon="mdi-cpu-64-bit" color="primary" />
+              </UiCardTitle>
+              <UiCardText>
+                <div v-if="performance.modelPerformance.length === 0" class="text-center py-8 text-muted-foreground">
                   Aucune donnée de performance pour cette période.
                 </div>
-                <v-table v-else density="compact" class="bg-transparent">
+                <UiTable v-else density="compact" class="bg-transparent">
                   <thead>
                     <tr>
                       <th>Modèle</th>
@@ -167,31 +167,31 @@
                       <td>{{ m.avgSqlExecutionMs }} ms</td>
                     </tr>
                   </tbody>
-                </v-table>
-              </v-card-text>
-            </v-card>
-          </v-col>
-        </v-row>
-      </v-window-item>
+                </UiTable>
+              </UiCardText>
+            </UiCard>
+          </UiCol>
+        </UiRow>
+      </UiWindowItem>
 
       <!-- Onglet Coûts -->
-      <v-window-item value="costs">
-        <v-row>
-          <v-col cols="12" md="4">
-            <v-card class="section-card" variant="flat">
-              <v-card-title class="d-flex align-center justify-space-between">
+      <UiWindowItem value="costs">
+        <UiRow>
+          <UiCol cols="12" md="4">
+            <UiCard class="section-card" variant="flat">
+              <UiCardTitle class="flex items-center justify-between">
                 <span>Consommation de Tokens</span>
-                <v-icon icon="mdi-counter" color="blue" />
-              </v-card-title>
-              <v-card-text>
+                <UiIcon icon="mdi-counter" color="blue" />
+              </UiCardTitle>
+              <UiCardText>
                 <div class="latency-grid">
                   <div class="metric-box">
                     <div class="metric-label">Tokens Input</div>
-                    <div class="metric-num text-blue">{{ formatNumber(cost.tokenMetrics.totalInputTokens) }}</div>
+                    <div class="metric-num text-sky-600 dark:text-sky-400">{{ formatNumber(cost.tokenMetrics.totalInputTokens) }}</div>
                   </div>
                   <div class="metric-box">
                     <div class="metric-label">Tokens Output</div>
-                    <div class="metric-num text-teal">{{ formatNumber(cost.tokenMetrics.totalOutputTokens) }}</div>
+                    <div class="metric-num text-primary">{{ formatNumber(cost.tokenMetrics.totalOutputTokens) }}</div>
                   </div>
                   <div class="metric-box">
                     <div class="metric-label">Total</div>
@@ -199,75 +199,75 @@
                   </div>
                   <div class="metric-box">
                     <div class="metric-label">Coût / requête</div>
-                    <div class="metric-num text-amber">${{ cost.costPerRequest }}</div>
+                    <div class="metric-num text-amber-600 dark:text-amber-400">${{ cost.costPerRequest }}</div>
                   </div>
                 </div>
-                <v-divider class="my-3" />
-                <div class="d-flex justify-space-between mb-1">
-                  <span class="text-muted">Moy. Input / requête</span><strong>{{ formatNumber(cost.tokenMetrics.avgInputTokensPerRequest) }} tokens</strong>
+                <UiDivider class="my-3" />
+                <div class="flex justify-between mb-1">
+                  <span class="text-muted-foreground">Moy. Input / requête</span><strong>{{ formatNumber(cost.tokenMetrics.avgInputTokensPerRequest) }} tokens</strong>
                 </div>
-                <div class="d-flex justify-space-between">
-                  <span class="text-muted">Moy. Output / requête</span><strong>{{ formatNumber(cost.tokenMetrics.avgOutputTokensPerRequest) }} tokens</strong>
+                <div class="flex justify-between">
+                  <span class="text-muted-foreground">Moy. Output / requête</span><strong>{{ formatNumber(cost.tokenMetrics.avgOutputTokensPerRequest) }} tokens</strong>
                 </div>
-              </v-card-text>
-            </v-card>
-          </v-col>
+              </UiCardText>
+            </UiCard>
+          </UiCol>
 
-          <v-col cols="12" md="4">
-            <v-card class="section-card h-100" variant="flat">
-              <v-card-title class="d-flex align-center justify-space-between">
+          <UiCol cols="12" md="4">
+            <UiCard class="section-card h-full" variant="flat">
+              <UiCardTitle class="flex items-center justify-between">
                 <span>Coût par Modèle</span>
-                <v-icon icon="mdi-cash" color="amber" />
-              </v-card-title>
-              <v-card-text>
-                <div v-if="cost.costPerModel.length === 0" class="text-center py-8 text-muted">Aucun coût enregistré.</div>
+                <UiIcon icon="mdi-cash" color="amber" />
+              </UiCardTitle>
+              <UiCardText>
+                <div v-if="cost.costPerModel.length === 0" class="text-center py-8 text-muted-foreground">Aucun coût enregistré.</div>
                 <div v-else>
                   <div v-for="m in cost.costPerModel" :key="`${m.provider}-${m.model}`" class="mb-3">
-                    <div class="d-flex justify-space-between mb-1">
+                    <div class="flex justify-between mb-1">
                       <code>{{ modelShortLabel(m.model) }}</code>
-                      <span class="text-amber">${{ m.costUsd }} <span class="text-muted">({{ m.requestCount }} req.)</span></span>
+                      <span class="text-amber-600 dark:text-amber-400">${{ m.costUsd }} <span class="text-muted-foreground">({{ m.requestCount }} req.)</span></span>
                     </div>
-                    <v-progress-linear :model-value="calcPercent(m.costUsd, cost.totalCostUsd)" color="amber" height="6" rounded />
+                    <UiProgressLinear :model-value="calcPercent(m.costUsd, cost.totalCostUsd)" color="amber" height="6" rounded />
                   </div>
                 </div>
-              </v-card-text>
-            </v-card>
-          </v-col>
+              </UiCardText>
+            </UiCard>
+          </UiCol>
 
-          <v-col cols="12" md="4">
-            <v-card class="section-card h-100" variant="flat">
-              <v-card-title class="d-flex align-center justify-space-between">
+          <UiCol cols="12" md="4">
+            <UiCard class="section-card h-full" variant="flat">
+              <UiCardTitle class="flex items-center justify-between">
                 <span>Coût par Utilisateur</span>
-                <v-icon icon="mdi-account-cash" color="primary" />
-              </v-card-title>
-              <v-card-text>
-                <div v-if="cost.costPerUser.length === 0" class="text-center py-8 text-muted">Aucun coût enregistré.</div>
+                <UiIcon icon="mdi-account-cash" color="primary" />
+              </UiCardTitle>
+              <UiCardText>
+                <div v-if="cost.costPerUser.length === 0" class="text-center py-8 text-muted-foreground">Aucun coût enregistré.</div>
                 <div v-else>
                   <div v-for="u in cost.costPerUser" :key="u.userId" class="mb-3">
-                    <div class="d-flex justify-space-between mb-1">
+                    <div class="flex justify-between mb-1">
                       <span>{{ shortUserLabel(u.userId) }}</span>
-                      <span class="text-primary">${{ u.costUsd }} <span class="text-muted">({{ u.requestCount }} req.)</span></span>
+                      <span class="text-primary">${{ u.costUsd }} <span class="text-muted-foreground">({{ u.requestCount }} req.)</span></span>
                     </div>
-                    <v-progress-linear :model-value="calcPercent(u.costUsd, cost.totalCostUsd)" color="primary" height="6" rounded />
+                    <UiProgressLinear :model-value="calcPercent(u.costUsd, cost.totalCostUsd)" color="primary" height="6" rounded />
                   </div>
                 </div>
-              </v-card-text>
-            </v-card>
-          </v-col>
-        </v-row>
+              </UiCardText>
+            </UiCard>
+          </UiCol>
+        </UiRow>
 
-        <v-row>
-          <v-col cols="12">
-            <v-card class="section-card" variant="flat">
-              <v-card-title class="d-flex align-center justify-space-between">
+        <UiRow>
+          <UiCol cols="12">
+            <UiCard class="section-card" variant="flat">
+              <UiCardTitle class="flex items-center justify-between">
                 <span>Coût par Session</span>
-                <v-chip size="small" variant="tonal" color="primary">{{ avgSessionCostLabel() }}</v-chip>
-              </v-card-title>
-              <v-card-text>
-                <div v-if="cost.costPerSession.length === 0" class="text-center py-6 text-muted">
+                <UiChip size="small" variant="tonal" color="primary">{{ avgSessionCostLabel() }}</UiChip>
+              </UiCardTitle>
+              <UiCardText>
+                <div v-if="cost.costPerSession.length === 0" class="text-center py-6 text-muted-foreground">
                   Aucune session avec coût enregistré pour cette période.
                 </div>
-                <v-table v-else density="compact" class="history-table bg-transparent">
+                <UiTable v-else density="compact" class="history-table bg-transparent">
                   <thead>
                     <tr>
                       <th>Session</th>
@@ -285,44 +285,44 @@
                       <td>{{ shortUserLabel(s.userId) }}</td>
                       <td>{{ s.requestCount }}</td>
                       <td>{{ formatNumber(s.totalTokens) }}</td>
-                      <td class="text-amber">${{ s.costUsd }}</td>
+                      <td class="text-amber-600 dark:text-amber-400">${{ s.costUsd }}</td>
                       <td>{{ s.durationMinutes > 0 ? `${s.durationMinutes} min` : '—' }}</td>
                       <td>{{ formatDate(s.sessionStart) }}</td>
                     </tr>
                   </tbody>
-                </v-table>
-              </v-card-text>
-            </v-card>
-          </v-col>
-        </v-row>
-      </v-window-item>
+                </UiTable>
+              </UiCardText>
+            </UiCard>
+          </UiCol>
+        </UiRow>
+      </UiWindowItem>
 
       <!-- Onglet Fiabilité -->
-      <v-window-item value="reliability">
-        <v-row>
-          <v-col cols="12" md="6">
-            <v-card class="section-card" variant="flat">
-              <v-card-title class="d-flex align-center justify-space-between">
+      <UiWindowItem value="reliability">
+        <UiRow>
+          <UiCol cols="12" md="6">
+            <UiCard class="section-card" variant="flat">
+              <UiCardTitle class="flex items-center justify-between">
                 <span>Utilisation des Fournisseurs & Modèles LLM</span>
-                <v-icon icon="mdi-cpu-64-bit" color="primary" />
-              </v-card-title>
-              <v-card-text>
-                <div v-if="llmAnalytics.providers.length === 0" class="text-center py-8 text-muted">
+                <UiIcon icon="mdi-cpu-64-bit" color="primary" />
+              </UiCardTitle>
+              <UiCardText>
+                <div v-if="llmAnalytics.providers.length === 0" class="text-center py-8 text-muted-foreground">
                   Aucune donnée LLM enregistrée pour cette période.
                 </div>
                 <div v-else>
                   <div v-for="prov in llmAnalytics.providers" :key="prov.provider" class="mb-4">
-                    <div class="d-flex justify-between mb-1">
+                    <div class="flex justify-between mb-1">
                       <strong>{{ prov.provider.toUpperCase() }}</strong>
-                      <span class="text-muted">{{ prov.requests }} requêtes — {{ providerTokenLabel(prov) }} — ${{ prov.costUsd }}</span>
+                      <span class="text-muted-foreground">{{ prov.requests }} requêtes — {{ providerTokenLabel(prov) }} — ${{ prov.costUsd }}</span>
                     </div>
-                    <v-progress-linear :model-value="calcPercent(prov.requests, overview.totalQuestions)" color="primary" height="8" rounded />
+                    <UiProgressLinear :model-value="calcPercent(prov.requests, overview.totalQuestions)" color="primary" height="8" rounded />
                   </div>
 
-                  <v-divider class="my-4" />
+                  <UiDivider class="my-4" />
 
-                  <div class="text-subtitle-2 mb-2">Répartition par Modèle</div>
-                  <v-table density="compact" class="bg-transparent">
+                  <div class="text-sm font-medium mb-2">Répartition par Modèle</div>
+                  <UiTable density="compact" class="bg-transparent">
                     <thead>
                       <tr>
                         <th>Modèle</th>
@@ -341,76 +341,76 @@
                         <td>{{ mod.avgLatencyMs }} ms</td>
                       </tr>
                     </tbody>
-                  </v-table>
+                  </UiTable>
                 </div>
-              </v-card-text>
-            </v-card>
-          </v-col>
+              </UiCardText>
+            </UiCard>
+          </UiCol>
 
-          <v-col cols="12" md="6">
-            <v-card class="section-card" variant="flat">
-              <v-card-title class="d-flex align-center justify-space-between">
+          <UiCol cols="12" md="6">
+            <UiCard class="section-card" variant="flat">
+              <UiCardTitle class="flex items-center justify-between">
                 <span>Fiabilité Text-to-SQL & Satisfaction</span>
-                <v-icon icon="mdi-shield-check" color="teal" />
-              </v-card-title>
-              <v-card-text>
-                <v-row class="text-center mb-4">
-                  <v-col cols="4">
+                <UiIcon icon="mdi-shield-check" color="teal" />
+              </UiCardTitle>
+              <UiCardText>
+                <UiRow class="text-center mb-4">
+                  <UiCol cols="4">
                     <div class="metric-box">
-                      <div class="metric-num text-teal">{{ queryAnalytics.sqlValidated }}</div>
+                      <div class="metric-num text-primary">{{ queryAnalytics.sqlValidated }}</div>
                       <div class="metric-label">SQL Validés</div>
                     </div>
-                  </v-col>
-                  <v-col cols="4">
+                  </UiCol>
+                  <UiCol cols="4">
                     <div class="metric-box">
-                      <div class="metric-num text-red">{{ queryAnalytics.sqlErrors }}</div>
+                      <div class="metric-num text-destructive">{{ queryAnalytics.sqlErrors }}</div>
                       <div class="metric-label">Erreurs SQL</div>
                     </div>
-                  </v-col>
-                  <v-col cols="4">
+                  </UiCol>
+                  <UiCol cols="4">
                     <div class="metric-box">
-                      <div class="metric-num text-amber">{{ queryAnalytics.rejectedQueries }}</div>
+                      <div class="metric-num text-amber-600 dark:text-amber-400">{{ queryAnalytics.rejectedQueries }}</div>
                       <div class="metric-label">Rejetés Sécurité</div>
                     </div>
-                  </v-col>
-                </v-row>
+                  </UiCol>
+                </UiRow>
 
-                <v-divider class="my-3" />
+                <UiDivider class="my-3" />
 
-                <div class="d-flex align-center justify-space-between mb-2">
+                <div class="flex items-center justify-between mb-2">
                   <span>Taux de Satisfaction Utilisateur (Feedback)</span>
                   <strong class="text-primary">
                     {{ feedback.total > 0 ? `${feedback.satisfactionRate}%` : "En attente d'évaluations" }}
                   </strong>
                 </div>
-                <v-progress-linear
+                <UiProgressLinear
                   v-if="feedback.total > 0"
                   :model-value="feedback.satisfactionRate"
                   color="teal"
                   height="10"
                   rounded
                 />
-                <div class="d-flex justify-between text-caption text-muted mt-1">
+                <div class="flex justify-between text-xs text-muted-foreground mt-1">
                   <span v-if="feedback.total > 0">
                     {{ feedback.total }} évaluation(s) — {{ feedback.positive }} utile(s), {{ feedback.negative }} non utile(s)
                   </span>
                   <span v-else>Aucune évaluation reçue pour le moment.</span>
                 </div>
-              </v-card-text>
-            </v-card>
-          </v-col>
-        </v-row>
-      </v-window-item>
+              </UiCardText>
+            </UiCard>
+          </UiCol>
+        </UiRow>
+      </UiWindowItem>
 
       <!-- Onglet Historique -->
-      <v-window-item value="history">
-        <v-card class="section-card" variant="flat">
-          <v-card-title class="d-flex align-center justify-space-between">
+      <UiWindowItem value="history">
+        <UiCard class="section-card" variant="flat">
+          <UiCardTitle class="flex items-center justify-between">
             <span>Historique des Traces & Interactions IA</span>
-            <v-chip size="small" variant="tonal" color="primary">{{ history.length }} traces affichées</v-chip>
-          </v-card-title>
-          <v-card-text>
-            <v-table density="compact" fixed-header class="history-table bg-transparent">
+            <UiChip size="small" variant="tonal" color="primary">{{ history.length }} traces affichées</UiChip>
+          </UiCardTitle>
+          <UiCardText>
+            <UiTable density="compact" fixed-header class="history-table bg-transparent">
               <thead>
                 <tr>
                   <th>Trace ID</th>
@@ -425,16 +425,16 @@
               </thead>
               <tbody>
                 <tr v-if="history.length === 0">
-                  <td colspan="8" class="text-center py-6 text-muted">Aucune trace de monitoring enregistrée.</td>
+                  <td colspan="8" class="text-center py-6 text-muted-foreground">Aucune trace de monitoring enregistrée.</td>
                 </tr>
                 <tr v-for="item in history" :key="item.id">
                   <td><code>{{ item.traceId.slice(0, 10) }}...</code></td>
-                  <td><v-chip size="x-small" variant="tonal">{{ item.eventType }}</v-chip></td>
+                  <td><UiChip size="x-small" variant="tonal">{{ item.eventType }}</UiChip></td>
                   <td>{{ providerLabel(item) }} / <code>{{ modelLabel(item) }}</code></td>
                   <td>
-                    <v-chip size="x-small" :color="statusColor(item.status)" variant="tonal">
+                    <UiChip size="x-small" :color="statusColor(item.status)" variant="tonal">
                       {{ item.status }}
-                    </v-chip>
+                    </UiChip>
                   </td>
                   <td>{{ item.responseTimeMs }} ms</td>
                   <td>{{ tokenUsageLabel(item) }}</td>
@@ -442,11 +442,11 @@
                   <td>{{ formatDate(item.createdAt) }}</td>
                 </tr>
               </tbody>
-            </v-table>
-          </v-card-text>
-        </v-card>
-      </v-window-item>
-    </v-window>
+            </UiTable>
+          </UiCardText>
+        </UiCard>
+      </UiWindowItem>
+    </UiWindow>
   </div>
 </template>
 

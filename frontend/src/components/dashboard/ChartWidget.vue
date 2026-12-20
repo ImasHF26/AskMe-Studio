@@ -1,6 +1,6 @@
 <template>
-  <v-sheet
-    class="pa-4 chart-shell"
+  <UiSheet
+    class="p-4 chart-shell"
     :class="{ 'chart-fullscreen': isFullscreen }"
     rounded="xl"
     border
@@ -12,12 +12,12 @@
         <span class="eyebrow">AskMe Visual</span>
         <strong>{{ chartTypeLabel }}</strong>
       </div>
-      <div class="d-flex align-center ga-2">
-        <v-chip v-if="hasForecast" size="x-small" color="purple" variant="flat" prepend-icon="mdi-chart-timeline-variant">
+      <div class="flex items-center gap-2">
+        <UiChip v-if="hasForecast" size="x-small" color="purple" variant="flat" prepend-icon="mdi-chart-timeline-variant">
           Prévision
-        </v-chip>
-        <v-chip size="x-small" color="primary" variant="tonal">{{ rows.length }} lignes</v-chip>
-        <v-btn
+        </UiChip>
+        <UiChip size="x-small" color="primary" variant="tonal">{{ rows.length }} lignes</UiChip>
+        <UiBtn
           :icon="isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'"
           size="x-small"
           variant="text"
@@ -29,17 +29,17 @@
 
     <div v-if="hasTimeHierarchy && chartType !== 'table'" class="time-drill-controls">
       <span>Hiérarchie temporelle :</span>
-      <v-btn size="x-small" variant="text" :disabled="activeTimeLevel === 'year'" @click="rollUpTime('year')">
+      <UiBtn size="x-small" variant="text" :disabled="activeTimeLevel === 'year'" @click="rollUpTime('year')">
         Année
-      </v-btn>
+      </UiBtn>
       <template v-if="drillPath.year">
-        <v-icon icon="mdi-chevron-right" size="14" />
-        <v-btn size="x-small" variant="text" :disabled="activeTimeLevel === 'quarter'" @click="rollUpTime('quarter')">
+        <UiIcon icon="mdi-chevron-right" size="14" />
+        <UiBtn size="x-small" variant="text" :disabled="activeTimeLevel === 'quarter'" @click="rollUpTime('quarter')">
           {{ drillPath.year }}
-        </v-btn>
+        </UiBtn>
       </template>
       <template v-if="drillPath.quarter">
-        <v-icon icon="mdi-chevron-right" size="14" />
+        <UiIcon icon="mdi-chevron-right" size="14" />
         <span>{{ quarterLabel(drillPath.quarter) }}</span>
       </template>
       <span class="drill-hint">Cliquez une année ou un trimestre pour détailler.</span>
@@ -72,7 +72,7 @@
         :style="{ height: `${chartHeight}px`, minHeight: '260px' }"
       />
     </div>
-  </v-sheet>
+  </UiSheet>
 </template>
 
 <script setup lang="ts">

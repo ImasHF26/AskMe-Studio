@@ -7,7 +7,7 @@
             <p class="eyebrow">Mémoire & Sessions</p>
             <h3>Historique des discussions</h3>
           </div>
-          <v-btn icon="mdi-close" variant="text" @click="historyOpen = false" />
+          <UiBtn icon="mdi-close" variant="text" @click="historyOpen = false" />
         </div>
         <QueryHistoryPanel @session-selected="onSessionSelected" />
       </div>
@@ -19,7 +19,7 @@
       @open-history="historyOpen = !historyOpen"
     />
 
-    <v-navigation-drawer
+    <UiNavigationDrawer
       v-model="datasourceDrawer"
       temporary
       :location="drawerLocation"
@@ -32,13 +32,13 @@
             <p class="eyebrow">{{ t('workspace.sourceContext') }}</p>
             <h3>{{ t('workspace.sourceTitle') }}</h3>
           </div>
-          <v-btn icon="mdi-close" variant="text" @click="datasourceDrawer = false" />
+          <UiBtn icon="mdi-close" variant="text" @click="datasourceDrawer = false" />
         </div>
 
         <section class="source-controls">
           <div>
             <p class="control-label">{{ t('workspace.activeSource') }}</p>
-            <v-select
+            <UiSelect
               v-model="selectedDatasourceId"
               :items="datasourceOptions"
               :loading="datasource.loading"
@@ -54,7 +54,7 @@
 
           <div>
             <p class="control-label">{{ t('workspace.providerTitle') }}</p>
-            <v-select
+            <UiSelect
               v-model="selectedTextToSqlProvider"
               :items="copilot.textToSqlProviderItems"
               item-title="label"
@@ -69,17 +69,17 @@
 
         <div class="source-list-header">
           <strong>{{ t('workspace.availableSources') }}</strong>
-          <v-btn size="small" variant="text" prepend-icon="mdi-refresh" :loading="datasource.loading" @click="refreshDatasources">
+          <UiBtn size="small" variant="text" prepend-icon="mdi-refresh" :loading="datasource.loading" @click="refreshDatasources">
             {{ t('history.refresh') }}
-          </v-btn>
+          </UiBtn>
         </div>
 
-        <v-alert v-if="datasource.error" type="error" variant="tonal" density="compact">
+        <UiAlert v-if="datasource.error" type="error" variant="tonal" density="compact">
           {{ datasource.error }}
-        </v-alert>
+        </UiAlert>
 
-        <v-list v-if="datasource.items.length" class="source-list" density="comfortable">
-          <v-list-item
+        <UiList v-if="datasource.items.length" class="source-list" density="comfortable">
+          <UiListItem
             v-for="item in datasource.items"
             :key="item.id"
             :active="item.id === datasource.selectedId"
@@ -87,24 +87,24 @@
             @click="selectDatasource(item.id)"
           >
             <template #prepend>
-              <v-avatar size="34" color="primary" variant="tonal">
-                <v-icon icon="mdi-database-outline" size="18" />
-              </v-avatar>
+              <UiAvatar size="34" color="primary" variant="tonal">
+                <UiIcon icon="mdi-database-outline" size="18" />
+              </UiAvatar>
             </template>
-            <v-list-item-title>{{ item.name }}</v-list-item-title>
-            <v-list-item-subtitle>{{ item.type.toUpperCase() }}</v-list-item-subtitle>
-          </v-list-item>
-        </v-list>
+            <UiListItemTitle>{{ item.name }}</UiListItemTitle>
+            <UiListItemSubtitle>{{ item.type.toUpperCase() }}</UiListItemSubtitle>
+          </UiListItem>
+        </UiList>
 
-        <v-alert v-else type="info" variant="tonal" density="comfortable">
+        <UiAlert v-else type="info" variant="tonal" density="comfortable">
           {{ t('workspace.noSources') }}
-        </v-alert>
+        </UiAlert>
 
-        <v-btn to="/datasources" color="primary" variant="flat" prepend-icon="mdi-database-plus">
+        <UiBtn to="/datasources" color="primary" variant="flat" prepend-icon="mdi-database-plus">
           {{ t('workspace.manageSources') }}
-        </v-btn>
+        </UiBtn>
       </div>
-    </v-navigation-drawer>
+    </UiNavigationDrawer>
   </div>
 </template>
 

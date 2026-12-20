@@ -5,6 +5,7 @@ import App from './App.vue';
 import router from './app/router';
 import { i18n } from './app/i18n';
 import { vuetify } from './app/plugins/vuetify';
+import { registerCompat } from './components/compat';
 import './app/theme/tokens.css';
 import './app/theme/tailwind.css';
 import { useAuthStore } from './stores/auth.store';
@@ -15,6 +16,7 @@ async function bootstrap() {
   const pinia = createPinia();
 
   app.use(pinia).use(i18n).use(vuetify).use(VueGridLayout);
+  registerCompat(app);
 
   const authStore = useAuthStore();
   await authStore.bootstrap();

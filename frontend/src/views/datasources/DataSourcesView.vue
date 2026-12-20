@@ -193,7 +193,7 @@ const steps = computed<StepDefinition[]>(() => {
       label: 'Questions',
       caption: 'Copilot et SQL',
       title: 'Interroger les donnees avec l IA',
-      description: 'Pose une question en langage naturel, verifie le SQL genere et analyse le resultat.',
+      description: 'Posez une question en langage naturel, vérifiez le SQL généré et analysez le résultat.',
       icon: MessageSquareText,
       cta: 'Ouvrir le Workspace',
       requiresDatasource: true,

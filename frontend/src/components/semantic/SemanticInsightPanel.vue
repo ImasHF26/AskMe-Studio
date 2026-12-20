@@ -2,26 +2,26 @@
   <aside class="insight-panel" :class="{ 'insight-panel--open': open }">
     <!-- Toggle handle -->
     <button class="panel-toggle" :title="open ? 'Fermer le panneau' : 'Ouvrir les insights'" @click="$emit('toggle')">
-      <v-icon size="18">{{ open ? 'mdi-chevron-right' : 'mdi-chevron-left' }}</v-icon>
+      <UiIcon size="18">{{ open ? 'mdi-chevron-right' : 'mdi-chevron-left' }}</UiIcon>
     </button>
 
     <template v-if="open">
       <!-- Header -->
       <div class="panel-header">
         <div class="panel-header-left">
-          <v-icon size="20" color="teal">mdi-brain</v-icon>
+          <UiIcon size="20" color="teal">mdi-brain</UiIcon>
           <div>
             <p class="panel-eyebrow">Intelligence Sémantique</p>
             <h3 class="panel-title">{{ sectorLabel }}</h3>
           </div>
         </div>
-        <v-chip v-if="enriching" size="x-small" color="teal" variant="tonal">
-          <v-progress-circular indeterminate size="10" width="2" class="mr-1" />
+        <UiChip v-if="enriching" size="x-small" color="teal" variant="tonal">
+          <UiProgressCircular indeterminate size="10" width="2" class="mr-1" />
           Enrichissement…
-        </v-chip>
-        <v-chip v-else-if="lastProvider" size="x-small" :color="lastProvider.includes('fallback') ? 'amber' : 'teal'" variant="tonal">
+        </UiChip>
+        <UiChip v-else-if="lastProvider" size="x-small" :color="lastProvider.includes('fallback') ? 'amber' : 'teal'" variant="tonal">
           {{ lastProvider.replace('-fallback', '') }}
-        </v-chip>
+        </UiChip>
       </div>
 
       <!-- Tab selector -->
@@ -33,7 +33,7 @@
           :class="{ active: activeTab === tab.key }"
           @click="activeTab = tab.key"
         >
-          <v-icon size="14">{{ tab.icon }}</v-icon>
+          <UiIcon size="14">{{ tab.icon }}</UiIcon>
           {{ tab.label }}
           <span v-if="tab.count" class="tab-badge">{{ tab.count }}</span>
         </button>
@@ -50,13 +50,13 @@
               class="insight-item"
               @click="$emit('use-insight', insight)"
             >
-              <v-icon size="14" color="teal">mdi-lightbulb-outline</v-icon>
+              <UiIcon size="14" color="teal">mdi-lightbulb-outline</UiIcon>
               <span>{{ insight }}</span>
             </li>
           </ul>
         </template>
         <div v-else-if="!enriching" class="panel-empty">
-          <v-icon size="36" color="var(--askme-muted)">mdi-lightbulb-outline</v-icon>
+          <UiIcon size="36" color="var(--askme-muted)">mdi-lightbulb-outline</UiIcon>
           <p>Cliquez sur <strong>Enrichir avec le LLM</strong> pour obtenir des insights sectoriels.</p>
         </div>
       </div>
@@ -76,7 +76,7 @@
                   <code class="suggestion-technical">{{ col.tableTechnicalName }}.{{ col.technicalName }}</code>
                   <strong class="suggestion-name">{{ col.suggestedBusinessName }}</strong>
                 </div>
-                <v-btn
+                <UiBtn
                   size="x-small"
                   color="teal"
                   variant="tonal"
@@ -87,7 +87,7 @@
               </div>
               <p v-if="col.description" class="suggestion-desc">{{ col.description }}</p>
               <div v-if="col.exampleQuestions?.length" class="suggestion-examples">
-                <v-icon size="12">mdi-comment-question-outline</v-icon>
+                <UiIcon size="12">mdi-comment-question-outline</UiIcon>
                 <span v-for="(q, qi) in col.exampleQuestions.slice(0, 2)" :key="qi" class="example-question" @click="$emit('use-insight', q)">
                   {{ q }}
                 </span>
@@ -96,7 +96,7 @@
           </div>
         </template>
         <div v-else-if="!enriching" class="panel-empty">
-          <v-icon size="36" color="var(--askme-muted)">mdi-view-column-outline</v-icon>
+          <UiIcon size="36" color="var(--askme-muted)">mdi-view-column-outline</UiIcon>
           <p>Aucune suggestion de colonne. Lancez l'enrichissement LLM.</p>
         </div>
       </div>
@@ -110,9 +110,9 @@
               <div class="suggestion-card-top">
                 <div class="suggestion-meta">
                   <strong class="suggestion-name">{{ kpi.name }}</strong>
-                  <v-chip size="x-small" :color="formattingColor(kpi.formatting)" variant="tonal">{{ kpi.formatting }}</v-chip>
+                  <UiChip size="x-small" :color="formattingColor(kpi.formatting)" variant="tonal">{{ kpi.formatting }}</UiChip>
                 </div>
-                <v-btn
+                <UiBtn
                   size="x-small"
                   color="teal"
                   variant="tonal"
@@ -124,14 +124,14 @@
               <code class="kpi-formula">{{ kpi.sqlFormula }}</code>
               <p v-if="kpi.description" class="suggestion-desc">{{ kpi.description }}</p>
               <div v-if="kpi.insight" class="kpi-insight">
-                <v-icon size="12" color="amber">mdi-star-four-points-outline</v-icon>
+                <UiIcon size="12" color="amber">mdi-star-four-points-outline</UiIcon>
                 <span>{{ kpi.insight }}</span>
               </div>
             </article>
           </div>
         </template>
         <div v-else-if="!enriching" class="panel-empty">
-          <v-icon size="36" color="var(--askme-muted)">mdi-chart-line</v-icon>
+          <UiIcon size="36" color="var(--askme-muted)">mdi-chart-line</UiIcon>
           <p>Aucun KPI suggéré. Lancez l'enrichissement LLM.</p>
         </div>
       </div>
@@ -144,11 +144,11 @@
             <article v-for="syn in synonymSuggestions" :key="`${syn.term}:${syn.mappedValue}`" class="suggestion-card synonym-suggestion-card">
               <div class="suggestion-card-top">
                 <div class="synonym-pair">
-                  <v-chip size="x-small" color="teal" variant="tonal">{{ syn.term }}</v-chip>
-                  <v-icon size="14">mdi-arrow-right-thin</v-icon>
+                  <UiChip size="x-small" color="teal" variant="tonal">{{ syn.term }}</UiChip>
+                  <UiIcon size="14">mdi-arrow-right-thin</UiIcon>
                   <code class="synonym-target">{{ syn.mappedValue }}</code>
                 </div>
-                <v-btn
+                <UiBtn
                   size="x-small"
                   color="teal"
                   variant="tonal"
@@ -162,14 +162,14 @@
           </div>
         </template>
         <div v-else-if="!enriching" class="panel-empty">
-          <v-icon size="36" color="var(--askme-muted)">mdi-link-variant</v-icon>
+          <UiIcon size="36" color="var(--askme-muted)">mdi-link-variant</UiIcon>
           <p>Aucun synonyme suggéré. Lancez l'enrichissement LLM.</p>
         </div>
       </div>
 
       <!-- Enrich button -->
       <div class="panel-footer">
-        <v-btn
+        <UiBtn
           block
           color="teal"
           variant="tonal"
@@ -179,7 +179,7 @@
           @click="$emit('enrich')"
         >
           Enrichir avec le LLM
-        </v-btn>
+        </UiBtn>
         <p v-if="!canEnrich" class="panel-hint">Générez d'abord une proposition sémantique.</p>
         <p v-else class="panel-hint">Analyse le schéma et suggère des améliorations avec {{ providerLabel }}.</p>
       </div>

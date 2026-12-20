@@ -1,13 +1,13 @@
 <template>
-  <v-card class="pa-4 mb-4" rounded="xl">
-    <h3 class="text-h6 mb-2">Narrative Insight</h3>
+  <UiCard class="p-4 mb-4" rounded="xl">
+    <h3 class="text-lg font-semibold mb-2">Narrative Insight</h3>
 
-    <v-alert v-if="!copilot.result?.narrative" variant="tonal" type="info" density="compact">
+    <UiAlert v-if="!copilot.result?.narrative" variant="tonal" type="info" density="compact">
       Run a query to generate narrative BI insights.
-    </v-alert>
+    </UiAlert>
 
-    <p v-else class="text-body-1">{{ copilot.result.narrative }}</p>
-  </v-card>
+    <p v-else class="text-base">{{ copilot.result.narrative }}</p>
+  </UiCard>
 </template>
 
 <script setup lang="ts">

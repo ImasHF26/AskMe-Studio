@@ -11,17 +11,17 @@
             <p class="eyebrow">Semantic Layer</p>
             <h2>Modélisation Sémantique BI</h2>
             <div class="header-meta">
-              <v-chip v-if="selectedDatasource" size="small" color="teal" variant="tonal" prepend-icon="mdi-database">
+              <UiChip v-if="selectedDatasource" size="small" color="teal" variant="tonal" prepend-icon="mdi-database">
                 {{ selectedDatasource.name }}
-              </v-chip>
-              <v-chip size="small" color="green" variant="tonal" prepend-icon="mdi-table">
+              </UiChip>
+              <UiChip size="small" color="green" variant="tonal" prepend-icon="mdi-table">
                 {{ semantic.layer.tables.length }} tables sauvegardées
-              </v-chip>
+              </UiChip>
             </div>
           </div>
 
           <div class="header-actions">
-            <v-btn
+            <UiBtn
               v-if="fromWorkflow"
               size="small"
               variant="tonal"
@@ -29,8 +29,8 @@
               :to="{ path: '/datasources', query: { step: 'semantic' } }"
             >
               Retour workflow
-            </v-btn>
-            <v-select
+            </UiBtn>
+            <UiSelect
               :model-value="currentDatasourceId"
               :items="datasourceOptions"
               label="Datasource"
@@ -40,7 +40,7 @@
               min-width="240"
               @update:model-value="changeDatasource"
             />
-            <v-btn
+            <UiBtn
               color="teal"
               prepend-icon="mdi-auto-fix"
               :loading="semantic.generating"
@@ -48,36 +48,36 @@
               @click="generateProposal"
             >
               Générer
-            </v-btn>
-            <v-btn
+            </UiBtn>
+            <UiBtn
               variant="tonal"
               prepend-icon="mdi-code-json"
               :disabled="!hasSemanticContent"
               @click="exportSemanticLayerJson"
             >
               Export JSON
-            </v-btn>
-            <v-btn icon="mdi-refresh" variant="tonal" :loading="datasource.loading" @click="reloadDatasources" />
+            </UiBtn>
+            <UiBtn icon="mdi-refresh" variant="tonal" :loading="datasource.loading" @click="reloadDatasources" />
           </div>
         </div>
 
         <!-- ALERTS ───────────────────────────────────────────────── -->
-        <v-alert v-if="!currentDatasourceId" type="info" variant="tonal" class="mb-3">
+        <UiAlert v-if="!currentDatasourceId" type="info" variant="tonal" class="mb-3">
           Sélectionnez une source de données pour commencer.
-        </v-alert>
-        <v-alert v-if="!canManage" type="info" variant="tonal" class="mb-3">
+        </UiAlert>
+        <UiAlert v-if="!canManage" type="info" variant="tonal" class="mb-3">
           Accès en lecture seule (rôle Viewer).
-        </v-alert>
-        <v-alert v-if="semantic.error" type="error" variant="tonal" class="mb-3">
+        </UiAlert>
+        <UiAlert v-if="semantic.error" type="error" variant="tonal" class="mb-3">
           {{ semantic.error }}
-        </v-alert>
+        </UiAlert>
 
         <!-- CONTROL STRIP ────────────────────────────────────────── -->
         <div class="control-strip">
           <div class="control-item">
-            <v-switch v-model="useAI" color="teal" label="Enrichissement IA" density="compact" hide-details inset />
+            <UiSwitch v-model="useAI" color="teal" label="Enrichissement IA" density="compact" hide-details inset />
           </div>
-          <v-select
+          <UiSelect
             v-model="semanticLanguage"
             :items="semanticLanguageOptions"
             label="Langue métier"
@@ -86,7 +86,7 @@
             variant="outlined"
             hide-details
           />
-          <v-select
+          <UiSelect
             v-model="businessSector"
             :items="businessSectorOptions"
             label="Secteur d'activité"
@@ -95,7 +95,7 @@
             variant="outlined"
             hide-details
           />
-          <v-select
+          <UiSelect
             v-model="llmProvider"
             :items="copilot.semanticLlmProviderItems"
             label="Modèle IA"
@@ -107,7 +107,7 @@
           />
           <div class="slider-wrap">
             <span class="slider-label">Échantillon</span>
-            <v-slider
+            <UiSlider
               v-model="sampleSize"
               color="teal"
               :min="25"
@@ -118,12 +118,12 @@
             />
           </div>
           <div class="control-item">
-            <v-switch v-model="overwriteExisting" color="green" label="Regénérer" density="compact" hide-details inset />
+            <UiSwitch v-model="overwriteExisting" color="green" label="Regénérer" density="compact" hide-details inset />
           </div>
         </div>
 
         <!-- PROGRESS ─────────────────────────────────────────────── -->
-        <v-expand-transition>
+        <Transition name="expand">
           <div v-if="semantic.generating" class="progress-panel">
             <div class="progress-steps">
               <div
@@ -133,16 +133,16 @@
                 :class="{ active: idx <= activeProgressStep, done: idx < activeProgressStep }"
               >
                 <div class="progress-step-icon">
-                  <v-icon v-if="idx < activeProgressStep" size="14" color="teal">mdi-check</v-icon>
-                  <v-progress-circular v-else-if="idx === activeProgressStep" indeterminate size="12" width="2" color="teal" />
-                  <v-icon v-else size="14" color="var(--askme-muted)">{{ step.icon }}</v-icon>
+                  <UiIcon v-if="idx < activeProgressStep" size="14" color="teal">mdi-check</UiIcon>
+                  <UiProgressCircular v-else-if="idx === activeProgressStep" indeterminate size="12" width="2" color="teal" />
+                  <UiIcon v-else size="14" color="var(--askme-muted)">{{ step.icon }}</UiIcon>
                 </div>
                 <span>{{ step.label }}</span>
               </div>
             </div>
-            <v-progress-linear :model-value="generationProgress" color="teal" height="4" rounded class="mt-2" />
+            <UiProgressLinear :model-value="generationProgress" color="teal" height="4" rounded class="mt-2" />
           </div>
-        </v-expand-transition>
+        </Transition>
 
         <!-- ═══════════════════════ PROPOSAL MODE ═══════════════════ -->
         <template v-if="proposal">
@@ -152,7 +152,7 @@
               <span class="stat-number">{{ stat.value }}</span>
               <span class="stat-label">{{ stat.label }}</span>
             </div>
-            <v-progress-circular
+            <UiProgressCircular
               :model-value="Math.round(proposal.confidence * 100)"
               color="teal"
               size="52"
@@ -160,7 +160,7 @@
               class="confidence-ring"
             >
               <span class="confidence-text">{{ Math.round(proposal.confidence * 100) }}%</span>
-            </v-progress-circular>
+            </UiProgressCircular>
           </div>
 
           <!-- Workflow trace -->
@@ -171,59 +171,59 @@
                 <h3>Étapes réalisées</h3>
               </div>
               <div class="workflow-chips">
-                <v-chip v-for="chip in workflowSummaryChips" :key="chip.label" size="small" :color="chip.color" variant="tonal">
+                <UiChip v-for="chip in workflowSummaryChips" :key="chip.label" size="small" :color="chip.color" variant="tonal">
                   {{ chip.label }}
-                </v-chip>
+                </UiChip>
               </div>
             </div>
             <div class="workflow-steps">
               <div v-for="step in generationWorkflow" :key="step.key" class="workflow-step">
                 <div class="workflow-step-icon">
-                  <v-icon :icon="step.icon" size="16" />
+                  <UiIcon :icon="step.icon" size="16" />
                 </div>
                 <div class="workflow-step-body">
                   <strong>{{ step.title }}</strong>
                   <p>{{ step.description }}</p>
                 </div>
-                <v-chip size="x-small" color="green" variant="tonal">✓</v-chip>
+                <UiChip size="x-small" color="green" variant="tonal">✓</UiChip>
               </div>
             </div>
           </div>
 
           <!-- TABS ─────────────────────────────────────────────────── -->
-          <v-tabs v-model="activeTab" class="semantic-tabs" color="teal" density="comfortable">
-            <v-tab value="tables" prepend-icon="mdi-table">Tables</v-tab>
-            <v-tab value="columns" prepend-icon="mdi-view-column">
+          <UiTabs v-model="activeTab" class="semantic-tabs" color="teal" density="comfortable">
+            <UiTab value="tables" prepend-icon="mdi-table">Tables</UiTab>
+            <UiTab value="columns" prepend-icon="mdi-view-column">
               Colonnes
-              <v-chip v-if="proposal.columns.length" size="x-small" class="ml-1" color="teal" variant="tonal">
+              <UiChip v-if="proposal.columns.length" size="x-small" class="ml-1" color="teal" variant="tonal">
                 {{ proposal.columns.length }}
-              </v-chip>
-            </v-tab>
-            <v-tab value="kpis" prepend-icon="mdi-chart-line">
+              </UiChip>
+            </UiTab>
+            <UiTab value="kpis" prepend-icon="mdi-chart-line">
               KPIs
-              <v-chip v-if="proposal.kpis.length" size="x-small" class="ml-1" color="green" variant="tonal">
+              <UiChip v-if="proposal.kpis.length" size="x-small" class="ml-1" color="green" variant="tonal">
                 {{ proposal.kpis.length }}
-              </v-chip>
-            </v-tab>
-            <v-tab value="relationships" prepend-icon="mdi-source-branch">Relations</v-tab>
-            <v-tab value="synonyms" prepend-icon="mdi-link-variant">
+              </UiChip>
+            </UiTab>
+            <UiTab value="relationships" prepend-icon="mdi-source-branch">Relations</UiTab>
+            <UiTab value="synonyms" prepend-icon="mdi-link-variant">
               Synonymes
-              <v-chip v-if="proposal.synonyms.length" size="x-small" class="ml-1" color="teal" variant="tonal">
+              <UiChip v-if="proposal.synonyms.length" size="x-small" class="ml-1" color="teal" variant="tonal">
                 {{ proposal.synonyms.length }}
-              </v-chip>
-            </v-tab>
-            <v-tab value="warnings" prepend-icon="mdi-alert-outline">
+              </UiChip>
+            </UiTab>
+            <UiTab value="warnings" prepend-icon="mdi-alert-outline">
               Alertes
-              <v-chip v-if="allWarnings.length" size="x-small" color="amber" class="ml-1">{{ allWarnings.length }}</v-chip>
-            </v-tab>
-          </v-tabs>
+              <UiChip v-if="allWarnings.length" size="x-small" color="amber" class="ml-1">{{ allWarnings.length }}</UiChip>
+            </UiTab>
+          </UiTabs>
 
-          <v-window v-model="activeTab" class="tab-window">
+          <UiWindow v-model="activeTab" class="tab-window">
 
             <!-- ────────── TAB: TABLES ────────── -->
-            <v-window-item value="tables">
+            <UiWindowItem value="tables">
               <div class="tab-toolbar">
-                <v-text-field
+                <UiTextField
                   v-model="tableSearch"
                   prepend-inner-icon="mdi-magnify"
                   placeholder="Filtrer les tables…"
@@ -235,7 +235,7 @@
                 />
               </div>
               <div class="table-surface">
-                <v-table density="comfortable">
+                <UiTable density="comfortable">
                   <thead>
                     <tr>
                       <th>Technique</th>
@@ -250,13 +250,13 @@
                     <tr v-for="table in filteredTables" :key="table.technicalName">
                       <td class="technical">{{ table.technicalName }}</td>
                       <td>
-                        <v-text-field v-model="table.businessName" density="compact" variant="underlined" hide-details />
+                        <UiTextField v-model="table.businessName" density="compact" variant="underlined" hide-details />
                       </td>
                       <td class="wide-cell">
-                        <v-text-field v-model="table.description" density="compact" variant="underlined" hide-details />
+                        <UiTextField v-model="table.description" density="compact" variant="underlined" hide-details />
                       </td>
                       <td>
-                        <v-select
+                        <UiSelect
                           v-model="table.tableType"
                           :items="tableTypes"
                           density="compact"
@@ -269,14 +269,14 @@
                       <td><source-chip :source="table.source" /></td>
                     </tr>
                   </tbody>
-                </v-table>
+                </UiTable>
               </div>
-            </v-window-item>
+            </UiWindowItem>
 
             <!-- ────────── TAB: COLUMNS ────────── -->
-            <v-window-item value="columns">
+            <UiWindowItem value="columns">
               <div class="tab-toolbar">
-                <v-text-field
+                <UiTextField
                   v-model="columnSearch"
                   prepend-inner-icon="mdi-magnify"
                   placeholder="Filtrer les colonnes…"
@@ -286,7 +286,7 @@
                   clearable
                   style="max-width:300px"
                 />
-                <v-select
+                <UiSelect
                   v-model="columnTypeFilter"
                   :items="semanticTypeFilterOptions"
                   label="Type sémantique"
@@ -296,11 +296,11 @@
                   clearable
                   style="max-width:180px"
                 />
-                <v-spacer />
+                <UiSpacer />
                 <span class="tab-count">{{ filteredColumns.length }} colonnes</span>
               </div>
               <div class="table-surface">
-                <v-table density="comfortable">
+                <UiTable density="comfortable">
                   <thead>
                     <tr>
                       <th>Table</th>
@@ -324,17 +324,17 @@
                       <td class="technical">{{ column.technicalName }}</td>
                       <td>
                         <div class="column-name-cell">
-                          <v-text-field v-model="column.businessName" density="compact" variant="underlined" hide-details />
-                          <v-tooltip v-if="getColumnEnrichment(column.technicalName, column.tableTechnicalName)" location="top">
+                          <UiTextField v-model="column.businessName" density="compact" variant="underlined" hide-details />
+                          <UiTooltip v-if="getColumnEnrichment(column.technicalName, column.tableTechnicalName)" location="top">
                             <template #activator="{ props: tipProps }">
-                              <v-icon v-bind="tipProps" size="14" color="teal" class="ml-1">mdi-auto-fix</v-icon>
+                              <UiIcon v-bind="tipProps" size="14" color="teal" class="ml-1">mdi-auto-fix</UiIcon>
                             </template>
                             {{ getColumnEnrichment(column.technicalName, column.tableTechnicalName)?.description }}
-                          </v-tooltip>
+                          </UiTooltip>
                         </div>
                       </td>
                       <td>
-                        <v-select
+                        <UiSelect
                           v-model="column.semanticType"
                           :items="semanticTypeItems"
                           density="compact"
@@ -345,41 +345,41 @@
                           <template #selection="{ item }">
                             <semantic-type-badge :type="column.semanticType" />
                           </template>
-                        </v-select>
+                        </UiSelect>
                       </td>
                       <td><code class="datatype-badge">{{ column.dataType }}</code></td>
                       <td>
-                        <v-icon :color="column.isNullable ? 'amber' : 'green'" size="16">
+                        <UiIcon :color="column.isNullable ? 'amber' : 'green'" size="16">
                           {{ column.isNullable ? 'mdi-circle-half-full' : 'mdi-check-circle-outline' }}
-                        </v-icon>
+                        </UiIcon>
                       </td>
                       <td><confidence-chip :value="column.confidence" /></td>
                       <td>
-                        <v-tooltip v-if="column.warnings?.length" location="top">
+                        <UiTooltip v-if="column.warnings?.length" location="top">
                           <template #activator="{ props: tipProps }">
-                            <v-chip v-bind="tipProps" size="small" color="amber" variant="tonal">
+                            <UiChip v-bind="tipProps" size="small" color="amber" variant="tonal">
                               {{ column.warnings.length }}
-                            </v-chip>
+                            </UiChip>
                           </template>
                           <ul>
                             <li v-for="w in column.warnings" :key="w">{{ w }}</li>
                           </ul>
-                        </v-tooltip>
+                        </UiTooltip>
                       </td>
                     </tr>
                   </tbody>
-                </v-table>
+                </UiTable>
               </div>
-            </v-window-item>
+            </UiWindowItem>
 
             <!-- ────────── TAB: KPIs ────────── -->
-            <v-window-item value="kpis">
+            <UiWindowItem value="kpis">
               <div class="tab-toolbar">
                 <span class="tab-count">{{ proposal.kpis.length }} KPIs</span>
-                <v-spacer />
-                <v-btn size="small" color="teal" variant="tonal" prepend-icon="mdi-plus" @click="addKpi">
+                <UiSpacer />
+                <UiBtn size="small" color="teal" variant="tonal" prepend-icon="mdi-plus" @click="addKpi">
                   Nouveau KPI
-                </v-btn>
+                </UiBtn>
               </div>
               <div class="kpi-grid">
                 <article
@@ -391,16 +391,16 @@
                   <!-- Card header -->
                   <div class="kpi-card-head">
                     <div class="kpi-card-title-row">
-                      <v-icon size="16" :color="isKpiValid(kpi.sqlFormula) ? 'green' : 'red'">
+                      <UiIcon size="16" :color="isKpiValid(kpi.sqlFormula) ? 'green' : 'red'">
                         {{ isKpiValid(kpi.sqlFormula) ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline' }}
-                      </v-icon>
-                      <v-text-field v-model="kpi.name" label="Nom du KPI" density="compact" variant="outlined" hide-details />
+                      </UiIcon>
+                      <UiTextField v-model="kpi.name" label="Nom du KPI" density="compact" variant="outlined" hide-details />
                     </div>
-                    <v-btn icon="mdi-close" size="x-small" variant="text" @click="removeKpi(index)" />
+                    <UiBtn icon="mdi-close" size="x-small" variant="text" @click="removeKpi(index)" />
                   </div>
 
                   <!-- Formula -->
-                  <v-text-field
+                  <UiTextField
                     v-model="kpi.sqlFormula"
                     label="Formule SQL"
                     density="compact"
@@ -410,20 +410,20 @@
                     class="kpi-formula-field"
                   >
                     <template #append-inner>
-                      <v-tooltip location="top" text="SUM(col), AVG(col), COUNT(*), etc.">
+                      <UiTooltip location="top" text="SUM(col), AVG(col), COUNT(*), etc.">
                         <template #activator="{ props: tipProps }">
-                          <v-icon v-bind="tipProps" size="14" color="var(--askme-muted)">mdi-help-circle-outline</v-icon>
+                          <UiIcon v-bind="tipProps" size="14" color="var(--askme-muted)">mdi-help-circle-outline</UiIcon>
                         </template>
-                      </v-tooltip>
+                      </UiTooltip>
                     </template>
-                  </v-text-field>
+                  </UiTextField>
 
                   <!-- Description -->
-                  <v-textarea v-model="kpi.description" label="Description métier" rows="2" density="compact" variant="outlined" />
+                  <UiTextarea v-model="kpi.description" label="Description métier" rows="2" density="compact" variant="outlined" />
 
                   <!-- Footer -->
                   <div class="kpi-card-footer">
-                    <v-select
+                    <UiSelect
                       v-model="kpi.formatting"
                       :items="formattingItems"
                       label="Format"
@@ -432,23 +432,23 @@
                       hide-details
                       style="max-width:160px"
                     />
-                    <v-chip size="x-small" :color="kpi.source === 'ai' ? 'teal' : kpi.source === 'user' ? 'blue' : 'grey'" variant="tonal">
-                      <v-icon start size="10">{{ kpi.source === 'ai' ? 'mdi-brain' : kpi.source === 'user' ? 'mdi-pencil' : 'mdi-cog' }}</v-icon>
+                    <UiChip size="x-small" :color="kpi.source === 'ai' ? 'teal' : kpi.source === 'user' ? 'blue' : 'grey'" variant="tonal">
+                      <UiIcon start size="10">{{ kpi.source === 'ai' ? 'mdi-brain' : kpi.source === 'user' ? 'mdi-pencil' : 'mdi-cog' }}</UiIcon>
                       {{ kpi.source }}
-                    </v-chip>
+                    </UiChip>
                   </div>
                 </article>
 
                 <!-- Add tile -->
                 <button class="add-kpi-tile" type="button" @click="addKpi">
-                  <v-icon size="28" color="teal">mdi-plus-circle-outline</v-icon>
+                  <UiIcon size="28" color="teal">mdi-plus-circle-outline</UiIcon>
                   <span>Ajouter un KPI</span>
                 </button>
               </div>
-            </v-window-item>
+            </UiWindowItem>
 
             <!-- ────────── TAB: RELATIONSHIPS ────────── -->
-            <v-window-item value="relationships">
+            <UiWindowItem value="relationships">
               <div v-if="relationshipsToShow.length" class="relationship-grid">
                 <article
                   v-for="rel in relationshipsToShow"
@@ -460,7 +460,7 @@
                       <p class="eyebrow">Jointure</p>
                       <h3>{{ rel.cardinality }}</h3>
                     </div>
-                    <v-chip size="x-small" color="teal" variant="tonal">{{ rel.joinType.toUpperCase() }}</v-chip>
+                    <UiChip size="x-small" color="teal" variant="tonal">{{ rel.joinType.toUpperCase() }}</UiChip>
                   </div>
                   <div class="relationship-path">
                     <div class="relationship-side">
@@ -468,7 +468,7 @@
                       <strong>{{ tableLabel(rel.fromTableTechnicalName) }}</strong>
                       <code>{{ rel.fromColumnTechnicalName }}</code>
                     </div>
-                    <v-icon size="20" color="var(--askme-muted)">mdi-arrow-right-thin</v-icon>
+                    <UiIcon size="20" color="var(--askme-muted)">mdi-arrow-right-thin</UiIcon>
                     <div class="relationship-side">
                       <small>Vers</small>
                       <strong>{{ tableLabel(rel.toTableTechnicalName) }}</strong>
@@ -476,21 +476,21 @@
                     </div>
                   </div>
                   <div class="relationship-footer">
-                    <v-progress-linear :model-value="Math.round(rel.confidence * 100)" color="teal" height="4" rounded />
+                    <UiProgressLinear :model-value="Math.round(rel.confidence * 100)" color="teal" height="4" rounded />
                     <span>{{ Math.round(rel.confidence * 100) }}% de confiance</span>
                   </div>
                 </article>
               </div>
-              <v-alert v-else type="info" variant="tonal" density="compact">
+              <UiAlert v-else type="info" variant="tonal" density="compact">
                 Aucune relation sémantique détectée.
-              </v-alert>
-            </v-window-item>
+              </UiAlert>
+            </UiWindowItem>
 
             <!-- ────────── TAB: SYNONYMS ────────── -->
-            <v-window-item value="synonyms">
+            <UiWindowItem value="synonyms">
               <!-- Quick-add -->
               <div class="synonym-add-bar">
-                <v-text-field
+                <UiTextField
                   v-model="newSynonym.term"
                   label="Terme ou acronyme"
                   density="compact"
@@ -499,7 +499,7 @@
                   clearable
                   @keyup.enter="addSynonymFromBar"
                 />
-                <v-autocomplete
+                <UiAutocomplete
                   v-model="newSynonym.mappedValue"
                   :items="mappingOptions"
                   label="Valeur mappée"
@@ -509,14 +509,14 @@
                   clearable
                   @keyup.enter="addSynonymFromBar"
                 />
-                <v-btn
+                <UiBtn
                   color="teal"
                   prepend-icon="mdi-plus"
                   :disabled="!newSynonym.term.trim() || !newSynonym.mappedValue"
                   @click="addSynonymFromBar"
                 >
                   Ajouter
-                </v-btn>
+                </UiBtn>
               </div>
 
               <!-- Synonym chips (current) -->
@@ -529,49 +529,49 @@
                     class="synonym-chip-item"
                   >
                     <span class="synonym-chip-term">{{ synonym.term }}</span>
-                    <v-icon size="12" color="var(--askme-muted)">mdi-arrow-right-thin</v-icon>
+                    <UiIcon size="12" color="var(--askme-muted)">mdi-arrow-right-thin</UiIcon>
                     <span class="synonym-chip-target">{{ synonym.mappedValue }}</span>
                     <confidence-chip :value="synonym.confidence" />
                     <source-chip :source="synonym.source" />
-                    <v-btn icon="mdi-close" size="x-small" variant="text" @click="removeSynonym(index)" />
+                    <UiBtn icon="mdi-close" size="x-small" variant="text" @click="removeSynonym(index)" />
                   </div>
                 </div>
               </div>
-            </v-window-item>
+            </UiWindowItem>
 
             <!-- ────────── TAB: WARNINGS ────────── -->
-            <v-window-item value="warnings">
-              <v-alert v-if="!allWarnings.length" type="success" variant="tonal">
+            <UiWindowItem value="warnings">
+              <UiAlert v-if="!allWarnings.length" type="success" variant="tonal">
                 Aucune alerte sur la proposition.
-              </v-alert>
-              <v-list v-else class="warning-list" lines="two">
-                <v-list-item v-for="warning in allWarnings" :key="warning" prepend-icon="mdi-alert-outline">
+              </UiAlert>
+              <UiList v-else class="warning-list" lines="two">
+                <UiListItem v-for="warning in allWarnings" :key="warning" prepend-icon="mdi-alert-outline">
                   {{ warning }}
-                </v-list-item>
-              </v-list>
-            </v-window-item>
-          </v-window>
+                </UiListItem>
+              </UiList>
+            </UiWindowItem>
+          </UiWindow>
 
           <!-- SAVE BAR ──────────────────────────────────────────── -->
           <div class="save-bar">
-            <v-alert v-if="validationErrors.length" type="warning" variant="tonal" density="compact">
+            <UiAlert v-if="validationErrors.length" type="warning" variant="tonal" density="compact">
               {{ validationErrors[0] }}
-            </v-alert>
+            </UiAlert>
             <div class="save-actions">
-              <v-btn v-if="editingSavedLayer" variant="text" prepend-icon="mdi-close" @click="cancelEdit">
+              <UiBtn v-if="editingSavedLayer" variant="text" prepend-icon="mdi-close" @click="cancelEdit">
                 Annuler
-              </v-btn>
-              <v-btn v-else variant="tonal" prepend-icon="mdi-refresh" @click="generateProposal">
+              </UiBtn>
+              <UiBtn v-else variant="tonal" prepend-icon="mdi-refresh" @click="generateProposal">
                 Regénérer
-              </v-btn>
-              <v-btn
+              </UiBtn>
+              <UiBtn
                 color="teal"
                 prepend-icon="mdi-content-save-check"
                 :disabled="Boolean(validationErrors.length) || !canManage"
                 @click="confirmSave = true"
               >
                 Sauvegarder
-              </v-btn>
+              </UiBtn>
             </div>
           </div>
         </template>
@@ -581,12 +581,12 @@
           <div class="saved-layer">
             <!-- Empty state -->
             <div v-if="!semantic.layer.tables.length" class="empty-state">
-              <v-icon size="52" color="teal">mdi-shape-outline</v-icon>
+              <UiIcon size="52" color="teal">mdi-shape-outline</UiIcon>
               <h3>Aucune couche sémantique sauvegardée</h3>
               <p class="empty-hint">Générez automatiquement la modélisation BI à partir de votre schéma de base.</p>
-              <v-btn color="teal" prepend-icon="mdi-auto-fix" size="large" :disabled="!canManage" @click="generateProposal">
+              <UiBtn color="teal" prepend-icon="mdi-auto-fix" size="large" :disabled="!canManage" @click="generateProposal">
                 Générer la couche sémantique
-              </v-btn>
+              </UiBtn>
             </div>
 
             <!-- Saved layer content -->
@@ -595,48 +595,48 @@
                 <div>
                   <h3>Couche sémantique active</h3>
                   <div class="saved-counts">
-                    <v-chip size="small" color="teal" variant="tonal">{{ semantic.layer.tables.length }} tables</v-chip>
-                    <v-chip size="small" color="green" variant="tonal">{{ savedColumnRows.length }} colonnes</v-chip>
-                    <v-chip size="small" color="teal" variant="tonal">{{ semantic.layer.kpis.length }} KPIs</v-chip>
-                    <v-chip size="small" color="green" variant="tonal">{{ semantic.layer.relationships.length }} relations</v-chip>
-                    <v-chip size="small" color="green" variant="tonal">{{ semantic.layer.synonyms.length }} synonymes</v-chip>
+                    <UiChip size="small" color="teal" variant="tonal">{{ semantic.layer.tables.length }} tables</UiChip>
+                    <UiChip size="small" color="green" variant="tonal">{{ savedColumnRows.length }} colonnes</UiChip>
+                    <UiChip size="small" color="teal" variant="tonal">{{ semantic.layer.kpis.length }} KPIs</UiChip>
+                    <UiChip size="small" color="green" variant="tonal">{{ semantic.layer.relationships.length }} relations</UiChip>
+                    <UiChip size="small" color="green" variant="tonal">{{ semantic.layer.synonyms.length }} synonymes</UiChip>
                   </div>
                 </div>
                 <div class="saved-actions">
-                  <v-btn color="teal" variant="tonal" prepend-icon="mdi-pencil-outline" :disabled="!canManage" @click="editSavedLayer">
+                  <UiBtn color="teal" variant="tonal" prepend-icon="mdi-pencil-outline" :disabled="!canManage" @click="editSavedLayer">
                     Modifier
-                  </v-btn>
-                  <v-btn variant="tonal" prepend-icon="mdi-auto-fix" :disabled="!canManage" @click="generateProposal">
+                  </UiBtn>
+                  <UiBtn variant="tonal" prepend-icon="mdi-auto-fix" :disabled="!canManage" @click="generateProposal">
                     Regénérer
-                  </v-btn>
-                  <v-btn color="red" variant="tonal" prepend-icon="mdi-delete-outline" :loading="semantic.deleting" :disabled="!canManage" @click="confirmDelete = true">
+                  </UiBtn>
+                  <UiBtn color="red" variant="tonal" prepend-icon="mdi-delete-outline" :loading="semantic.deleting" :disabled="!canManage" @click="confirmDelete = true">
                     Supprimer
-                  </v-btn>
+                  </UiBtn>
                 </div>
               </div>
 
               <!-- Saved tabs -->
-              <v-tabs v-model="savedActiveTab" class="semantic-tabs saved-tabs" color="teal" density="comfortable">
-                <v-tab value="tables" prepend-icon="mdi-table">Tables</v-tab>
-                <v-tab value="columns" prepend-icon="mdi-view-column">Colonnes</v-tab>
-                <v-tab value="kpis" prepend-icon="mdi-chart-line">KPIs</v-tab>
-                <v-tab value="relationships" prepend-icon="mdi-source-branch">Relations</v-tab>
-                <v-tab value="synonyms" prepend-icon="mdi-link-variant">Synonymes</v-tab>
-              </v-tabs>
+              <UiTabs v-model="savedActiveTab" class="semantic-tabs saved-tabs" color="teal" density="comfortable">
+                <UiTab value="tables" prepend-icon="mdi-table">Tables</UiTab>
+                <UiTab value="columns" prepend-icon="mdi-view-column">Colonnes</UiTab>
+                <UiTab value="kpis" prepend-icon="mdi-chart-line">KPIs</UiTab>
+                <UiTab value="relationships" prepend-icon="mdi-source-branch">Relations</UiTab>
+                <UiTab value="synonyms" prepend-icon="mdi-link-variant">Synonymes</UiTab>
+              </UiTabs>
 
-              <v-window v-model="savedActiveTab" class="tab-window saved-tab-window">
-                <v-window-item value="tables">
-                  <v-expansion-panels>
-                    <v-expansion-panel v-for="table in semantic.layer.tables" :key="table.id">
-                      <v-expansion-panel-title>
-                        <v-icon size="16" class="mr-2" color="teal">{{ table.tableType === 'fact' ? 'mdi-table-star' : 'mdi-table' }}</v-icon>
+              <UiWindow v-model="savedActiveTab" class="tab-window saved-tab-window">
+                <UiWindowItem value="tables">
+                  <UiExpansionPanels>
+                    <UiExpansionPanel v-for="table in semantic.layer.tables" :key="table.id">
+                      <UiExpansionPanelTitle>
+                        <UiIcon size="16" class="mr-2" color="teal">{{ table.tableType === 'fact' ? 'mdi-table-star' : 'mdi-table' }}</UiIcon>
                         {{ table.businessName }}
                         <span class="technical saved-technical-name">{{ table.technicalName }}</span>
-                        <v-chip size="x-small" class="ml-2" color="teal" variant="tonal">{{ table.tableType }}</v-chip>
-                      </v-expansion-panel-title>
-                      <v-expansion-panel-text>
+                        <UiChip size="x-small" class="ml-2" color="teal" variant="tonal">{{ table.tableType }}</UiChip>
+                      </UiExpansionPanelTitle>
+                      <UiExpansionPanelText>
                         <p v-if="table.description" class="saved-description">{{ table.description }}</p>
-                        <v-table density="compact">
+                        <UiTable density="compact">
                           <thead>
                             <tr>
                               <th>Technique</th>
@@ -655,15 +655,15 @@
                               <td>{{ column.isNullable ? 'Oui' : 'Non' }}</td>
                             </tr>
                           </tbody>
-                        </v-table>
-                      </v-expansion-panel-text>
-                    </v-expansion-panel>
-                  </v-expansion-panels>
-                </v-window-item>
+                        </UiTable>
+                      </UiExpansionPanelText>
+                    </UiExpansionPanel>
+                  </UiExpansionPanels>
+                </UiWindowItem>
 
-                <v-window-item value="columns">
+                <UiWindowItem value="columns">
                   <div class="table-surface">
-                    <v-table density="comfortable">
+                    <UiTable density="comfortable">
                       <thead>
                         <tr>
                           <th>Table</th>
@@ -684,25 +684,25 @@
                           <td>{{ column.isNullable ? 'Oui' : 'Non' }}</td>
                         </tr>
                       </tbody>
-                    </v-table>
+                    </UiTable>
                   </div>
-                </v-window-item>
+                </UiWindowItem>
 
-                <v-window-item value="kpis">
+                <UiWindowItem value="kpis">
                   <div v-if="semantic.layer.kpis.length" class="saved-kpi-grid">
                     <article v-for="kpi in semantic.layer.kpis" :key="kpi.id" class="saved-kpi-card">
                       <div class="saved-kpi-head">
                         <strong>{{ kpi.name }}</strong>
-                        <v-chip size="x-small" :color="formattingColor(kpi.formatting)" variant="tonal">{{ kpi.formatting }}</v-chip>
+                        <UiChip size="x-small" :color="formattingColor(kpi.formatting)" variant="tonal">{{ kpi.formatting }}</UiChip>
                       </div>
                       <code class="kpi-formula-display">{{ kpi.sqlFormula }}</code>
                       <p v-if="kpi.description">{{ kpi.description }}</p>
                     </article>
                   </div>
-                  <v-alert v-else type="info" variant="tonal" density="compact">Aucun KPI sauvegardé.</v-alert>
-                </v-window-item>
+                  <UiAlert v-else type="info" variant="tonal" density="compact">Aucun KPI sauvegardé.</UiAlert>
+                </UiWindowItem>
 
-                <v-window-item value="relationships">
+                <UiWindowItem value="relationships">
                   <div v-if="semantic.layer.relationships.length" class="relationship-grid">
                     <article v-for="rel in semantic.layer.relationships" :key="relationshipKey(rel)" class="relationship-card">
                       <div class="relationship-card-head">
@@ -710,7 +710,7 @@
                           <p class="eyebrow">Jointure</p>
                           <h3>{{ rel.cardinality }}</h3>
                         </div>
-                        <v-chip size="x-small" color="teal" variant="tonal">{{ rel.joinType.toUpperCase() }}</v-chip>
+                        <UiChip size="x-small" color="teal" variant="tonal">{{ rel.joinType.toUpperCase() }}</UiChip>
                       </div>
                       <div class="relationship-path">
                         <div class="relationship-side">
@@ -718,7 +718,7 @@
                           <strong>{{ tableLabel(rel.fromTableTechnicalName) }}</strong>
                           <code>{{ rel.fromColumnTechnicalName }}</code>
                         </div>
-                        <v-icon size="20">mdi-arrow-right-thin</v-icon>
+                        <UiIcon size="20">mdi-arrow-right-thin</UiIcon>
                         <div class="relationship-side">
                           <small>Vers</small>
                           <strong>{{ tableLabel(rel.toTableTechnicalName) }}</strong>
@@ -726,25 +726,25 @@
                         </div>
                       </div>
                       <div class="relationship-footer">
-                        <v-progress-linear :model-value="Math.round(rel.confidence * 100)" color="teal" height="4" rounded />
+                        <UiProgressLinear :model-value="Math.round(rel.confidence * 100)" color="teal" height="4" rounded />
                         <span>{{ Math.round(rel.confidence * 100) }}% confidence</span>
                       </div>
                     </article>
                   </div>
-                  <v-alert v-else type="info" variant="tonal" density="compact">Aucune relation sauvegardée.</v-alert>
-                </v-window-item>
+                  <UiAlert v-else type="info" variant="tonal" density="compact">Aucune relation sauvegardée.</UiAlert>
+                </UiWindowItem>
 
-                <v-window-item value="synonyms">
+                <UiWindowItem value="synonyms">
                   <div v-if="semantic.layer.synonyms.length" class="synonym-chip-list saved-synonym-list">
                     <div v-for="syn in semantic.layer.synonyms" :key="syn.id" class="synonym-chip-item">
                       <span class="synonym-chip-term">{{ syn.term }}</span>
-                      <v-icon size="12">mdi-arrow-right-thin</v-icon>
+                      <UiIcon size="12">mdi-arrow-right-thin</UiIcon>
                       <span class="synonym-chip-target">{{ syn.mappedValue }}</span>
                     </div>
                   </div>
-                  <v-alert v-else type="info" variant="tonal" density="compact">Aucun synonyme sauvegardé.</v-alert>
-                </v-window-item>
-              </v-window>
+                  <UiAlert v-else type="info" variant="tonal" density="compact">Aucun synonyme sauvegardé.</UiAlert>
+                </UiWindowItem>
+              </UiWindow>
             </div>
           </div>
         </template>
@@ -774,47 +774,47 @@
     </div>
 
     <!-- ═══ DIALOGS ═══════════════════════════════════════════════════ -->
-    <v-dialog v-model="confirmSave" max-width="460">
-      <v-card class="dialog-card">
-        <v-card-title>Sauvegarder cette couche sémantique ?</v-card-title>
-        <v-card-text>
+    <UiDialog v-model="confirmSave" max-width="460">
+      <UiCard class="dialog-card">
+        <UiCardTitle>Sauvegarder cette couche sémantique ?</UiCardTitle>
+        <UiCardText>
           <div class="confirm-grid">
             <span>{{ proposal?.tables.length || 0 }} tables</span>
             <span>{{ proposal?.columns.length || 0 }} colonnes</span>
             <span>{{ proposal?.kpis.length || 0 }} KPIs</span>
             <span>{{ proposal?.synonyms.length || 0 }} synonymes</span>
           </div>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="confirmSave = false">Annuler</v-btn>
-          <v-btn color="teal" :loading="semantic.saving" @click="saveProposal">Sauvegarder</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+        </UiCardText>
+        <UiCardActions>
+          <UiSpacer />
+          <UiBtn variant="text" @click="confirmSave = false">Annuler</UiBtn>
+          <UiBtn color="teal" :loading="semantic.saving" @click="saveProposal">Sauvegarder</UiBtn>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
 
-    <v-dialog v-model="confirmDelete" max-width="420">
-      <v-card class="dialog-card">
-        <v-card-title>Supprimer la couche sémantique ?</v-card-title>
-        <v-card-text>Cette action supprime toutes les tables, colonnes, KPIs et synonymes de cette source.</v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="confirmDelete = false">Annuler</v-btn>
-          <v-btn color="red" :loading="semantic.deleting" @click="deleteLayer">Supprimer</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <UiDialog v-model="confirmDelete" max-width="420">
+      <UiCard class="dialog-card">
+        <UiCardTitle>Supprimer la couche sémantique ?</UiCardTitle>
+        <UiCardText>Cette action supprime toutes les tables, colonnes, KPIs et synonymes de cette source.</UiCardText>
+        <UiCardActions>
+          <UiSpacer />
+          <UiBtn variant="text" @click="confirmDelete = false">Annuler</UiBtn>
+          <UiBtn color="red" :loading="semantic.deleting" @click="deleteLayer">Supprimer</UiBtn>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
 
     <!-- Snackbar success -->
-    <v-snackbar v-model="success" color="green" timeout="2800">
+    <UiSnackbar v-model="success" color="green" timeout="2800">
       {{ successMessage }}
-    </v-snackbar>
+    </UiSnackbar>
 
     <!-- Snackbar enrichissement -->
-    <v-snackbar v-model="enrichSuccess" color="teal" timeout="3200">
-      <v-icon start>mdi-auto-fix</v-icon>
+    <UiSnackbar v-model="enrichSuccess" color="teal" timeout="3200">
+      <UiIcon start>mdi-auto-fix</UiIcon>
       {{ enrichSuccessMessage }}
-    </v-snackbar>
+    </UiSnackbar>
   </section>
 </template>
 

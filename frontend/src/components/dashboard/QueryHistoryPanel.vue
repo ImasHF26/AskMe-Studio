@@ -1,11 +1,11 @@
 <template>
-  <v-card class="pa-3 mb-2 history-card" rounded="xl" border elevation="0">
-    <div class="d-flex align-center justify-space-between mb-2">
-      <h3 class="text-subtitle-1 font-weight-bold d-flex align-center ga-2">
-        <v-icon icon="mdi-history" color="primary" size="20" />
+  <UiCard class="p-3 mb-2 history-card" rounded="xl" border elevation="0">
+    <div class="flex items-center justify-between mb-2">
+      <h3 class="text-base font-medium font-bold flex items-center gap-2">
+        <UiIcon icon="mdi-history" color="primary" size="20" />
         Historique & Sessions
       </h3>
-      <v-btn
+      <UiBtn
         size="x-small"
         variant="text"
         icon="mdi-refresh"
@@ -15,28 +15,28 @@
       />
     </div>
 
-    <v-tabs v-model="activeTab" density="compact" color="primary" class="mb-3 history-tabs">
-      <v-tab value="sessions" class="text-caption font-weight-bold">
-        <v-icon icon="mdi-chat-processing-outline" size="16" class="mr-1" />
+    <UiTabs v-model="activeTab" density="compact" color="primary" class="mb-3 history-tabs">
+      <UiTab value="sessions" class="text-xs font-bold">
+        <UiIcon icon="mdi-chat-processing-outline" size="16" class="mr-1" />
         Conversations
-        <v-chip size="x-small" color="primary" variant="flat" class="ml-1">
+        <UiChip size="x-small" color="primary" variant="flat" class="ml-1">
           {{ copilot.sessions.length }}
-        </v-chip>
-      </v-tab>
-      <v-tab value="queries" class="text-caption font-weight-bold">
-        <v-icon icon="mdi-code-braces" size="16" class="mr-1" />
+        </UiChip>
+      </UiTab>
+      <UiTab value="queries" class="text-xs font-bold">
+        <UiIcon icon="mdi-code-braces" size="16" class="mr-1" />
         Requêtes SQL
-        <v-chip v-if="copilot.history.length" size="x-small" variant="tonal" class="ml-1">
+        <UiChip v-if="copilot.history.length" size="x-small" variant="tonal" class="ml-1">
           {{ copilot.history.length }}
-        </v-chip>
-      </v-tab>
-    </v-tabs>
+        </UiChip>
+      </UiTab>
+    </UiTabs>
 
-    <v-window v-model="activeTab">
+    <UiWindow v-model="activeTab">
       <!-- Onglet Sessions -->
-      <v-window-item value="sessions">
-        <div class="d-flex align-center justify-space-between mb-3">
-          <v-btn
+      <UiWindowItem value="sessions">
+        <div class="flex items-center justify-between mb-3">
+          <UiBtn
             size="small"
             variant="tonal"
             color="primary"
@@ -46,26 +46,26 @@
             @click="handleNewSession"
           >
             Nouvelle discussion
-          </v-btn>
+          </UiBtn>
         </div>
 
-        <v-alert v-if="copilot.sessionsError" type="error" variant="tonal" density="compact" class="mb-3">
+        <UiAlert v-if="copilot.sessionsError" type="error" variant="tonal" density="compact" class="mb-3">
           {{ copilot.sessionsError }}
-        </v-alert>
+        </UiAlert>
 
         <div v-if="copilot.loadingSessions && !copilot.sessions.length" class="text-center py-6">
-          <v-progress-circular indeterminate color="primary" size="28" class="mb-2" />
-          <p class="text-caption text-muted">Chargement des sessions...</p>
+          <UiProgressCircular indeterminate color="primary" size="28" class="mb-2" />
+          <p class="text-xs text-muted-foreground">Chargement des sessions...</p>
         </div>
 
-        <div v-else-if="!copilot.sessions.length" class="text-center py-6 text-muted">
-          <v-icon icon="mdi-chat-outline" size="40" class="mb-2 opacity-50" />
-          <p class="text-body-2 font-weight-medium">Aucune session enregistrée</p>
-          <p class="text-caption">Vos conversations s'afficheront ici automatiquement.</p>
+        <div v-else-if="!copilot.sessions.length" class="text-center py-6 text-muted-foreground">
+          <UiIcon icon="mdi-chat-outline" size="40" class="mb-2 opacity-50" />
+          <p class="text-sm font-medium">Aucune session enregistrée</p>
+          <p class="text-xs">Vos conversations s'afficheront ici automatiquement.</p>
         </div>
 
-        <v-list v-else lines="two" class="sessions-list pa-0" bg-color="transparent">
-          <v-list-item
+        <UiList v-else lines="two" class="sessions-list p-0" bg-color="transparent">
+          <UiListItem
             v-for="session in copilot.sessions"
             :key="session.id"
             :active="session.id === copilot.currentSessionId"
@@ -75,22 +75,22 @@
             @click="handleSelectSession(session.id)"
           >
             <template #prepend>
-              <v-icon
+              <UiIcon
                 :icon="session.id === copilot.currentSessionId ? 'mdi-chat-processing' : 'mdi-chat-outline'"
                 :color="session.id === copilot.currentSessionId ? 'primary' : undefined"
                 size="20"
               />
             </template>
 
-            <v-list-item-title class="font-weight-medium text-truncate session-title">
+            <UiListItemTitle class="font-medium truncate session-title">
               {{ session.title || 'Discussion sans titre' }}
-            </v-list-item-title>
+            </UiListItemTitle>
 
-            <v-list-item-subtitle class="d-flex align-center ga-1 mt-1 text-caption">
+            <UiListItemSubtitle class="flex items-center gap-1 mt-1 text-xs">
               <span>{{ formatDate(session.updatedAt) }}</span>
               <span>•</span>
               <span>{{ session.messageCount }} msg</span>
-              <v-chip
+              <UiChip
                 v-if="session.id === copilot.currentSessionId"
                 size="x-small"
                 color="primary"
@@ -98,11 +98,11 @@
                 class="ml-auto"
               >
                 En cours
-              </v-chip>
-            </v-list-item-subtitle>
+              </UiChip>
+            </UiListItemSubtitle>
 
             <template #append>
-              <v-btn
+              <UiBtn
                 icon="mdi-trash-can-outline"
                 size="x-small"
                 variant="text"
@@ -111,23 +111,23 @@
                 @click.stop="copilot.deleteSession(session.id)"
               />
             </template>
-          </v-list-item>
-        </v-list>
-      </v-window-item>
+          </UiListItem>
+        </UiList>
+      </UiWindowItem>
 
       <!-- Onglet Requêtes SQL -->
-      <v-window-item value="queries">
-        <v-alert v-if="copilot.historyError" type="error" variant="tonal" density="compact" class="mb-3">
+      <UiWindowItem value="queries">
+        <UiAlert v-if="copilot.historyError" type="error" variant="tonal" density="compact" class="mb-3">
           {{ copilot.historyError }}
-        </v-alert>
+        </UiAlert>
 
         <div v-if="copilot.loadingHistory && !copilot.history.length" class="text-center py-6">
-          <v-progress-circular indeterminate color="primary" size="28" class="mb-2" />
-          <p class="text-caption text-muted">Chargement des requêtes...</p>
+          <UiProgressCircular indeterminate color="primary" size="28" class="mb-2" />
+          <p class="text-xs text-muted-foreground">Chargement des requêtes...</p>
         </div>
 
-        <v-list v-else-if="copilot.history.length" lines="three" border rounded="lg" class="pa-0">
-          <v-list-item
+        <UiList v-else-if="copilot.history.length" lines="three" border rounded="lg" class="p-0">
+          <UiListItem
             v-for="item in copilot.history"
             :key="item.id"
             :title="item.question"
@@ -135,18 +135,18 @@
             class="query-item"
           >
             <template #append>
-              <v-chip size="x-small" variant="tonal">{{ t('history.sql') }}</v-chip>
+              <UiChip size="x-small" variant="tonal">{{ t('history.sql') }}</UiChip>
             </template>
-            <div class="text-caption mt-1 sql-preview">{{ item.sql }}</div>
-          </v-list-item>
-        </v-list>
+            <div class="text-xs mt-1 sql-preview">{{ item.sql }}</div>
+          </UiListItem>
+        </UiList>
 
-        <v-alert v-else type="info" variant="tonal" density="compact">
+        <UiAlert v-else type="info" variant="tonal" density="compact">
           {{ t('history.empty') }}
-        </v-alert>
-      </v-window-item>
-    </v-window>
-  </v-card>
+        </UiAlert>
+      </UiWindowItem>
+    </UiWindow>
+  </UiCard>
 </template>
 
 <script setup lang="ts">
@@ -235,7 +235,4 @@ const formatDate = (value: string) => {
   font-family: monospace;
 }
 
-.text-muted {
-  color: var(--askme-muted);
-}
 </style>

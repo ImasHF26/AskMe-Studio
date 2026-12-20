@@ -1,22 +1,22 @@
 <template>
-  <v-card class="pa-4 mb-4 query-panel" rounded="lg">
-    <div class="d-flex align-center justify-space-between mb-2">
-      <h3 class="text-h6">Generated Query</h3>
-      <v-chip size="small" color="blue" variant="tonal">
+  <UiCard class="p-4 mb-4 query-panel" rounded="lg">
+    <div class="flex items-center justify-between mb-2">
+      <h3 class="text-lg font-semibold">Generated Query</h3>
+      <UiChip size="small" color="blue" variant="tonal">
         Confidence: {{ Math.round(copilot.confidence * 100) || 0 }}%
-      </v-chip>
+      </UiChip>
     </div>
 
-    <v-alert v-if="!copilot.generatedSql" variant="tonal" type="info" density="compact" class="mb-3">
+    <UiAlert v-if="!copilot.generatedSql" variant="tonal" type="info" density="compact" class="mb-3">
       Run a question to generate SQL preview.
-    </v-alert>
+    </UiAlert>
 
     <pre v-else class="query-block">{{ copilot.generatedSql }}</pre>
 
-    <v-alert v-if="copilot.reasoning" variant="tonal" type="success" density="compact">
+    <UiAlert v-if="copilot.reasoning" variant="tonal" type="success" density="compact">
       {{ copilot.reasoning }}
-    </v-alert>
-  </v-card>
+    </UiAlert>
+  </UiCard>
 </template>
 
 <script setup lang="ts">

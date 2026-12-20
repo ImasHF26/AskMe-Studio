@@ -17,10 +17,10 @@
           :title="t('chat.attachFile')"
           @click="openFilePicker"
         >
-          <v-icon icon="mdi-paperclip" size="20" />
+          <UiIcon icon="mdi-paperclip" size="20" />
         </button>
 
-        <v-textarea
+        <UiTextarea
           :model-value="modelValue"
           class="composer-input"
           :placeholder="activePlaceholder"
@@ -58,7 +58,7 @@
             :title="t('chat.openDatasource')"
             @click="emit('open-datasource')"
           >
-            <v-icon icon="mdi-database-cog" size="18" />
+            <UiIcon icon="mdi-database-cog" size="18" />
             <span>{{ datasourceLabel }}</span>
           </button>
 
@@ -70,7 +70,7 @@
             :title="t('chat.clearQuestion')"
             @click="clear"
           >
-            <v-icon icon="mdi-broom" size="18" />
+            <UiIcon icon="mdi-broom" size="18" />
           </button>
         </div>
 
@@ -79,7 +79,7 @@
           <small>{{ t('chat.send') }}</small>
         </div>
 
-        <v-btn
+        <UiBtn
           class="send-button"
           type="submit"
           icon
@@ -87,8 +87,8 @@
           :disabled="disabled || !hasText"
           :aria-label="t('chat.sendQuestion')"
         >
-          <v-icon icon="mdi-arrow-up" size="22" />
-        </v-btn>
+          <UiIcon icon="mdi-arrow-up" size="22" />
+        </UiBtn>
       </div>
     </form>
 
@@ -100,7 +100,7 @@
         :disabled="disabled || loading"
         @click="useSuggestion(suggestion)"
       >
-        <v-icon icon="mdi-sparkles" size="16" />
+        <UiIcon icon="mdi-sparkles" size="16" />
         <span>{{ suggestion }}</span>
       </button>
     </div>

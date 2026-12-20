@@ -6,7 +6,7 @@
         <p>Créez, gérez et ouvrez vos dashboards.</p>
       </div>
       <div class="header-actions">
-        <v-text-field
+        <UiTextField
           v-model="quickFilter"
           prepend-inner-icon="mdi-magnify"
           label="Rechercher"
@@ -14,34 +14,34 @@
           density="compact"
           hide-details
         />
-        <v-btn color="primary" size="small" prepend-icon="mdi-plus" @click="openCreateDialog">Nouveau dashboard</v-btn>
+        <UiBtn color="primary" size="small" prepend-icon="mdi-plus" @click="openCreateDialog">Nouveau dashboard</UiBtn>
       </div>
     </div>
 
     <div class="manager-toolbar premium-panel">
       <div class="selection-summary">
-        <v-chip v-if="selectedDashboard" size="small" color="primary" variant="tonal" prepend-icon="mdi-view-dashboard">
+        <UiChip v-if="selectedDashboard" size="small" color="primary" variant="tonal" prepend-icon="mdi-view-dashboard">
         {{ selectedDashboard.name }}
-        </v-chip>
-        <v-chip v-if="selectedDashboard" size="small" color="primary" variant="tonal" prepend-icon="mdi-database">
+        </UiChip>
+        <UiChip v-if="selectedDashboard" size="small" color="primary" variant="tonal" prepend-icon="mdi-database">
           {{ datasourceName(selectedDashboard.datasourceId) }}
-        </v-chip>
+        </UiChip>
         <span v-else>Sélectionnez un dashboard pour agir dessus.</span>
       </div>
-      <v-spacer />
-      <v-btn color="primary" size="small" :disabled="!selectedDashboard" prepend-icon="mdi-open-in-new" @click="openBuilder">
+      <UiSpacer />
+      <UiBtn color="primary" size="small" :disabled="!selectedDashboard" prepend-icon="mdi-open-in-new" @click="openBuilder">
         Ouvrir Builder
-      </v-btn>
-      <v-btn size="small" variant="tonal" :disabled="!selectedDashboard" prepend-icon="mdi-presentation-play" @click="openViewer">
+      </UiBtn>
+      <UiBtn size="small" variant="tonal" :disabled="!selectedDashboard" prepend-icon="mdi-presentation-play" @click="openViewer">
         Visualiser
-      </v-btn>
-      <v-btn size="small" variant="text" :disabled="!selectedDashboard" prepend-icon="mdi-pencil" @click="openEditDialog">
+      </UiBtn>
+      <UiBtn size="small" variant="text" :disabled="!selectedDashboard" prepend-icon="mdi-pencil" @click="openEditDialog">
         Modifier
-      </v-btn>
-      <v-btn size="small" variant="text" :loading="dashboard.loading" prepend-icon="mdi-refresh" @click="reload">Rafraîchir</v-btn>
-      <v-btn size="small" color="red-lighten-1" variant="text" :disabled="!selectedDashboard" prepend-icon="mdi-delete" @click="deleteSelected">
+      </UiBtn>
+      <UiBtn size="small" variant="text" :loading="dashboard.loading" prepend-icon="mdi-refresh" @click="reload">Rafraîchir</UiBtn>
+      <UiBtn size="small" color="red-lighten-1" variant="text" :disabled="!selectedDashboard" prepend-icon="mdi-delete" @click="deleteSelected">
         Supprimer
-      </v-btn>
+      </UiBtn>
     </div>
 
     <div class="grid-shell ag-theme-quartz premium-panel" :class="{ 'dark-grid': isDark }">
@@ -62,23 +62,23 @@
       />
     </div>
 
-    <v-dialog v-model="dialogOpen" max-width="720">
-      <v-card class="dashboard-dialog">
+    <UiDialog v-model="dialogOpen" max-width="720">
+      <UiCard class="dashboard-dialog">
         <div class="dialog-head">
           <div>
             <span class="eyebrow">{{ dialogMode === 'create' ? 'Nouveau tableau de bord' : 'Modifier tableau de bord' }}</span>
             <h3>{{ dialogMode === 'create' ? 'Créer un tableau de bord' : 'Modifier le tableau de bord' }}</h3>
           </div>
-          <v-btn icon="mdi-close" variant="text" @click="dialogOpen = false" />
+          <UiBtn icon="mdi-close" variant="text" @click="dialogOpen = false" />
         </div>
 
-        <v-card-text class="dialog-body">
-          <v-alert v-if="dashboard.error" type="error" variant="tonal" density="compact">
+        <UiCardText class="dialog-body">
+          <UiAlert v-if="dashboard.error" type="error" variant="tonal" density="compact">
             {{ dashboard.error }}
-          </v-alert>
-          <v-text-field v-model="form.name" label="Nom du tableau de bord" variant="outlined" density="comfortable" />
-          <v-textarea v-model="form.description" label="Description" variant="outlined" density="comfortable" rows="3" />
-          <v-select
+          </UiAlert>
+          <UiTextField v-model="form.name" label="Nom du tableau de bord" variant="outlined" density="comfortable" />
+          <UiTextarea v-model="form.description" label="Description" variant="outlined" density="comfortable" rows="3" />
+          <UiSelect
             v-model="form.datasourceId"
             :items="datasourceOptions"
             label="Datasource"
@@ -87,27 +87,27 @@
             :disabled="dialogMode === 'edit'"
             :loading="datasource.loading"
           />
-          <v-alert type="info" variant="tonal" density="compact">
+          <UiAlert type="info" variant="tonal" density="compact">
             Le dashboard est créé vide. Les widgets et leurs données seront sauvegardés après validation dans le builder.
-          </v-alert>
-        </v-card-text>
+          </UiAlert>
+        </UiCardText>
 
-        <v-card-actions class="px-5 pb-5">
-          <v-spacer />
-          <v-btn variant="text" @click="dialogOpen = false">Annuler</v-btn>
-          <v-btn color="primary" :loading="dashboard.saving" :disabled="!canSave" @click="saveDashboard">
+        <UiCardActions class="px-5 pb-5">
+          <UiSpacer />
+          <UiBtn variant="text" @click="dialogOpen = false">Annuler</UiBtn>
+          <UiBtn color="primary" :loading="dashboard.saving" :disabled="!canSave" @click="saveDashboard">
             {{ dialogMode === 'create' ? 'Créer' : 'Enregistrer' }}
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+          </UiBtn>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { useTheme } from 'vuetify';
+import { themeMode } from '@/composables/useAppTheme';
 import { AgGridVue } from 'ag-grid-vue3';
 import type { CellClickedEvent, ColDef, ICellRendererParams, RowClickedEvent } from 'ag-grid-community';
 import 'ag-grid-community/styles/ag-grid.css';
@@ -117,7 +117,6 @@ import { useDatasourceStore } from '../../stores/datasource.store';
 import type { Dashboard } from '../../types';
 
 const router = useRouter();
-const theme = useTheme();
 const dashboard = useDashboardStore();
 const datasource = useDatasourceStore();
 
@@ -132,7 +131,7 @@ const form = reactive({
   datasourceId: ''
 });
 
-const isDark = computed(() => theme.global.current.value.dark);
+const isDark = computed(() => themeMode.value === 'dark');
 const canSave = computed(() => Boolean(form.name.trim() && form.datasourceId));
 
 const datasourceOptions = computed(() =>

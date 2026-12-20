@@ -9,23 +9,23 @@
         </p>
       </div>
       <div class="header-actions">
-        <v-btn prepend-icon="mdi-refresh" variant="tonal" size="small" :loading="loading" @click="load">Actualiser</v-btn>
-        <v-btn prepend-icon="mdi-plus" color="primary" size="small" @click="openProvider()">Nouveau fournisseur</v-btn>
+        <UiBtn prepend-icon="mdi-refresh" variant="tonal" size="small" :loading="loading" @click="load">Actualiser</UiBtn>
+        <UiBtn prepend-icon="mdi-plus" color="primary" size="small" @click="openProvider()">Nouveau fournisseur</UiBtn>
       </div>
     </div>
 
-    <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="error = ''">
+    <UiAlert v-if="error" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="error = ''">
       {{ error }}
-    </v-alert>
-    <v-alert v-if="notice" type="success" variant="tonal" density="compact" class="mb-4" closable @click:close="notice = ''">
+    </UiAlert>
+    <UiAlert v-if="notice" type="success" variant="tonal" density="compact" class="mb-4" closable @click:close="notice = ''">
       {{ notice }}
-    </v-alert>
+    </UiAlert>
 
     <!-- Modèles par défaut -->
-    <v-card class="panel-card mb-6" variant="flat">
-      <v-card-title class="text-subtitle-1">Modèles par défaut</v-card-title>
-      <v-card-text class="defaults-grid">
-        <v-select
+    <UiCard class="panel-card mb-6" variant="flat">
+      <UiCardTitle class="text-base font-medium">Modèles par défaut</UiCardTitle>
+      <UiCardText class="defaults-grid">
+        <UiSelect
           v-for="purpose in purposes"
           :key="purpose.value"
           :model-value="defaultFor(purpose.value)"
@@ -37,25 +37,25 @@
           :disabled="busy"
           @update:model-value="(id) => id && setDefault(String(id), purpose.value)"
         />
-      </v-card-text>
-    </v-card>
+      </UiCardText>
+    </UiCard>
 
     <!-- Fournisseurs -->
-    <v-card v-for="provider in providers" :key="provider.id" class="panel-card mb-4" variant="flat">
+    <UiCard v-for="provider in providers" :key="provider.id" class="panel-card mb-4" variant="flat">
       <div class="provider-head">
         <div class="provider-title">
-          <v-icon :icon="provider.kind === 'ollama' ? 'mdi-llama' : 'mdi-api'" size="20" class="mr-2" />
+          <UiIcon :icon="provider.kind === 'ollama' ? 'mdi-llama' : 'mdi-api'" size="20" class="mr-2" />
           <strong>{{ provider.name }}</strong>
-          <v-chip size="x-small" variant="tonal" class="ml-2">{{ provider.kind === 'ollama' ? 'Ollama natif' : 'Compatible OpenAI' }}</v-chip>
-          <v-chip v-if="provider.coolingDownUntil" size="x-small" color="warning" variant="tonal" class="ml-2" :title="provider.lastError || ''">
+          <UiChip size="x-small" variant="tonal" class="ml-2">{{ provider.kind === 'ollama' ? 'Ollama natif' : 'Compatible OpenAI' }}</UiChip>
+          <UiChip v-if="provider.coolingDownUntil" size="x-small" color="warning" variant="tonal" class="ml-2" :title="provider.lastError || ''">
             En pause jusqu'à {{ formatTime(provider.coolingDownUntil) }}
-          </v-chip>
-          <v-chip v-else-if="provider.lastError" size="x-small" color="error" variant="tonal" class="ml-2" :title="provider.lastError">
+          </UiChip>
+          <UiChip v-else-if="provider.lastError" size="x-small" color="error" variant="tonal" class="ml-2" :title="provider.lastError">
             Dernière erreur
-          </v-chip>
+          </UiChip>
         </div>
         <div class="provider-actions">
-          <v-switch
+          <UiSwitch
             :model-value="provider.enabled"
             color="primary"
             density="compact"
@@ -65,14 +65,14 @@
             :disabled="busy"
             @update:model-value="(enabled) => saveProvider(provider.id, { enabled: Boolean(enabled) })"
           />
-          <v-btn size="small" variant="tonal" prepend-icon="mdi-lan-connect" :loading="testing === provider.id" @click="testProvider(provider)">
+          <UiBtn size="small" variant="tonal" prepend-icon="mdi-lan-connect" :loading="testing === provider.id" @click="testProvider(provider)">
             Tester
-          </v-btn>
-          <v-btn size="small" variant="tonal" prepend-icon="mdi-sync" :loading="syncing === provider.id" @click="openSync(provider)">
+          </UiBtn>
+          <UiBtn size="small" variant="tonal" prepend-icon="mdi-sync" :loading="syncing === provider.id" @click="openSync(provider)">
             Synchroniser
-          </v-btn>
-          <v-btn icon="mdi-pencil-outline" size="small" variant="text" :aria-label="`Modifier ${provider.name}`" @click="openProvider(provider)" />
-          <v-btn
+          </UiBtn>
+          <UiBtn icon="mdi-pencil-outline" size="small" variant="text" :aria-label="`Modifier ${provider.name}`" @click="openProvider(provider)" />
+          <UiBtn
             icon="mdi-delete-outline"
             size="small"
             variant="text"
@@ -87,7 +87,7 @@
         {{ provider.hasApiKey ? `clé ${provider.apiKeyHint}` : 'sans clé' }}
       </div>
 
-      <v-table density="compact" class="models-table">
+      <UiTable density="compact" class="models-table">
         <thead>
           <tr>
             <th>Modèle</th>
@@ -107,7 +107,7 @@
               </div>
             </td>
             <td>
-              <v-select
+              <UiSelect
                 :model-value="model.purposes"
                 :items="purposes"
                 multiple
@@ -122,7 +122,7 @@
               />
             </td>
             <td class="price-cell">
-              <v-text-field
+              <UiTextField
                 :model-value="model.inputPricePerMillion ?? ''"
                 type="number"
                 min="0"
@@ -134,7 +134,7 @@
                 :aria-label="`Prix entrée de ${model.model}`"
                 @change="(e: Event) => saveModel(model.id, { inputPricePerMillion: toPrice(e) })"
               />
-              <v-text-field
+              <UiTextField
                 :model-value="model.outputPricePerMillion ?? ''"
                 type="number"
                 min="0"
@@ -148,7 +148,7 @@
               />
             </td>
             <td>
-              <v-switch
+              <UiSwitch
                 :model-value="model.enabled"
                 color="primary"
                 density="compact"
@@ -160,7 +160,7 @@
               />
             </td>
             <td class="text-right">
-              <v-btn
+              <UiBtn
                 icon="mdi-delete-outline"
                 size="small"
                 variant="text"
@@ -171,18 +171,18 @@
             </td>
           </tr>
           <tr v-if="!modelsOf(provider.id).length">
-            <td colspan="5" class="text-center text-medium-emphasis py-3">Aucun modèle : utilisez « Synchroniser ».</td>
+            <td colspan="5" class="text-center text-muted-foreground py-3">Aucun modèle : utilisez « Synchroniser ».</td>
           </tr>
         </tbody>
-      </v-table>
-    </v-card>
+      </UiTable>
+    </UiCard>
 
     <!-- Fournisseur : création / modification -->
-    <v-dialog v-model="providerOpen" max-width="520">
-      <v-card :title="editingId ? `Modifier ${providerDraft.name}` : 'Nouveau fournisseur'">
-        <v-card-text>
-          <v-text-field v-model="providerDraft.name" label="Nom" />
-          <v-select
+    <UiDialog v-model="providerOpen" max-width="520">
+      <UiCard :title="editingId ? `Modifier ${providerDraft.name}` : 'Nouveau fournisseur'">
+        <UiCardText>
+          <UiTextField v-model="providerDraft.name" label="Nom" />
+          <UiSelect
             v-model="providerDraft.kind"
             :items="[
               { title: 'Compatible OpenAI (Groq, OpenRouter, Mistral…)', value: 'openai' },
@@ -190,13 +190,13 @@
             ]"
             label="Protocole"
           />
-          <v-text-field
+          <UiTextField
             v-model="providerDraft.baseUrl"
             label="URL de base"
             :hint="providerDraft.kind === 'ollama' ? 'ex. http://ollama:11434 ou https://ollama.com' : 'ex. https://api.groq.com/openai/v1'"
             persistent-hint
           />
-          <v-text-field
+          <UiTextField
             v-model="providerDraft.apiKey"
             label="Clé API"
             type="password"
@@ -205,28 +205,28 @@
             persistent-hint
             class="mt-2"
           />
-          <v-checkbox v-if="editingId && editingHasKey" v-model="removeKey" label="Supprimer la clé enregistrée" density="compact" hide-details />
-          <div class="d-flex ga-3 mt-2">
-            <v-text-field v-model.number="providerDraft.priority" type="number" label="Priorité (1 = en premier)" />
-            <v-text-field v-model.number="providerDraft.timeoutSeconds" type="number" label="Délai max (s)" />
+          <UiCheckbox v-if="editingId && editingHasKey" v-model="removeKey" label="Supprimer la clé enregistrée" density="compact" hide-details />
+          <div class="flex gap-3 mt-2">
+            <UiTextField v-model.number="providerDraft.priority" type="number" label="Priorité (1 = en premier)" />
+            <UiTextField v-model.number="providerDraft.timeoutSeconds" type="number" label="Délai max (s)" />
           </div>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="providerOpen = false">Annuler</v-btn>
-          <v-btn color="primary" :loading="busy" @click="submitProvider">Enregistrer</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+        </UiCardText>
+        <UiCardActions>
+          <UiSpacer />
+          <UiBtn variant="text" @click="providerOpen = false">Annuler</UiBtn>
+          <UiBtn color="primary" :loading="busy" @click="submitProvider">Enregistrer</UiBtn>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
 
     <!-- Synchronisation des modèles -->
-    <v-dialog v-model="syncOpen" max-width="560">
-      <v-card :title="`Modèles disponibles — ${syncProvider?.name || ''}`">
-        <v-card-text>
-          <v-text-field v-model="syncFilter" label="Filtrer" prepend-inner-icon="mdi-magnify" density="compact" hide-details class="mb-3" />
-          <v-select v-model="syncPurposes" :items="purposes" multiple chips label="Usages des modèles ajoutés" density="compact" />
+    <UiDialog v-model="syncOpen" max-width="560">
+      <UiCard :title="`Modèles disponibles — ${syncProvider?.name || ''}`">
+        <UiCardText>
+          <UiTextField v-model="syncFilter" label="Filtrer" prepend-inner-icon="mdi-magnify" density="compact" hide-details class="mb-3" />
+          <UiSelect v-model="syncPurposes" :items="purposes" multiple chips label="Usages des modèles ajoutés" density="compact" />
           <div class="sync-list">
-            <v-checkbox
+            <UiCheckbox
               v-for="name in filteredRemote"
               :key="name"
               v-model="syncSelected"
@@ -236,33 +236,33 @@
               density="compact"
               hide-details
             />
-            <div v-if="!filteredRemote.length" class="text-medium-emphasis py-2">Aucun modèle.</div>
+            <div v-if="!filteredRemote.length" class="text-muted-foreground py-2">Aucun modèle.</div>
           </div>
-          <v-text-field v-model="manualModel" label="Ou saisir un nom de modèle" density="compact" class="mt-3" hide-details />
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="syncOpen = false">Fermer</v-btn>
-          <v-btn color="primary" :loading="busy" :disabled="!syncSelected.length && !manualModel.trim()" @click="addModels">Ajouter</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+          <UiTextField v-model="manualModel" label="Ou saisir un nom de modèle" density="compact" class="mt-3" hide-details />
+        </UiCardText>
+        <UiCardActions>
+          <UiSpacer />
+          <UiBtn variant="text" @click="syncOpen = false">Fermer</UiBtn>
+          <UiBtn color="primary" :loading="busy" :disabled="!syncSelected.length && !manualModel.trim()" @click="addModels">Ajouter</UiBtn>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
 
     <!-- Suppression -->
-    <v-dialog :model-value="Boolean(toDelete)" max-width="440" @update:model-value="(open) => !open && (toDelete = null)">
-      <v-card :title="toDelete?.kind === 'provider' ? 'Supprimer ce fournisseur ?' : 'Supprimer ce modèle ?'">
-        <v-card-text>
+    <UiDialog :model-value="Boolean(toDelete)" max-width="440" @update:model-value="(open) => !open && (toDelete = null)">
+      <UiCard :title="toDelete?.kind === 'provider' ? 'Supprimer ce fournisseur ?' : 'Supprimer ce modèle ?'">
+        <UiCardText>
           <strong>{{ toDelete?.label }}</strong>
           <span v-if="toDelete?.kind === 'provider'"> et tous ses modèles seront retirés. Pour une coupure temporaire, préférez l'interrupteur.</span>
           <span v-else> ne sera plus proposé.</span>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="toDelete = null">Annuler</v-btn>
-          <v-btn color="error" :loading="busy" @click="confirmDelete">Supprimer</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+        </UiCardText>
+        <UiCardActions>
+          <UiSpacer />
+          <UiBtn variant="text" @click="toDelete = null">Annuler</UiBtn>
+          <UiBtn color="error" :loading="busy" @click="confirmDelete">Supprimer</UiBtn>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
   </div>
 </template>
 
@@ -485,7 +485,6 @@ onMounted(load);
 
 .text-subtitle {
   max-width: 720px;
-  opacity: 0.75;
 }
 
 .panel-card {

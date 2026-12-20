@@ -5,7 +5,7 @@ export type AppLocale = 'fr' | 'en' | 'ar';
 const LOCALE_KEY = 'askme_locale';
 
 export const localeOptions: Array<{ value: AppLocale; label: string; shortLabel: string; dir: 'ltr' | 'rtl' }> = [
-  { value: 'fr', label: 'Francais', shortLabel: 'FR', dir: 'ltr' },
+  { value: 'fr', label: 'Français', shortLabel: 'FR', dir: 'ltr' },
   { value: 'en', label: 'English', shortLabel: 'EN', dir: 'ltr' },
   { value: 'ar', label: 'العربية', shortLabel: 'AR', dir: 'rtl' }
 ];
@@ -13,11 +13,11 @@ export const localeOptions: Array<{ value: AppLocale; label: string; shortLabel:
 const messages = {
   fr: {
     app: {
-      tagline: 'Interrogez vos donnees en langage naturel',
+      tagline: 'Interrogez vos données en langage naturel',
       liveWorkspace: 'Workspace actif',
       newSource: 'Nouvelle source',
       language: 'Langue',
-      notAuthenticated: 'Non authentifie'
+      notAuthenticated: 'Non authentifié'
     },
     pages: {
       workspace: 'Espace de travail',
@@ -28,11 +28,11 @@ const messages = {
       playground: 'Query playground'
     },
     theme: {
-      label: 'Theme',
+      label: 'Thème',
       dark: 'Mode sombre',
-      darkSubtitle: 'Command center cinematographique',
+      darkSubtitle: 'Centre de commande sombre',
       light: 'Mode clair',
-      lightSubtitle: 'Studio analytics lumineux'
+      lightSubtitle: 'Studio clair'
     },
     sidebar: {
       groupAsk: 'Interroger',
@@ -41,44 +41,44 @@ const messages = {
       monitoring: 'Supervision IA',
       users: 'Utilisateurs',
       llm: 'Modèles IA',
-      copilotReady: 'Copilot pret',
-      semanticOnline: 'Semantic analytics en ligne',
+      copilotReady: 'Copilot prêt',
+      semanticOnline: 'Analyse sémantique en ligne',
       workspace: 'Espace de travail',
       dataSources: 'Sources de données',
       datasetExplorer: 'Explorateur de données',
       semanticLayer: 'Couche sémantique',
       dashboards: 'Tableau de bord',
       playground: 'Playground',
-      logout: 'Deconnexion'
+      logout: 'Déconnexion'
     },
     workspace: {
-      showHistory: 'Afficher Query History',
-      hideHistory: 'Masquer Query History',
-      conversationMemory: 'Memoire conversationnelle',
-      queryHistory: 'Query History',
+      showHistory: 'Afficher l’historique',
+      hideHistory: 'Masquer l’historique',
+      conversationMemory: 'Mémoire conversationnelle',
+      queryHistory: 'Historique des requêtes',
       sourceContext: 'Contexte source',
-      sourceTitle: 'Selectionner la source',
-      dataSources: 'Data Sources',
-      activeSource: 'Datasource active',
+      sourceTitle: 'Sélectionner la source',
+      dataSources: 'Sources de données',
+      activeSource: 'Source active',
       providerTitle: 'Provider Text-to-SQL',
-      availableSources: 'Datasources disponibles',
-      refreshSources: 'Rafraichir les datasources',
-      manageSources: 'Gerer les connexions',
-      noSources: 'Aucune datasource disponible. Creez une connexion depuis le workflow Data Sources.'
+      availableSources: 'Sources disponibles',
+      refreshSources: 'Rafraîchir les sources',
+      manageSources: 'Gérer les connexions',
+      noSources: 'Aucune source disponible. Créez une connexion depuis l’écran Sources de données.'
     },
     chat: {
       copilot: 'AskMe Copilot',
       workspaceActive: 'Workspace actif',
-      welcomeTitle: 'Analyse tes donnees en langage naturel',
+      welcomeTitle: 'Analysez vos données en langage naturel',
       welcomeCopy:
-        'Pose une question, verifie la requete generee, puis transforme le resultat en insight ou dashboard.',
+        'Posez une question, vérifiez la requête générée, puis transformez le résultat en analyse ou en tableau de bord.',
       user: 'Vous',
-      thinking: 'Analyse du contexte semantique...',
-      selectDatasource: 'Selectionne une datasource',
-      placeholder: 'Posez vos questions a vos donnees...',
-      activePlaceholder: 'Analyse, compare, visualise...',
+      thinking: 'Analyse du contexte sémantique…',
+      selectDatasource: 'Sélectionnez une source',
+      placeholder: 'Posez vos questions à vos données…',
+      activePlaceholder: 'Analysez, comparez, visualisez…',
       attachFile: 'Attacher un fichier',
-      openDatasource: 'Ouvrir le panneau datasource',
+      openDatasource: 'Ouvrir le panneau des sources',
       clearQuestion: 'Effacer la question',
       sendQuestion: 'Envoyer la question',
       enter: 'Enter',
@@ -92,8 +92,8 @@ const messages = {
       ]
     },
     history: {
-      title: 'Query History',
-      refresh: 'Rafraichir',
+      title: 'Historique des requêtes',
+      refresh: 'Rafraîchir',
       sql: 'SQL',
       empty: 'Aucun historique pour le moment.'
     }

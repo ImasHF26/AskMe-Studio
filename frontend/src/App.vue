@@ -1,13 +1,13 @@
 <template>
-  <v-app>
-    <v-main class="app-main">
+  <div>
+    <div class="app-main">
       <router-view v-if="isPublicRoute" />
       <AppShell v-else>
         <router-view />
       </AppShell>
-    </v-main>
+    </div>
     <Toaster rich-colors close-button />
-  </v-app>
+  </div>
 </template>
 
 <script setup lang="ts">

@@ -40,4 +40,13 @@ import QueryPreviewPanel from '../../components/dashboard/QueryPreviewPanel.vue'
   height: auto;
   max-height: none;
 }
+
+/* Le playground partage la hauteur avec l'aperçu SQL : accueil compact. */
+.query-playground-chat :deep(.welcome-state .ai-orb) {
+  display: none;
+}
+
+.query-playground-chat :deep(.welcome-state h2) {
+  font-size: 1.5rem;
+}
 </style>

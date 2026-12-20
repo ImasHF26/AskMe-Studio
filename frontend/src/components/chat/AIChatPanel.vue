@@ -2,7 +2,7 @@
   <section class="chatgpt-workspace">
     <header class="chat-header-bar">
       <div class="chat-header-left">
-        <v-btn
+        <UiBtn
           v-if="fromWorkflow"
           size="small"
           variant="tonal"
@@ -11,8 +11,8 @@
           to="/datasources?step=ask"
         >
           Retour workflow
-        </v-btn>
-        <v-btn
+        </UiBtn>
+        <UiBtn
           size="small"
           variant="tonal"
           color="primary"
@@ -21,8 +21,8 @@
           @click="startNewConversation"
         >
           Nouvelle discussion
-        </v-btn>
-        <v-btn
+        </UiBtn>
+        <UiBtn
           size="small"
           variant="text"
           prepend-icon="mdi-history"
@@ -30,19 +30,19 @@
           @click="openSessionsDialog"
         >
           Historique
-          <v-chip v-if="copilot.sessions.length" size="x-small" color="primary" variant="flat" class="ml-1">
+          <UiChip v-if="copilot.sessions.length" size="x-small" color="primary" variant="flat" class="ml-1">
             {{ copilot.sessions.length }}
-          </v-chip>
-        </v-btn>
+          </UiChip>
+        </UiBtn>
       </div>
 
       <div class="chat-header-right">
-        <span class="session-label text-truncate d-none d-md-inline" :title="currentSessionTitle">
-          <v-icon icon="mdi-chat-processing-outline" size="14" class="mr-1 opacity-70" />
+        <span class="session-label truncate hidden md:inline" :title="currentSessionTitle">
+          <UiIcon icon="mdi-chat-processing-outline" size="14" class="mr-1 opacity-70" />
           {{ currentSessionTitle }}
         </span>
 
-        <v-select
+        <UiSelect
           v-model="selectedTextToSqlProvider"
           :items="copilot.textToSqlProviderItems"
           item-title="label"
@@ -55,18 +55,18 @@
           aria-label="Choix LLM"
           class="provider-combo ml-2"
         />
-        <v-tooltip v-if="copilot.providerModelConfig" location="bottom">
+        <UiTooltip v-if="copilot.providerModelConfig" location="bottom">
           <template #activator="{ props }">
-            <v-icon v-bind="props" icon="mdi-information-outline" size="18" class="ml-1" />
+            <UiIcon v-bind="props" icon="mdi-information-outline" size="18" class="ml-1" />
           </template>
           <span>Modèle de narration : {{ copilot.narrationModelLabel }}</span>
-        </v-tooltip>
+        </UiTooltip>
       </div>
     </header>
 
-    <v-alert v-if="copilot.providerModelConfigError" type="warning" variant="tonal" density="compact" class="ma-3">
+    <UiAlert v-if="copilot.providerModelConfigError" type="warning" variant="tonal" density="compact" class="m-3">
       {{ copilot.providerModelConfigError }}
-    </v-alert>
+    </UiAlert>
 
     <nav
       v-if="promptNavigationItems.length"
@@ -95,7 +95,7 @@
         <img class="ai-orb" :src="logoSrc" alt="AskMe Studio" />
         <div class="copilot-context">
           <p class="eyebrow">{{ t('chat.copilot') }}</p>
-          <v-chip size="small" color="primary" variant="tonal">{{ t('chat.workspaceActive') }}</v-chip>
+          <UiChip size="small" color="primary" variant="tonal">{{ t('chat.workspaceActive') }}</UiChip>
         </div>
         <h2>{{ t('chat.welcomeTitle') }}</h2>
         <span class="welcome-copy">
@@ -104,12 +104,12 @@
         <div v-if="lastSession" class="resume-choice">
           <p>Reprendre votre dernière conversation ou poser une nouvelle question ci-dessous :</p>
           <div class="resume-actions">
-            <v-btn color="primary" variant="tonal" size="small" prepend-icon="mdi-history" @click="selectSession(lastSession.id)">
+            <UiBtn color="primary" variant="tonal" size="small" prepend-icon="mdi-history" @click="selectSession(lastSession.id)">
               Continuer « {{ lastSession.title }} »
-            </v-btn>
-            <v-btn v-if="copilot.sessions.length > 1" variant="text" size="small" @click="openSessionsDialog">
+            </UiBtn>
+            <UiBtn v-if="copilot.sessions.length > 1" variant="text" size="small" @click="openSessionsDialog">
               Toutes mes conversations ({{ copilot.sessions.length }})
-            </v-btn>
+            </UiBtn>
           </div>
         </div>
 
@@ -124,15 +124,15 @@
           :class="message.role"
         >
           <div class="avatar">
-            <v-icon :icon="message.role === 'user' ? 'mdi-account' : 'mdi-creation'" size="18" />
+            <UiIcon :icon="message.role === 'user' ? 'mdi-account' : 'mdi-creation'" size="18" />
           </div>
           <div class="bubble">
             <div class="message-meta">
               <span>{{ message.role === 'user' ? t('chat.user') : t('chat.copilot') }}</span>
-              <v-chip v-if="message.role === 'assistant'" size="x-small" color="primary" variant="tonal">
+              <UiChip v-if="message.role === 'assistant'" size="x-small" color="primary" variant="tonal">
                 {{ t('chat.workspaceActive') }}
-              </v-chip>
-              <v-btn
+              </UiChip>
+              <UiBtn
                 v-if="message.answerInfo"
                 class="answer-info-trigger"
                 icon="mdi-information-outline"
@@ -150,12 +150,12 @@
                   <strong>{{ getVisualTitle(message) }}</strong>
                   <span>{{ getVisualReasoning(message) }}</span>
                 </div>
-                <v-chip size="x-small" color="primary" variant="tonal">
+                <UiChip size="x-small" color="primary" variant="tonal">
                   {{ getConfidencePercent(message) }}
-                </v-chip>
+                </UiChip>
               </div>
 
-              <v-alert
+              <UiAlert
                 v-if="getMessageWarnings(message).length"
                 type="info"
                 variant="tonal"
@@ -163,7 +163,7 @@
                 class="result-warning"
               >
                 {{ getMessageWarnings(message)[0] }}
-              </v-alert>
+              </UiAlert>
 
               <ChartWidget
                 v-if="getMessageRows(message).length"
@@ -175,7 +175,7 @@
             </div>
             <div v-if="message.answerInfo?.traceId" class="answer-feedback">
               <span>{{ message.answerInfo.feedbackScore ? 'Merci pour votre évaluation.' : 'Cette réponse vous a-t-elle aidé ?' }}</span>
-              <v-btn
+              <UiBtn
                 icon="mdi-thumb-up-outline"
                 size="x-small"
                 variant="text"
@@ -185,7 +185,7 @@
                 aria-label="Réponse utile"
                 @click="submitAnswerFeedback(message, 1)"
               />
-              <v-btn
+              <UiBtn
                 icon="mdi-thumb-down-outline"
                 size="x-small"
                 variant="text"
@@ -196,16 +196,16 @@
                 @click="submitAnswerFeedback(message, -1)"
               />
             </div>
-            <v-alert v-if="feedbackErrorForMessage === message.id" type="error" variant="tonal" density="compact">
+            <UiAlert v-if="feedbackErrorForMessage === message.id" type="error" variant="tonal" density="compact">
               Le feedback n’a pas pu être enregistré. Réessayez.
-            </v-alert>
+            </UiAlert>
           </div>
         </article>
       </div>
 
       <div v-if="copilot.loading" class="thinking-row">
         <div class="avatar">
-          <v-icon icon="mdi-creation" size="18" />
+          <UiIcon icon="mdi-creation" size="18" />
         </div>
         <div class="thinking-bubble">
           <span />
@@ -218,7 +218,7 @@
       <div ref="bottomRef" class="thread-bottom-anchor" aria-hidden="true" />
     </div>
 
-    <v-btn
+    <UiBtn
       v-if="showScrollToBottom"
       class="scroll-bottom-btn"
       color="primary"
@@ -228,11 +228,11 @@
       @click="scrollToBottom"
     >
       Revenir en bas
-    </v-btn>
+    </UiBtn>
 
-    <v-alert v-if="copilot.error" type="error" variant="tonal" density="comfortable" class="chat-alert">
+    <UiAlert v-if="copilot.error" type="error" variant="tonal" density="comfortable" class="chat-alert">
       {{ copilot.error }}
-    </v-alert>
+    </UiAlert>
 
     <AskMeChatComposer
       v-model="question"
@@ -246,18 +246,18 @@
       @attach="handleAttach"
     />
 
-    <v-dialog v-model="infoDialogOpen" max-width="940" scrollable>
-      <v-card v-if="selectedAnswerInfo" class="answer-info-card">
+    <UiDialog v-model="infoDialogOpen" max-width="940" scrollable>
+      <UiCard v-if="selectedAnswerInfo" class="answer-info-card">
         <div class="answer-info-hero">
           <div>
             <span class="eyebrow">AskMe Response Inspector</span>
             <h3>Informations sur la réponse</h3>
             <p>{{ selectedAnswerInfo.question }}</p>
           </div>
-          <v-btn icon="mdi-close" variant="text" @click="infoDialogOpen = false" />
+          <UiBtn icon="mdi-close" variant="text" @click="infoDialogOpen = false" />
         </div>
 
-        <v-card-text class="answer-info-body">
+        <UiCardText class="answer-info-body">
           <div class="info-metrics">
             <div class="info-metric">
               <span>Statut</span>
@@ -283,7 +283,7 @@
 
           <section class="info-section">
             <div class="section-title">
-              <v-icon icon="mdi-brain" size="18" />
+              <UiIcon icon="mdi-brain" size="18" />
               <strong>Raisonnement</strong>
             </div>
             <p>{{ selectedAnswerInfo.reasoning || 'Aucun raisonnement détaillé fourni.' }}</p>
@@ -291,11 +291,11 @@
 
           <section class="info-section">
             <div class="section-title">
-              <v-icon icon="mdi-database-search" size="18" />
+              <UiIcon icon="mdi-database-search" size="18" />
               <strong>Entités utilisées</strong>
             </div>
             <div v-if="selectedAnswerInfo.usedEntities?.length" class="entity-list">
-              <v-chip
+              <UiChip
                 v-for="entity in selectedAnswerInfo.usedEntities"
                 :key="`${entity.type}-${entity.name}-${entity.technicalName || ''}`"
                 size="small"
@@ -303,17 +303,17 @@
                 variant="tonal"
               >
                 {{ entity.type }} · {{ entity.name }}
-              </v-chip>
+              </UiChip>
             </div>
             <p v-else>Aucune entité sémantique détaillée n’a été retournée.</p>
           </section>
 
           <section class="info-section sql-section">
             <div class="section-title">
-              <v-icon icon="mdi-code-braces" size="18" />
+              <UiIcon icon="mdi-code-braces" size="18" />
               <strong>Requête SQL générée</strong>
-              <v-spacer />
-              <v-btn
+              <UiSpacer />
+              <UiBtn
                 size="small"
                 variant="tonal"
                 color="primary"
@@ -321,18 +321,18 @@
                 @click="copySql"
               >
                 {{ sqlCopied ? 'Copié' : 'Copier SQL' }}
-              </v-btn>
+              </UiBtn>
             </div>
             <pre><code>{{ selectedAnswerInfo.sql || '-- Aucun SQL généré.' }}</code></pre>
           </section>
 
           <section v-if="selectedAnswerInfo.warnings?.length" class="info-section">
             <div class="section-title">
-              <v-icon icon="mdi-alert-circle-outline" size="18" />
+              <UiIcon icon="mdi-alert-circle-outline" size="18" />
               <strong>Avertissements</strong>
             </div>
             <div class="warning-list">
-              <v-alert
+              <UiAlert
                 v-for="warning in formatWarnings(selectedAnswerInfo.warnings)"
                 :key="warning"
                 type="info"
@@ -340,13 +340,13 @@
                 density="compact"
               >
                 {{ warning }}
-              </v-alert>
+              </UiAlert>
             </div>
           </section>
 
           <section class="info-section">
             <div class="section-title">
-              <v-icon icon="mdi-source-branch" size="18" />
+              <UiIcon icon="mdi-source-branch" size="18" />
               <strong>Provenance</strong>
             </div>
             <div class="provenance-grid">
@@ -362,32 +362,32 @@
               <strong>{{ selectedAnswerInfo.columns?.join(', ') || 'N/A' }}</strong>
             </div>
           </section>
-        </v-card-text>
-      </v-card>
-    </v-dialog>
+        </UiCardText>
+      </UiCard>
+    </UiDialog>
 
-    <v-dialog v-model="sessionsDialogOpen" max-width="600" scrollable>
-      <v-card class="sessions-dialog-card" rounded="xl">
-        <v-card-title class="d-flex align-center justify-space-between pa-4">
-          <div class="d-flex align-center ga-2">
-            <v-icon icon="mdi-history" color="primary" />
-            <span class="text-h6 font-weight-bold">Historique des sessions</span>
+    <UiDialog v-model="sessionsDialogOpen" max-width="600" scrollable>
+      <UiCard class="sessions-dialog-card" rounded="xl">
+        <UiCardTitle class="flex items-center justify-between p-4">
+          <div class="flex items-center gap-2">
+            <UiIcon icon="mdi-history" color="primary" />
+            <span class="text-lg font-semibold font-bold">Historique des sessions</span>
           </div>
-          <v-btn icon="mdi-close" variant="text" size="small" @click="sessionsDialogOpen = false" />
-        </v-card-title>
-        <v-divider />
-        <v-card-text class="pa-4" style="max-height: 440px;">
-          <div v-if="copilot.loadingSessions" class="text-center py-6 text-muted">
-            <v-progress-circular indeterminate color="primary" size="32" class="mb-2" />
+          <UiBtn icon="mdi-close" variant="text" size="small" @click="sessionsDialogOpen = false" />
+        </UiCardTitle>
+        <UiDivider />
+        <UiCardText class="p-4" style="max-height: 440px;">
+          <div v-if="copilot.loadingSessions" class="text-center py-6 text-muted-foreground">
+            <UiProgressCircular indeterminate color="primary" size="32" class="mb-2" />
             <p>Chargement des sessions...</p>
           </div>
-          <div v-else-if="!copilot.sessions.length" class="text-center py-8 text-muted">
-            <v-icon icon="mdi-chat-outline" size="48" class="mb-2 opacity-50" />
-            <p class="text-body-1 font-weight-medium">Aucune session enregistrée</p>
-            <p class="text-caption">Vos conversations s'enregistreront automatiquement au fil de vos questions.</p>
+          <div v-else-if="!copilot.sessions.length" class="text-center py-8 text-muted-foreground">
+            <UiIcon icon="mdi-chat-outline" size="48" class="mb-2 opacity-50" />
+            <p class="text-base font-medium">Aucune session enregistrée</p>
+            <p class="text-xs">Vos conversations s'enregistreront automatiquement au fil de vos questions.</p>
           </div>
-          <v-list v-else lines="two" class="sessions-list pa-0" bg-color="transparent">
-            <v-list-item
+          <UiList v-else lines="two" class="sessions-list p-0" bg-color="transparent">
+            <UiListItem
               v-for="session in copilot.sessions"
               :key="session.id"
               :active="session.id === copilot.currentSessionId"
@@ -396,21 +396,21 @@
               @click="selectSession(session.id)"
             >
               <template #prepend>
-                <v-icon
+                <UiIcon
                   :icon="session.id === copilot.currentSessionId ? 'mdi-chat-processing' : 'mdi-chat-outline'"
                   :color="session.id === copilot.currentSessionId ? 'primary' : undefined"
                 />
               </template>
-              <v-list-item-title class="font-weight-medium text-truncate">
+              <UiListItemTitle class="font-medium truncate">
                 {{ session.title }}
-              </v-list-item-title>
-              <v-list-item-subtitle class="d-flex align-center ga-2 mt-1 text-caption">
+              </UiListItemTitle>
+              <UiListItemSubtitle class="flex items-center gap-2 mt-1 text-xs">
                 <span>{{ formatDate(session.updatedAt) }}</span>
                 <span>•</span>
                 <span>{{ session.messageCount }} message(s)</span>
-              </v-list-item-subtitle>
+              </UiListItemSubtitle>
               <template #append>
-                <v-btn
+                <UiBtn
                   icon="mdi-trash-can-outline"
                   size="small"
                   variant="text"
@@ -419,12 +419,12 @@
                   @click.stop="confirmDeleteSession(session.id)"
                 />
               </template>
-            </v-list-item>
-          </v-list>
-        </v-card-text>
-        <v-divider />
-        <v-card-actions class="pa-4">
-          <v-btn
+            </UiListItem>
+          </UiList>
+        </UiCardText>
+        <UiDivider />
+        <UiCardActions class="p-4">
+          <UiBtn
             prepend-icon="mdi-plus"
             color="primary"
             variant="flat"
@@ -433,10 +433,10 @@
             @click="startNewConversationFromDialog"
           >
             Démarrer une nouvelle discussion
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+          </UiBtn>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
   </section>
 </template>
 
@@ -444,7 +444,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
-import { useTheme } from 'vuetify';
+import { themeMode } from '@/composables/useAppTheme';
 import { useCopilotStore } from '../../stores/copilot.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
 import type { ChatMessage, QueryExecuteResponse, TextToSqlProvider } from '../../types';
@@ -462,7 +462,6 @@ const props = withDefaults(
 
 const route = useRoute();
 const fromWorkflow = computed(() => route?.query?.from === 'workflow');
-const theme = useTheme();
 const { t, tm } = useI18n();
 const copilot = useCopilotStore();
 const datasource = useDatasourceStore();
@@ -491,7 +490,7 @@ const shouldStickToBottom = ref(true);
 const messageElements = new Map<string, HTMLElement>();
 
 const logoSrc = computed(() =>
-  theme.global.name.value === 'light'
+  themeMode.value === 'light'
     ? '/assets/images/icon_charte_graphique_light.png'
     : '/assets/images/icon_charte_graphique_light.png'
 );
@@ -878,7 +877,7 @@ watch(
 }
 
 .chatgpt-workspace {
-  --chat-composer-clearance: 15rem;
+  --chat-composer-clearance: 16.5rem;
   position: relative;
   height: calc(100vh - 116px);
   max-width: 980px;
@@ -1223,10 +1222,10 @@ watch(
 
 .chat-alert {
   position: fixed;
-  left: calc(280px + (100vw - 280px) / 2);
+  left: calc(var(--shell-left, 0px) + (100vw - var(--shell-left, 0px)) / 2);
   bottom: 145px;
   z-index: 25;
-  width: min(860px, calc(100vw - 360px));
+  width: min(860px, calc(100vw - var(--shell-left, 0px) - 80px));
   transform: translateX(-50%);
 }
 
@@ -1237,7 +1236,7 @@ watch(
 
 .scroll-bottom-btn {
   position: fixed;
-  left: calc(280px + (100vw - 280px) / 2);
+  left: calc(var(--shell-left, 0px) + (100vw - var(--shell-left, 0px)) / 2);
   bottom: calc(25px + var(--chat-composer-clearance));
   z-index: 26;
   transform: translateX(-50%);
@@ -1248,11 +1247,11 @@ watch(
 
 .composer-shell {
   position: fixed;
-  left: calc(280px + (100vw - 280px) / 2);
+  left: calc(var(--shell-left, 0px) + (100vw - var(--shell-left, 0px)) / 2);
   bottom: 25px;
   z-index: 24;
-  width: min(60%, calc(100vw - 420px));
-  max-width: calc(100vw - 420px);
+  width: min(60%, calc(100vw - var(--shell-left, 0px) - 140px));
+  max-width: calc(100vw - var(--shell-left, 0px) - 140px);
   transform: translateX(-50%);
 }
 
