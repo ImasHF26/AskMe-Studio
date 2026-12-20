@@ -1,7 +1,6 @@
 import { ApprovedQueryService } from '../src/copilot/approved-query.service';
 import { DatabaseService } from '../src/common/database/database.service';
-import { QueryExecutionService } from '../src/copilot/query-execution.service';
-import { SqlSecurityGuardService } from '../src/copilot/sql-security-guard.service';
+import { PostgresConnector } from '../src/connectors/engines/postgres.connector';
 
 describe('Registre des requêtes approuvées', () => {
   const registry = new ApprovedQueryService({ dbReady: false } as unknown as DatabaseService);
@@ -17,18 +16,18 @@ describe('Registre des requêtes approuvées', () => {
   });
 });
 
-describe('Cache des pools PostgreSQL', () => {
+describe('Cache des pools PostgreSQL (connecteur)', () => {
   it('ferme les pools inutilisés depuis plus de 10 minutes', async () => {
-    const executor = new QueryExecutionService(new SqlSecurityGuardService());
+    const connector = new PostgresConnector();
     const end = jest.fn().mockResolvedValue(undefined);
-    (executor as any).poolCache.set('old', { pool: { end }, lastUsed: 0 });
-    (executor as any).poolCache.set('recent', { pool: { end: jest.fn().mockResolvedValue(undefined) }, lastUsed: Date.now() });
+    (connector as any).poolCache.set('old', { pool: { end }, lastUsed: 0 });
+    (connector as any).poolCache.set('recent', { pool: { end: jest.fn().mockResolvedValue(undefined) }, lastUsed: Date.now() });
 
-    executor.closeIdlePools();
+    connector.closeIdle();
 
     expect(end).toHaveBeenCalled();
-    expect((executor as any).poolCache.has('old')).toBe(false);
-    expect((executor as any).poolCache.has('recent')).toBe(true);
-    await executor.onModuleDestroy();
+    expect((connector as any).poolCache.has('old')).toBe(false);
+    expect((connector as any).poolCache.has('recent')).toBe(true);
+    await connector.closeAll();
   });
 });

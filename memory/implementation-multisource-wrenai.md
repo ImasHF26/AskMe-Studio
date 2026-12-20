@@ -1,6 +1,6 @@
 ---
 name: implementation-multisource-wrenai
-description: État réel du support multi-sources (plan optionCSV_XLSX.md) au 20/12/2026 — lot 1 (CSV/XLSX) livré, lot 0 en brouillon
+description: État réel du support multi-sources (plan optionCSV_XLSX.md) au 20/12/2026 — lots 1 (CSV/XLSX), 0 (socle) et 2 (MySQL/MariaDB) livrés
 metadata:
   type: project
 ---
@@ -13,7 +13,9 @@ metadata:
   - Routes : `POST /datasources/files`, `POST /datasources/:id/files`, `GET /datasources/:id/imports`. `POST /datasources` refuse toujours `csv` et `excel`.
   - Tests : `test/file-import.spec.ts` (12 tests) et `scripts/e2e/files.e2e.mjs` (33/33 le 20/12).
   - L'interface (dépôt du fichier, rapport d'import) n'a **pas** été testée dans un navigateur : Chrome n'est pas installé pour Playwright dans la VM.
-- **Lot 0 (socle)** : brouillon. `backend/libs/connectors` ne contient que `src/dialect/render.ts`, qui refuse tout moteur autre que PostgreSQL. `catalog.ts`, l'interface `SqlConnector` et `postgres.connector.ts` n'existent **pas** encore.
+- **Lot 0 (socle)** : livré dans `backend/api-gateway/src/connectors/` et non dans `backend/libs/` (écart au plan §4.4 : l'image Docker de la gateway ne voit que son propre dossier). On y trouve l'interface `SqlConnector`, `catalog.ts` (exposé par `GET /datasources/engines`) et le traducteur `dialect/` (node-sql-parser lit l'AskMe-SQL, notre rendu écrit le MySQL, tout nœud inconnu est refusé). `QueryExecutionService` n'est plus qu'une façade.
+- **Lot 2 (MySQL / MariaDB)** : livré (pilote `mysql2`). Le profilage des moteurs non PostgreSQL se fait dans la gateway (`profileWithConnector`) et pas dans metadata-service. MySQL 8 sans TLS est refusé (pas de `allowPublicKeyRetrieval`) ; le formulaire propose SSL/TLS. Tests : `test/dialect-render.spec.ts` (23) et `scripts/e2e/connectors.e2e.mjs` (73/73 le 20/12). Limites : voir `docs/connecteurs/mysql-mariadb.md`.
+- **Défauts antérieurs relevés au lot 2, non corrigés** : la validation sémantique refuse `BETWEEN`, `IN` et `AND (` (« unsupported function and ») ; metadata-service ne voit pas les clés étrangères PostgreSQL avec un compte lecteur (`information_schema.constraint_column_usage` n'est visible que du propriétaire).
 - **Règles à respecter** :
   - ne jamais remplacer un fichier entier par un extrait ;
   - vérifier `tsc` et Jest avant de passer à la suite ;

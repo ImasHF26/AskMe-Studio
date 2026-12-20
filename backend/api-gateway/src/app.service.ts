@@ -20,6 +20,7 @@ import { newId } from './common/utils/id.utils';
 import { DatasourceConnectionService } from './datasources/datasource-connection.service';
 import { DatasourceManagerService } from './datasources/datasource-manager.service';
 import { FileImportService } from './datasources/file-import/file-import.service';
+import { profileWithConnector } from './connectors';
 import { SemanticVectorService } from './semantic-layer/semantic-vector.service';
 import { SemanticModelingService } from './semantic-layer/semantic-modeling.service';
 import { SqlSecurityGuardService } from './copilot/sql-security-guard.service';
@@ -40,7 +41,7 @@ import {
 } from './conversation/conversation-memory.service';
 import type { ChatSessionDetail, ChatSessionSummary } from './copilot/copilot.types';
 
-type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'mongodb' | 'csv' | 'excel';
 type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 type SemanticType =
   | 'identifier'
@@ -605,7 +606,7 @@ export class AppService {
       semanticModeling ||
       new SemanticModelingService(this.database, this.datasourceManager, this.semanticVector);
     this.sqlGuard = sqlGuard || new SqlSecurityGuardService();
-    this.queryExecution = queryExecution || new QueryExecutionService(this.sqlGuard);
+    this.queryExecution = queryExecution || new QueryExecutionService();
     this.textToSql =
       textToSql ||
       new TextToSqlGeneratorService(
@@ -1136,18 +1137,6 @@ export class AppService {
     return this.sqlGuard.extractSqlIdentifiers(sql);
   }
 
-  newDatasourcePostgresPool(context: DatasourceResolvedContext) {
-    return this.queryExecution.newDatasourcePostgresPool(context);
-  }
-
-  normalizeDatasourceRuntimeHost(host: string): string {
-    return this.queryExecution.normalizeDatasourceRuntimeHost(host);
-  }
-
-  normalizeResultRow(row: Record<string, unknown>): Record<string, string | number | null> {
-    return this.queryExecution.normalizeResultRow(row);
-  }
-
   async listQueryHistory(userId: string): Promise<QueryHistoryItem[]> {
     if (this.database.dbReady && this.database.pool) {
       const result = await this.database.pool.query(
@@ -1363,6 +1352,8 @@ export class AppService {
   }
 
   private async callMetadataService(path: string, payload: unknown) {
+    const local = await profileWithConnector(path, payload as Parameters<typeof profileWithConnector>[1]);
+    if (local) return local;
     return this.callJsonService<Record<string, unknown>>(
       [process.env.METADATA_SERVICE_URL || 'http://metadata-service:3003', 'http://localhost:3003'],
       path,

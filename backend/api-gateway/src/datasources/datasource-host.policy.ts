@@ -19,11 +19,12 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
  */
 export async function assertAllowedDatasourceConfig(
   connectionConfig: Record<string, unknown> | undefined,
-  credentials?: Record<string, unknown>
+  credentials?: Record<string, unknown>,
+  defaultPort = 5432
 ): Promise<void> {
   const host = String(connectionConfig?.host || '').trim();
   if (!host) return;
-  await assertAllowedDatasourceHost(host, Number(connectionConfig?.port || 5432), {
+  await assertAllowedDatasourceHost(host, Number(connectionConfig?.port || defaultPort), {
     database: String(connectionConfig?.database || '').trim(),
     username: String(credentials?.username || '').trim()
   });

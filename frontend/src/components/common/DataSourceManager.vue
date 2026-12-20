@@ -47,7 +47,7 @@
           variant="outlined"
           density="comfortable"
           hide-details
-          placeholder="5432"
+          :placeholder="String(currentEngine?.defaultPort ?? '')"
         />
       </v-col>
       <v-col v-if="type !== 'file'" cols="12" md="2">
@@ -123,6 +123,17 @@
           Charger les schemas
         </v-btn>
       </v-col>
+      <v-col cols="12" md="6">
+        <v-checkbox v-model="ssl" label="Connexion chiffrée (SSL/TLS)" density="comfortable" hide-details />
+      </v-col>
+      <v-col v-if="ssl" cols="12" md="6">
+        <v-checkbox
+          v-model="sslSkipVerify"
+          label="Accepter un certificat non vérifié (auto-signé)"
+          density="comfortable"
+          hide-details
+        />
+      </v-col>
     </v-row>
 
     <v-row class="mb-3">
@@ -170,14 +181,14 @@
     </v-alert>
 
     <v-alert
-      v-if="type === 'mongodb'"
+      v-if="currentEngine?.mode === 'profiling'"
       type="warning"
       variant="tonal"
       density="compact"
       class="mb-3"
     >
       <v-icon icon="mdi-information-outline" size="small" class="mr-1" />
-      Mode <strong>Profilage uniquement</strong> : l'exploration et la modélisation sémantique sont supportées. L'exécution des requêtes conversationnelles Text-to-SQL est actuellement réservée à PostgreSQL.
+      Mode <strong>Profilage uniquement</strong> : l'exploration et la modélisation sémantique sont supportées. L'exécution des requêtes conversationnelles Text-to-SQL est réservée aux bases SQL (PostgreSQL, MySQL, MariaDB) et aux fichiers importés.
     </v-alert>
 
     <div v-if="type !== 'file'" class="d-flex align-center ga-2 mb-3">
@@ -314,11 +325,12 @@ import {
   isImportedDatasource,
   isQueryableDatasource,
   type DatasourceType,
+  type EngineDescriptor,
   type FileImportReport
 } from '../../types';
 
-/** Choix du formulaire : une connexion directe, ou `file` pour déposer un CSV / XLSX. */
-type FormType = 'postgresql' | 'mongodb' | 'file';
+/** Choix du formulaire : identifiant du catalogue (moteur), ou `file` pour déposer un CSV / XLSX. */
+type FormType = string;
 
 const store = useDatasourceStore();
 const auth = useAuthStore();
@@ -348,6 +360,8 @@ const database = ref('');
 const schema = ref('');
 const username = ref('');
 const password = ref('');
+const ssl = ref(false);
+const sslSkipVerify = ref(false);
 const testMessage = ref('');
 const testOk = ref(false);
 const availableSchemas = ref<string[]>([]);
@@ -357,11 +371,14 @@ const editingId = ref<string | null>(null);
 const deleteConfirmOpen = ref(false);
 const sourceToDelete = ref<any>(null);
 const deleting = ref(false);
-const types: Array<{ title: string; value: FormType }> = [
-  { title: 'PostgreSQL', value: 'postgresql' },
-  { title: 'MongoDB', value: 'mongodb' },
-  { title: 'Fichier CSV / XLSX', value: 'file' }
+// Repli si le catalogue du serveur est indisponible.
+const fallbackEngines: EngineDescriptor[] = [
+  { id: 'postgresql', label: 'PostgreSQL', family: 'relational', mode: 'direct', queryable: true, defaultPort: 5432, fields: [] },
+  { id: 'file', label: 'Fichier CSV / XLSX', family: 'file', mode: 'import', queryable: true, fields: [] }
 ];
+const engines = computed(() => (store.engines.length ? store.engines : fallbackEngines));
+const types = computed(() => engines.value.map((engine) => ({ title: engine.label, value: engine.id })));
+const currentEngine = computed(() => engines.value.find((engine) => engine.id === type.value));
 const testWarehouseConfig = {
   name: 'Datamart Vente',
   host: 'postgres-dwh',
@@ -385,6 +402,7 @@ const canCreate = computed(() => {
 
 onMounted(() => {
   void store.fetchAll();
+  void store.fetchEngines();
 });
 
 const resetForm = () => {
@@ -396,6 +414,8 @@ const resetForm = () => {
   username.value = '';
   password.value = '';
   schema.value = '';
+  ssl.value = false;
+  sslSkipVerify.value = false;
   availableSchemas.value = [];
   schemaError.value = '';
   testMessage.value = '';
@@ -507,6 +527,10 @@ const buildPayload = (fallbackName = 'Datasource Test') => {
   if (parsedPort !== undefined) connectionConfig.port = parsedPort;
   if (database.value.trim()) connectionConfig.database = database.value.trim();
   if (type.value === 'postgresql' && schema.value.trim()) connectionConfig.schema = schema.value.trim();
+  if (ssl.value) {
+    connectionConfig.ssl = true;
+    if (sslSkipVerify.value) connectionConfig.sslRejectUnauthorized = false;
+  }
 
   return {
     name: name.value.trim() || fallbackName,

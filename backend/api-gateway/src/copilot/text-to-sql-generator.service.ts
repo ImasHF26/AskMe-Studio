@@ -293,18 +293,6 @@ export class TextToSqlGeneratorService {
     return this.sqlGuard.assertSafeDatasourceSchema(schema);
   }
 
-  private newDatasourcePostgresPool(context: DatasourceResolvedContext) {
-    return this.queryExecution.newDatasourcePostgresPool(context);
-  }
-
-  private normalizeResultRow(row: Record<string, unknown>) {
-    return this.queryExecution.normalizeResultRow(row);
-  }
-
-  private normalizeDatasourceRuntimeHost(host: string) {
-    return this.queryExecution.normalizeDatasourceRuntimeHost(host);
-  }
-
   private resolveDatasourceContext(userId: string, datasourceId: string) {
     return this.datasourceManager.resolveDatasourceContext(userId, datasourceId);
   }
@@ -1130,9 +1118,9 @@ export class TextToSqlGeneratorService {
           validation,
           retrievalHits
         );
-      } else if (context.type === 'postgresql') {
+      } else if (this.queryExecution.supports(context.type)) {
         try {
-          result = await this.executePostgresSemanticSelect(
+          result = await this.executeSemanticSelect(
             context,
             question,
             sql,
@@ -1149,7 +1137,7 @@ export class TextToSqlGeneratorService {
             layer,
             plan,
             startedAt,
-            `PostgreSQL execution failed: ${error instanceof Error ? error.message : 'unknown error'}.`,
+            `SQL execution failed: ${error instanceof Error ? error.message : 'unknown error'}.`,
             'execution_error',
             datasourceId,
             validation,
@@ -1472,11 +1460,11 @@ export class TextToSqlGeneratorService {
         }
 
         // Dry-run contre la base réelle : une colonne inexistante est détectée avant d'afficher le SQL.
-        if (datasourceContext?.type === 'postgresql') {
+        if (datasourceContext && this.queryExecution.supports(datasourceContext.type)) {
           const dry = await this.queryExecution.dryRun(datasourceContext, planned.plan.sql);
           if (!dry.ok && dry.sqlError) {
             previousAttempt = { sql: candidate.sql, error: dry.error };
-            warnings.push(`Candidat Text-to-SQL ${providerLabel} refusé par PostgreSQL (tentative ${attempt + 1}) : ${dry.error}`);
+            warnings.push(`Candidat Text-to-SQL ${providerLabel} refusé par la base (tentative ${attempt + 1}) : ${dry.error}`);
             continue;
           }
         }
@@ -4193,7 +4181,7 @@ export class TextToSqlGeneratorService {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
-  private async executePostgresSemanticSelect(
+  private async executeSemanticSelect(
     context: DatasourceResolvedContext,
     question: string,
     sql: string,
@@ -4205,7 +4193,7 @@ export class TextToSqlGeneratorService {
   ): Promise<ExecuteQueryResult> {
     try {
       // Lecture seule + timeout + search_path appliqués par QueryExecutionService.
-      const executed = await this.queryExecution.executePostgresQuery(context, sql);
+      const executed = await this.queryExecution.execute(context, sql);
       let columns = executed.columns;
       // Séries temporelles lues « des plus récentes » (LIMIT) : on les remet dans l'ordre chronologique pour les graphes.
       let rows = /order\s+by\s+period\s+desc\s+limit\s+\d+\s*;?\s*$/i.test(sql) ? [...executed.rows].reverse() : executed.rows;
