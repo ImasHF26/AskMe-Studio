@@ -22,7 +22,8 @@ import {
 import { ConversationContextResolver } from '../conversation/conversation-context-resolver.service';
 import { AIMonitoringService, type AIMonitoringEventInput } from '../monitoring/ai-monitoring.service';
 import { newId } from '../common/utils/id.utils';
-import { runGraph, type StepEvent } from './pipeline/graph';
+import type { StepEvent } from './pipeline/graph';
+import { runPipeline } from './pipeline/orchestrator';
 import { buildLlmPlanGraph, maxRepairsFromEnv } from './pipeline/llm-plan.graph';
 import { buildGenerateGraph, initialGenerateState, type GeneratePorts } from './pipeline/generate.graph';
 import { buildExecuteGraph, initialExecuteState, type ExecutePorts } from './pipeline/execute.graph';
@@ -807,10 +808,10 @@ export class TextToSqlGeneratorService {
     sessionId?: string,
     dashboardId?: string
   ): Promise<MonitoredGenerateQueryResult> {
-    const final = await runGraph(
+    const final = await runPipeline(
       buildGenerateGraph(this.generatePorts()),
       initialGenerateState({ user, question, datasourceId, provider: textToSqlProvider, sessionId, dashboardId }),
-      { onStep: this.pipelineStepListener }
+      { onStep: this.pipelineStepListener, checkpoint: true }
     );
     return final.result!;
   }
@@ -988,7 +989,7 @@ export class TextToSqlGeneratorService {
     sessionId?: string,
     dashboardId?: string
   ): Promise<ExecuteQueryResult> {
-    const final = await runGraph(
+    const final = await runPipeline(
       buildExecuteGraph(this.executePorts()),
       initialExecuteState({ user, question, sql, datasourceId, sessionId, dashboardId }),
       { onStep: this.pipelineStepListener }
@@ -1024,7 +1025,7 @@ export class TextToSqlGeneratorService {
       isApproved: async (u, datasourceId, sql) => u.role === 'Admin' || (await this.isApprovedSql(u.id, datasourceId, sql)),
       validate: (sql, layer, plan) => this.validateSemanticSql(sql, layer, plan),
       supports: (type) => this.queryExecution.supports(type),
-      execute: (context, sql) => this.queryExecution.execute(context, sql),
+      execute: async (userId, datasourceId, sql) => this.queryExecution.execute(await this.resolveDatasourceContext(userId, datasourceId), sql),
       forecast: (q, columns, rows) => this.statisticalForecast.applyForecast(q, columns, rows),
       narrate: (q, rows, columns, plan, explanation) => this.buildVerifiedNarrative(q, rows, columns, plan, explanation),
       assemble: (state) => {
@@ -1270,23 +1271,21 @@ export class TextToSqlGeneratorService {
     conversationIntent?: ConversationIntent,
     datasourceContext?: DatasourceResolvedContext
   ): Promise<LlmSqlPlanResult> {
-    const final = await runGraph(
+    const final = await runPipeline(
       buildLlmPlanGraph({
         candidates: (requested) => this.llm.candidates('sql', requested),
         requestCandidate: (...args) => this.requestLlmSqlCandidate(...args),
         planFromSql: (q, sql, l, hits, candidate) => this.buildSemanticQueryPlanFromSql(q, sql, l, hits, candidate)?.plan,
         validate: (sql, l, plan) => this.validateSemanticSql(sql, l, plan),
         dryRun: async (context, sql) => (this.queryExecution.supports(context.type) ? this.queryExecution.dryRun(context, sql) : undefined)
-      }),
+      }, datasourceContext),
       {
         question,
         layer,
         hits: retrievalHits,
         requested: String(requestedProvider || process.env.TEXT_TO_SQL_PROVIDER || 'auto').trim(),
         intent: conversationIntent,
-        datasourceContext,
         maxRepairs: maxRepairsFromEnv(process.env.TEXT_TO_SQL_MAX_REPAIRS),
-        providers: [],
         providerIndex: 0,
         attempt: 0,
         usage: {},

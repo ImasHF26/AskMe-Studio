@@ -243,3 +243,32 @@ points d'entrée et les tests existants sont inchangés.
 Le p95 augmente d'environ 3 ms dès les prérequis : le planificateur trouve désormais plus de plans. L'écart reste dans
 la variation entre passages. Défaut corrigé au passage : une valeur invalide de `TEXT_TO_SQL_MAX_REPAIRS` (« abc »,
 « undefined ») donnait `NaN` et désactivait toute tentative LLM ; elle vaut désormais 1.
+
+### V3-2 — LangGraph.js (20/12/2026)
+
+`pipeline/langgraph-runner.ts` exécute les mêmes `GraphSpec` avec `@langchain/langgraph` 1.8.1 (un canal `state`
+fusionné champ par champ). Le moteur se choisit avec `ORCHESTRATOR=builtin|langgraph`. Le checkpointer PostgreSQL
+(`@langchain/langgraph-checkpoint-postgres` 1.2.0, schéma `langgraph`) s'active avec `PIPELINE_CHECKPOINTS=postgres`
+et ne concerne que le graphe `generate`, avec un fil par exécution.
+
+| Mesure (évaluations, orchestration seule, 3 passages) | builtin | langgraph |
+|---|---|---|
+| Évaluations | 51/51 | 51/51 |
+| `generateQuery` p50 | 0,5–1,1 ms | 5,1–6,8 ms |
+| `generateQuery` p95 | 13–17 ms | 30–41 ms |
+| e2e PostgreSQL (HTTP) | 12/12 | 12/12 ; 46 points de sauvegarde pour 5 questions |
+
+**Critère V3-2 non atteint pour LangGraph** : le p95 dépasse de bien plus que 10 %. Mettre en cache le graphe compilé
+n'a rien changé à la mesure : le coût vient de l'exécution par LangGraph, pas de la compilation. **Le défaut reste donc
+`builtin`**. LangGraph est utile quand on veut les points de sauvegarde. Les 5 à 25 ms ajoutés restent faibles devant un
+appel LLM (de l'ordre de la seconde), mais ce dernier point n'a pas été mesuré ici.
+
+**Faille trouvée et corrigée pendant le test réel** : un graphe lancé dans un nœud d'un graphe sauvegardé hérite de son
+checkpointer. L'état de `llm_plan` contenait les identifiants déchiffrés de la source et la liste des fournisseurs (clés
+d'API) : le mot de passe a été écrit en clair dans `langgraph.checkpoint_blobs`. Ces valeurs restent maintenant hors de
+l'état (fermeture du graphe) et l'exécution relit le contexte de la source au lieu de le garder dans l'état. Contrôles :
+test `pipeline-secrets.spec.ts`, puis 0 occurrence de mot de passe, `password`, `apiKey` ou `credentials` dans les trois
+tables du checkpointer après l'e2e.
+
+L'interruption avant exécution reste l'API en deux temps (`generate` puis `execute`). Une vraie interruption LangGraph
+obligerait à changer le contrat des routes, ce que le plan exclut.

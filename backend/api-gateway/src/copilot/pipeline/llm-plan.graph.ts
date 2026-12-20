@@ -40,9 +40,9 @@ export interface LlmPlanState {
   hits: SemanticSearchHit[];
   requested: string;
   intent?: ConversationIntent;
-  datasourceContext?: DatasourceResolvedContext;
   maxRepairs: number;
-  providers: LlmCandidate[];
+  /** Nombre de fournisseurs ; la liste elle-même (clés d'API déchiffrées) reste hors de l'état. */
+  providerCount?: number;
   providerIndex: number;
   attempt: number;
   previousAttempt?: { sql: string; error: string };
@@ -61,12 +61,16 @@ export function maxRepairsFromEnv(raw: string | undefined): number {
 }
 
 const addTokens = (a?: number, b?: number) => (a === undefined && b === undefined ? undefined : (a || 0) + (b || 0));
-const label = (state: LlmPlanState) => {
-  const current = state.providers[state.providerIndex];
-  return `${current.provider.name}/${current.model.model}`;
-};
-
-export function buildLlmPlanGraph(ports: LlmPlanPorts): GraphSpec<LlmPlanState> {
+/**
+ * `datasourceContext` (identifiants déchiffrés) et la liste des fournisseurs (clés d'API) restent dans la fermeture
+ * de cet appel : l'état, qui peut être sauvegardé par le checkpointer, n'en garde que des compteurs.
+ */
+export function buildLlmPlanGraph(ports: LlmPlanPorts, datasourceContext?: DatasourceResolvedContext): GraphSpec<LlmPlanState> {
+  let providers: LlmCandidate[] = [];
+  const label = (state: LlmPlanState) => {
+    const current = providers[state.providerIndex];
+    return `${current.provider.name}/${current.model.model}`;
+  };
   // Échec d'un essai : on corrige tant qu'il reste des essais, sinon fournisseur suivant.
   const failed = (state: LlmPlanState, previousAttempt: { sql: string; error: string }, warning: string): Partial<LlmPlanState> => ({
     previousAttempt,
@@ -81,14 +85,14 @@ export function buildLlmPlanGraph(ports: LlmPlanPorts): GraphSpec<LlmPlanState> 
     nodes: {
       init: async (state) => {
         if (state.requested === 'static') return { result: { warnings: [] } };
-        const providers = await ports.candidates(state.requested);
+        providers = await ports.candidates(state.requested);
         if (!providers.length) return { result: { warnings: ['LLM Text-to-SQL ignoré : aucun modèle SQL activé (Admin → Modèles IA).'] } };
-        return { providers, providerIndex: 0, attempt: 0, previousAttempt: undefined };
+        return { providerCount: providers.length, providerIndex: 0, attempt: 0, previousAttempt: undefined };
       },
 
       generate: async (state) => {
         const candidate = await ports.requestCandidate(
-          state.providers[state.providerIndex],
+          providers[state.providerIndex],
           state.question,
           state.layer,
           state.hits,
@@ -140,8 +144,8 @@ export function buildLlmPlanGraph(ports: LlmPlanPorts): GraphSpec<LlmPlanState> 
           );
         }
         // Validation à blanc sur la base réelle : une colonne inexistante est détectée avant d'afficher le SQL.
-        if (state.datasourceContext) {
-          const dry = await ports.dryRun(state.datasourceContext, plan.sql);
+        if (datasourceContext) {
+          const dry = await ports.dryRun(datasourceContext, plan.sql);
           if (dry && !dry.ok && dry.sqlError) {
             return failed(
               state,
@@ -171,7 +175,7 @@ export function buildLlmPlanGraph(ports: LlmPlanPorts): GraphSpec<LlmPlanState> 
 
       next_provider: (state) => {
         const providerIndex = state.providerIndex + 1;
-        if (providerIndex < state.providers.length) return { providerIndex, attempt: 0, previousAttempt: undefined };
+        if (providerIndex < (state.providerCount ?? 0)) return { providerIndex, attempt: 0, previousAttempt: undefined };
         return { result: { ...state.usage, warnings: Array.from(new Set(state.warnings)) } };
       }
     },

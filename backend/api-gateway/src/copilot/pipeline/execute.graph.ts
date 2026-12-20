@@ -41,7 +41,8 @@ export interface ExecutePorts {
   isApproved(user: AuthUser, datasourceId: string, sql: string): Promise<boolean>;
   validate(sql: string, layer: SemanticLayerResponse, plan?: SemanticQueryPlan): SqlValidationResult;
   supports(type: DatasourceResolvedContext['type']): boolean;
-  execute(context: DatasourceResolvedContext, sql: string): Promise<{ columns: string[]; rows: ResultRow[] }>;
+  /** Résout lui-même le contexte de la source : l'état ne contient jamais les identifiants déchiffrés. */
+  execute(userId: string, datasourceId: string, sql: string): Promise<{ columns: string[]; rows: ResultRow[] }>;
   forecast(question: string, columns: string[], rows: ResultRow[]): ForecastOutcome;
   narrate(
     question: string,
@@ -69,7 +70,7 @@ export interface ExecuteState {
   layer?: SemanticLayerResponse;
   hits: SemanticSearchHit[];
   plan?: SemanticQueryPlan;
-  context?: DatasourceResolvedContext;
+  datasourceType?: DatasourceResolvedContext['type'];
   validation?: SqlValidationResult;
   columns?: string[];
   rows?: ResultRow[];
@@ -147,35 +148,35 @@ export function buildExecuteGraph(ports: ExecutePorts): GraphSpec<ExecuteState> 
       authorize: async (state) => {
         const layer = state.layer!;
         const plan = ports.planFromSql(state.question, state.sql, layer, state.hits) || ports.semanticPlan(state.question, layer, state.hits) || undefined;
-        const context = await ports.datasourceContext(state.user.id, state.datasourceId!);
+        const { type: datasourceType } = await ports.datasourceContext(state.user.id, state.datasourceId!);
         const approved = await ports.isApproved(state.user, state.datasourceId!, state.sql);
         const validation = approved
           ? ports.validate(state.sql, layer, plan)
           : ports.failedValidation('Ce SQL n’a pas été généré par AskMe pour cette source. Relancez la question pour obtenir une requête validée.');
-        const next = { ...state, plan, context, validation };
+        const next = { ...state, plan, datasourceType, validation };
         if (!validation.ok) {
           return {
             plan,
-            context,
+            datasourceType,
             validation,
             result: ports.fallback(next, `Query rejected by semantic validation: ${validation.reason || 'unknown validation error'}.`, 'validation_error', validation)
           };
         }
-        if (!ports.supports(context.type)) {
+        if (!ports.supports(datasourceType)) {
           return {
             plan,
-            context,
+            datasourceType,
             validation,
-            result: ports.fallback(next, `Execution is not yet available for datasource type ${context.type}.`, 'cannot_answer', validation)
+            result: ports.fallback(next, `Execution is not yet available for datasource type ${datasourceType}.`, 'cannot_answer', validation)
           };
         }
-        return { plan, context, validation };
+        return { plan, datasourceType, validation };
       },
 
       run: async (state) => {
         try {
           // Lecture seule, délai et traduction de dialecte appliqués par QueryExecutionService.
-          const executed = await ports.execute(state.context!, state.sql);
+          const executed = await ports.execute(state.user.id, state.datasourceId!, state.sql);
           // Séries lues « des plus récentes » (LIMIT) : remises dans l'ordre chronologique pour les graphiques.
           const rows = /order\s+by\s+period\s+desc\s+limit\s+\d+\s*;?\s*$/i.test(state.sql) ? [...executed.rows].reverse() : executed.rows;
           return { columns: executed.columns, rows };
