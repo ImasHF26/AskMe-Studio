@@ -243,6 +243,17 @@ describe('AIMonitoringService cost metrics', () => {
 });
 
 describe('AIMonitoringService in-memory monitoring', () => {
+  it('computes the success rate over executions, so re-running one question stays at or below 100 %', async () => {
+    const service = new AIMonitoringService({ dbReady: false, pool: null } as unknown as DatabaseService);
+    const base = { traceId: 't', userId: 'u', sessionId: 's', responseTimeMs: 10 };
+    await service.recordEvent({ ...base, provider: 'semantic', model: 'm', eventType: 'text_to_sql', status: 'success' });
+    for (const status of ['success', 'success', 'error'] as const) {
+      await service.recordEvent({ ...base, provider: 'internal', model: 'sql-execution', eventType: 'sql_execution', status });
+    }
+
+    await expect(service.getOverview('all')).resolves.toMatchObject({ totalQuestions: 1, successRate: 66.7 });
+  });
+
   it('records and aggregates events when PostgreSQL is unavailable', async () => {
     const service = new AIMonitoringService({
       dbReady: false,

@@ -301,15 +301,14 @@ export class AIMonitoringService {
   private getMemoryOverview(period: string) {
     const events = this.getMemoryEvents(period);
     const questions = events.filter((event) => event.eventType === 'text_to_sql');
-    const successfulExecutions = events.filter(
-      (event) => event.eventType === 'sql_execution' && event.status === 'success'
-    ).length;
+    const executions = events.filter((event) => event.eventType === 'sql_execution');
+    const successfulExecutions = executions.filter((event) => event.status === 'success').length;
     const responseTimes = events.map((event) => event.responseTimeMs).sort((a, b) => a - b);
     const totalTokens = events.reduce((sum, event) => sum + event.totalTokens, 0);
     const totalCost = events.reduce((sum, event) => sum + (event.estimatedCost || 0), 0);
     return {
       totalQuestions: questions.length,
-      successRate: questions.length > 0 ? Number(((successfulExecutions / questions.length) * 100).toFixed(1)) : 0,
+      successRate: executions.length > 0 ? Number(((successfulExecutions / executions.length) * 100).toFixed(1)) : 0,
       averageResponseTimeMs: events.length > 0 ? Math.round(events.reduce((sum, event) => sum + event.responseTimeMs, 0) / events.length) : 0,
       p95ResponseTimeMs:
         responseTimes.length > 0 ? responseTimes[Math.min(Math.floor(responseTimes.length * 0.95), responseTimes.length - 1)] : 0,
@@ -623,6 +622,7 @@ export class AIMonitoringService {
       SELECT
         COUNT(*) FILTER (WHERE event_type = 'text_to_sql') as total_questions,
         SUM(CASE WHEN status = 'success' AND event_type = 'sql_execution' THEN 1 ELSE 0 END) as success_count,
+        COUNT(*) FILTER (WHERE event_type = 'sql_execution') as execution_count,
         COALESCE(AVG(response_time_ms), 0) as avg_response_time,
         COALESCE(SUM(total_tokens), 0) as total_tokens,
         COUNT(*) FILTER (
@@ -640,7 +640,9 @@ export class AIMonitoringService {
     const row = res.rows[0] || {};
     const totalQuestions = Number(row.total_questions || 0);
     const successCount = Number(row.success_count || 0);
-    const successRate = totalQuestions > 0 ? Number(((successCount / totalQuestions) * 100).toFixed(1)) : 0;
+    // Une même question peut être exécutée plusieurs fois : le taux se rapporte aux exécutions.
+    const executionCount = Number(row.execution_count || 0);
+    const successRate = executionCount > 0 ? Number(((successCount / executionCount) * 100).toFixed(1)) : 0;
 
     // P95 calculation
     const p95Query = `
