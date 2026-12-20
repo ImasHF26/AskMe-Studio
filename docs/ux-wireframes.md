@@ -1,5 +1,7 @@
 # UX Wireframe Descriptions
 
+> **État réel (mise à jour décembre 2026).** Écrans ajoutés depuis : administration des utilisateurs, administration des modèles IA (fournisseurs, tester, synchroniser, modèle par défaut ★, prix, état « en pause »), choix « continuer la dernière conversation » dans le chat, et ligne « Origine » dans l'inspecteur de réponse.
+
 ## 1) Global Shell
 - Left sidebar: workspace navigation and datasource switcher.
 - Top bar: global search, theme toggle, profile menu.

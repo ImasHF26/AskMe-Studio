@@ -95,7 +95,7 @@
     "question": "Quel est le salaire moyen des employés ?",
     "expectedStatus": "cannot_answer",
     "expectedSqlIncludes": [],
-    "expectedReasonIncludes": ["aucune donnée RH", "ventes", "clients", "produits"]
+    "expectedReasonIncludes": ["ne sont pas disponibles dans la couche sémantique"]
   },
   {
     "name": "generic_joke_refused_by_hybrid_scope",

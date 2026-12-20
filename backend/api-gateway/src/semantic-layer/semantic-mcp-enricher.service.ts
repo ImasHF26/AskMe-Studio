@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { LlmRegistryService } from '../llm/llm-registry.service';
 import { BUSINESS_SECTOR_PROFILES } from './business-sectors.config';
 import type { BusinessSectorProfile } from './business-sectors.config';
 import type {
@@ -46,150 +47,38 @@ export interface McpEnrichRequest {
   columns: SemanticColumnProposal[];
   kpis: SemanticKpiProposal[];
   synonyms: SemanticSynonymProposal[];
-  provider?: 'auto' | 'groq' | 'ollama' | 'openrouter';
+  /** 'auto', nom de fournisseur ou identifiant de modèle du registre */
+  provider?: string;
 }
 
 @Injectable()
 export class SemanticMcpEnricherService {
+  constructor(@Optional() private readonly llmRegistry?: LlmRegistryService) {}
+
+  private get registry() {
+    return this.llmRegistry ?? new LlmRegistryService();
+  }
+
   // ─── Public entry point ────────────────────────────────────────────────────
 
   async enrich(req: McpEnrichRequest): Promise<McpEnrichmentResponse> {
     const sectorProfile = BUSINESS_SECTOR_PROFILES[req.businessSector];
-    const provider = this.resolveProvider(req.provider);
 
     const systemPrompt = this.buildSystemPrompt(req.language, sectorProfile.label, sectorProfile.description);
     const userPrompt = this.buildUserPrompt(req, sectorProfile);
 
-    let rawContent: string;
-    let usedModel = '';
-
-    try {
-      const result = await this.callLlm(provider, systemPrompt, userPrompt);
-      rawContent = result.content;
-      usedModel = result.model;
-    } catch (err) {
-      // Fallback to heuristic enrichment when LLM is unavailable
-      return this.heuristicFallback(req, sectorProfile.label, provider, String(err));
+    const errors: string[] = [];
+    for (const candidate of await this.registry.candidates('semantic', req.provider)) {
+      if (this.registry.isCoolingDown(candidate.provider.id)) continue;
+      try {
+        const result = await this.registry.chat(candidate, { system: systemPrompt, user: userPrompt, temperature: 0.2, maxTokens: 2048, jsonMode: true });
+        return this.parseResponse(result.content.trim(), req, sectorProfile.label, candidate.provider.id, result.model);
+      } catch (err) {
+        errors.push(String(err));
+      }
     }
-
-    return this.parseResponse(rawContent, req, sectorProfile.label, provider, usedModel);
-  }
-
-  // ─── LLM provider routing ─────────────────────────────────────────────────
-
-  private resolveProvider(requested?: string): 'groq' | 'ollama' | 'openrouter' {
-    if (requested && requested !== 'auto') return requested as 'groq' | 'ollama' | 'openrouter';
-    const groqKey = process.env.GROQ_API_KEY;
-    if (groqKey && groqKey !== 'change-me') return 'groq';
-    const openrouterKey = process.env.OPENROUTER_API_KEY;
-    if (openrouterKey && openrouterKey !== 'change-me') return 'openrouter';
-    return 'ollama';
-  }
-
-  private async callLlm(
-    provider: 'groq' | 'ollama' | 'openrouter',
-    systemPrompt: string,
-    userPrompt: string
-  ): Promise<{ content: string; model: string }> {
-    if (provider === 'groq') return this.callGroq(systemPrompt, userPrompt);
-    if (provider === 'openrouter') return this.callOpenRouter(systemPrompt, userPrompt);
-    return this.callOllama(systemPrompt, userPrompt);
-  }
-
-  private async callGroq(systemPrompt: string, userPrompt: string): Promise<{ content: string; model: string }> {
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey || apiKey === 'change-me') throw new Error('GROQ_API_KEY not configured');
-    const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45_000);
-    try {
-      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          temperature: 0.3,
-          max_tokens: 3000,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt }
-          ]
-        })
-      });
-      if (!response.ok) throw new Error(`Groq returned ${response.status}`);
-      const body = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-      return { content: String(body.choices?.[0]?.message?.content || '').trim(), model };
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  private async callOpenRouter(systemPrompt: string, userPrompt: string): Promise<{ content: string; model: string }> {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey || apiKey === 'change-me') throw new Error('OPENROUTER_API_KEY not configured');
-    const model = process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini';
-    const baseUrl = String(process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45_000);
-    try {
-      const response = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${apiKey}`,
-          'content-type': 'application/json',
-          'X-Title': 'AskMe Studio Semantic MCP'
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          temperature: 0.3,
-          max_tokens: 3000,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt }
-          ]
-        })
-      });
-      if (!response.ok) throw new Error(`OpenRouter returned ${response.status}`);
-      const body = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-      return { content: String(body.choices?.[0]?.message?.content || '').trim(), model };
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  private async callOllama(systemPrompt: string, userPrompt: string): Promise<{ content: string; model: string }> {
-    const ollamaUrl = String(process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/+$/, '');
-    const model = process.env.OLLAMA_MODEL || 'qwen2.5-coder:7b';
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 60_000);
-    try {
-      const response = await fetch(`${ollamaUrl}/api/chat`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          stream: false,
-          format: 'json',
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt }
-          ]
-        })
-      });
-      if (!response.ok) throw new Error(`Ollama returned ${response.status}`);
-      const body = (await response.json()) as { message?: { content?: string }; response?: string };
-      return { content: String(body.message?.content || body.response || '').trim(), model };
-    } finally {
-      clearTimeout(timeout);
-    }
+    // Aucun modèle disponible : enrichissement heuristique
+    return this.heuristicFallback(req, sectorProfile.label, 'registry', errors.join(' | ') || 'aucun modèle « semantic » activé');
   }
 
   // ─── Prompt engineering ────────────────────────────────────────────────────

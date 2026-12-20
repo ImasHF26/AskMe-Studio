@@ -247,7 +247,7 @@
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useTheme } from 'vuetify';
-import { VueFlow, useVueFlow } from '@vue-flow/core';
+import { VueFlow, useVueFlow, type NodeTypesObject } from '@vue-flow/core';
 import { Background } from '@vue-flow/background';
 import { Controls } from '@vue-flow/controls';
 import { MiniMap } from '@vue-flow/minimap';
@@ -280,8 +280,9 @@ const contextMenu = reactive({
   tableName: ''
 });
 
+// Vue Flow attend un composant de nœud générique ; TableNode a ses propres props typées.
 const nodeTypes = {
-  tableNode: markRaw(TableNode)
+  tableNode: markRaw(TableNode) as unknown as NodeTypesObject[string]
 };
 
 const activeDatasourceId = computed(() => {

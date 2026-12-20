@@ -1,0 +1,850 @@
+{
+ "tables": [
+  {
+   "id": "stb_1797113050756_c7e38102f129",
+   "technicalName": "public.dim_customer",
+   "businessName": "Dim Client",
+   "description": "Referentiel metier des clients utilise pour qualifier, segmenter et filtrer les analyses. Champ libelle principal: Client Nom (customer_name), utile pour afficher les resultats avec un intitule lisible.",
+   "tableType": "dimension",
+   "columns": [
+    {
+     "id": "scl_1797113050757_23ac8b0b1341",
+     "technicalName": "customer_id",
+     "businessName": "Client Id",
+     "semanticType": "identifier",
+     "dataType": "integer",
+     "isNullable": false
+    },
+    {
+     "id": "scl_1797113050758_84974d44c6d2",
+     "technicalName": "customer_name",
+     "businessName": "Client Nom",
+     "semanticType": "dimension",
+     "dataType": "text",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050758_64296f0c698c",
+     "technicalName": "city",
+     "businessName": "Ville",
+     "semanticType": "dimension",
+     "dataType": "text",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050758_de43389cc304",
+     "technicalName": "segment",
+     "businessName": "Segment",
+     "semanticType": "dimension",
+     "dataType": "text",
+     "isNullable": true
+    }
+   ]
+  },
+  {
+   "id": "stb_1797113050756_0c9a2633ca74",
+   "technicalName": "public.dim_date",
+   "businessName": "Dim Date",
+   "description": "Referentiel metier des dates utilise pour qualifier, segmenter et filtrer les analyses. Analyse temporelle possible via Date Id (date_id), Full Date (full_date).",
+   "tableType": "dimension",
+   "columns": [
+    {
+     "id": "scl_1797113050758_d3e27683f8df",
+     "technicalName": "date_id",
+     "businessName": "Date Id",
+     "semanticType": "date",
+     "dataType": "integer",
+     "isNullable": false
+    },
+    {
+     "id": "scl_1797113050759_e2f56e207584",
+     "technicalName": "full_date",
+     "businessName": "Full Date",
+     "semanticType": "date",
+     "dataType": "date",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050759_c11d9d00dda3",
+     "technicalName": "year",
+     "businessName": "Year",
+     "semanticType": "date",
+     "dataType": "integer",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050759_1cca509b9791",
+     "technicalName": "quarter",
+     "businessName": "Quarter",
+     "semanticType": "unknown",
+     "dataType": "integer",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050759_6aa9e32da3c3",
+     "technicalName": "month",
+     "businessName": "Month",
+     "semanticType": "date",
+     "dataType": "integer",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050759_87278602c4f1",
+     "technicalName": "month_name",
+     "businessName": "Month Nom",
+     "semanticType": "date",
+     "dataType": "text",
+     "isNullable": true
+    }
+   ]
+  },
+  {
+   "id": "stb_1797113050757_07f362c8ece5",
+   "technicalName": "public.dim_employee",
+   "businessName": "Dim Employe",
+   "description": "Referentiel metier des employes utilise pour qualifier, segmenter et filtrer les analyses. Champ libelle principal: Full Nom (full_name), utile pour afficher les resultats avec un intitule lisible. Analyse temporelle possible via Hire Date (hire_date).",
+   "tableType": "dimension",
+   "columns": [
+    {
+     "id": "scl_1797113050760_71f931dbd4f4",
+     "technicalName": "employee_id",
+     "businessName": "Employe Id",
+     "semanticType": "identifier",
+     "dataType": "integer",
+     "isNullable": false
+    },
+    {
+     "id": "scl_1797113050760_6fa73591f547",
+     "technicalName": "full_name",
+     "businessName": "Full Nom",
+     "semanticType": "dimension",
+     "dataType": "text",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050760_ddc627ff4ea6",
+     "technicalName": "department",
+     "businessName": "Department",
+     "semanticType": "dimension",
+     "dataType": "text",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050760_1fe91a45b2fe",
+     "technicalName": "hire_date",
+     "businessName": "Hire Date",
+     "semanticType": "date",
+     "dataType": "date",
+     "isNullable": true
+    }
+   ]
+  },
+  {
+   "id": "stb_1797113050757_8094acd98d77",
+   "technicalName": "public.dim_product",
+   "businessName": "Dim Produit",
+   "description": "Referentiel metier des produits utilise pour qualifier, segmenter et filtrer les analyses. Champ libelle principal: Produit Nom (product_name), utile pour afficher les resultats avec un intitule lisible.",
+   "tableType": "dimension",
+   "columns": [
+    {
+     "id": "scl_1797113050760_803adc1a050f",
+     "technicalName": "product_id",
+     "businessName": "Produit Id",
+     "semanticType": "identifier",
+     "dataType": "integer",
+     "isNullable": false
+    },
+    {
+     "id": "scl_1797113050760_c9f2c2383792",
+     "technicalName": "product_name",
+     "businessName": "Produit Nom",
+     "semanticType": "dimension",
+     "dataType": "text",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050761_151e7339dea4",
+     "technicalName": "category",
+     "businessName": "Categorie",
+     "semanticType": "dimension",
+     "dataType": "text",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050761_c60b6c1039bc",
+     "technicalName": "unit_cost",
+     "businessName": "Unit Cost",
+     "semanticType": "measure",
+     "dataType": "numeric",
+     "isNullable": true
+    }
+   ]
+  },
+  {
+   "id": "stb_1797113050757_7ae8c8f7962e",
+   "technicalName": "public.dim_store",
+   "businessName": "Dim Store",
+   "description": "Referentiel metier des stores utilise pour qualifier, segmenter et filtrer les analyses. Champ libelle principal: Store Nom (store_name), utile pour afficher les resultats avec un intitule lisible.",
+   "tableType": "dimension",
+   "columns": [
+    {
+     "id": "scl_1797113050761_b56f00b94ce9",
+     "technicalName": "store_id",
+     "businessName": "Store Id",
+     "semanticType": "identifier",
+     "dataType": "integer",
+     "isNullable": false
+    },
+    {
+     "id": "scl_1797113050761_acb714517030",
+     "technicalName": "store_name",
+     "businessName": "Store Nom",
+     "semanticType": "dimension",
+     "dataType": "text",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050761_3ae4c070f0c9",
+     "technicalName": "store_type",
+     "businessName": "Store Type",
+     "semanticType": "dimension",
+     "dataType": "text",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050761_32b6fb72f9e7",
+     "technicalName": "region",
+     "businessName": "Region",
+     "semanticType": "dimension",
+     "dataType": "text",
+     "isNullable": true
+    }
+   ]
+  },
+  {
+   "id": "stb_1797113050757_1b15307e41f4",
+   "technicalName": "public.fact_sales",
+   "businessName": "Fact Sales",
+   "description": "Suivi metier des sales utilise pour mesurer l'activite et calculer les indicateurs analytiques. Cles de jointure principales: Sale Id (sale_id), Produit Id (product_id), Client Id (customer_id). Mesures disponibles: Quantite (quantity), Chiffre d'affaires (discount_amount), Chiffre d'affaires (total_amount). Analyse temporelle possible via Date Id (date_id).",
+   "tableType": "fact",
+   "columns": [
+    {
+     "id": "scl_1797113050762_0715c8de39bb",
+     "technicalName": "sale_id",
+     "businessName": "Sale Id",
+     "semanticType": "identifier",
+     "dataType": "integer",
+     "isNullable": false
+    },
+    {
+     "id": "scl_1797113050762_1f48965e0212",
+     "technicalName": "date_id",
+     "businessName": "Date Id",
+     "semanticType": "date",
+     "dataType": "integer",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050762_c76d82f3dff9",
+     "technicalName": "product_id",
+     "businessName": "Produit Id",
+     "semanticType": "identifier",
+     "dataType": "integer",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050762_d89d7f5d44a1",
+     "technicalName": "customer_id",
+     "businessName": "Client Id",
+     "semanticType": "identifier",
+     "dataType": "integer",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050762_cd6ac000f2fc",
+     "technicalName": "employee_id",
+     "businessName": "Employe Id",
+     "semanticType": "identifier",
+     "dataType": "integer",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050762_f30d467c68af",
+     "technicalName": "store_id",
+     "businessName": "Store Id",
+     "semanticType": "identifier",
+     "dataType": "integer",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050762_66364fd60cf0",
+     "technicalName": "quantity",
+     "businessName": "Quantite",
+     "semanticType": "measure",
+     "dataType": "integer",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050763_ec7f23603005",
+     "technicalName": "unit_price",
+     "businessName": "Unit Prix",
+     "semanticType": "dimension",
+     "dataType": "numeric",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050763_6e0838185cf3",
+     "technicalName": "discount_amount",
+     "businessName": "Chiffre d'affaires",
+     "semanticType": "measure",
+     "dataType": "numeric",
+     "isNullable": true
+    },
+    {
+     "id": "scl_1797113050763_da3d29d19b08",
+     "technicalName": "total_amount",
+     "businessName": "Chiffre d'affaires",
+     "semanticType": "measure",
+     "dataType": "numeric",
+     "isNullable": true
+    }
+   ]
+  }
+ ],
+ "kpis": [
+  {
+   "id": "kpi_1797113050763_b443b5df4795",
+   "name": "Volume vendu",
+   "sqlFormula": "SUM(quantity)",
+   "description": "Quantite totale de produits vendus.",
+   "formatting": "number"
+  },
+  {
+   "id": "kpi_1797113050763_31a26edfe719",
+   "name": "Quantite moyenne vendue",
+   "sqlFormula": "AVG(quantity)",
+   "description": "Quantite moyenne vendue par transaction.",
+   "formatting": "number"
+  },
+  {
+   "id": "kpi_1797113050763_d26f838e515f",
+   "name": "Chiffre d'affaires",
+   "sqlFormula": "SUM(total_amount)",
+   "description": "Montant total des ventes realisees sur le perimetre analyse.",
+   "formatting": "currency"
+  },
+  {
+   "id": "kpi_1797113050764_2759863a400c",
+   "name": "Panier moyen",
+   "sqlFormula": "AVG(total_amount)",
+   "description": "Montant moyen par commande, transaction ou vente.",
+   "formatting": "currency"
+  },
+  {
+   "id": "kpi_1797113050764_9770bad9a0d7",
+   "name": "Nombre de lignes",
+   "sqlFormula": "COUNT(*)",
+   "description": "Nombre de lignes dans Fact Sales.",
+   "formatting": "integer"
+  }
+ ],
+ "synonyms": [
+  {
+   "id": "syn_1797113050764_fbb12d72267a",
+   "term": "ca",
+   "mappedValue": "Chiffre d'affaires"
+  },
+  {
+   "id": "syn_1797113050765_05de0b186ce1",
+   "term": "chiffre d'affaires",
+   "mappedValue": "Chiffre d'affaires"
+  },
+  {
+   "id": "syn_1797113050765_5c443ecdddbc",
+   "term": "revenu",
+   "mappedValue": "Chiffre d'affaires"
+  },
+  {
+   "id": "syn_1797113050766_b74f6c16a9b6",
+   "term": "ventes",
+   "mappedValue": "Chiffre d'affaires"
+  },
+  {
+   "id": "syn_1797113050766_7758819536e7",
+   "term": "panier moyen",
+   "mappedValue": "Panier moyen"
+  },
+  {
+   "id": "syn_1797113050766_82e6e67ffb6d",
+   "term": "ticket moyen",
+   "mappedValue": "Panier moyen"
+  },
+  {
+   "id": "syn_1797113050766_fab07c8691a1",
+   "term": "moyenne commande",
+   "mappedValue": "Panier moyen"
+  },
+  {
+   "id": "syn_1797113050767_f61af159e499",
+   "term": "client",
+   "mappedValue": "customer_name"
+  },
+  {
+   "id": "syn_1797113050767_263117ac9141",
+   "term": "acheteur",
+   "mappedValue": "customer_name"
+  },
+  {
+   "id": "syn_1797113050767_ed8d64252cb7",
+   "term": "compte client",
+   "mappedValue": "customer_name"
+  },
+  {
+   "id": "syn_1797113050767_62f294a00cfd",
+   "term": "consommateur",
+   "mappedValue": "customer_name"
+  },
+  {
+   "id": "syn_1797113050767_7e762d19ba04",
+   "term": "ville",
+   "mappedValue": "city"
+  },
+  {
+   "id": "syn_1797113050768_ae7cc57230b8",
+   "term": "localite",
+   "mappedValue": "city"
+  },
+  {
+   "id": "syn_1797113050768_791f2075ad03",
+   "term": "localité",
+   "mappedValue": "city"
+  },
+  {
+   "id": "syn_1797113050768_c1ec8b0d90ec",
+   "term": "province",
+   "mappedValue": "city"
+  },
+  {
+   "id": "syn_1797113050768_e2a5591d8ce9",
+   "term": "code_postal",
+   "mappedValue": "city"
+  },
+  {
+   "id": "syn_1797113050769_c748b4f1e6e3",
+   "term": "مدينة",
+   "mappedValue": "city"
+  },
+  {
+   "id": "syn_1797113050769_affd4d743d30",
+   "term": "segment client",
+   "mappedValue": "segment"
+  },
+  {
+   "id": "syn_1797113050769_a8e1d399c83b",
+   "term": "segment",
+   "mappedValue": "segment"
+  },
+  {
+   "id": "syn_1797113050769_6a05596bf819",
+   "term": "groupe",
+   "mappedValue": "segment"
+  },
+  {
+   "id": "syn_1797113050770_fe988da47be4",
+   "term": "premium",
+   "mappedValue": "segment"
+  },
+  {
+   "id": "syn_1797113050770_4a997d11d038",
+   "term": "standard",
+   "mappedValue": "segment"
+  },
+  {
+   "id": "syn_1797113050770_146772123f50",
+   "term": "economique",
+   "mappedValue": "segment"
+  },
+  {
+   "id": "syn_1797113050770_49eca0528ad2",
+   "term": "professionnel",
+   "mappedValue": "segment"
+  },
+  {
+   "id": "syn_1797113050770_dda7d843069c",
+   "term": "revendeur",
+   "mappedValue": "segment"
+  },
+  {
+   "id": "syn_1797113050771_435975800801",
+   "term": "شريحة",
+   "mappedValue": "segment"
+  },
+  {
+   "id": "syn_1797113050771_17be4a2af8ff",
+   "term": "periode",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050771_4d31875e951a",
+   "term": "temps",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050771_b0742e339bf2",
+   "term": "date_jour",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050771_00db29c89255",
+   "term": "jour",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050772_be5a1da09c17",
+   "term": "mois",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050772_dbffcc456de7",
+   "term": "annee",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050772_9443f07b8c3c",
+   "term": "date",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050772_ba5f23716635",
+   "term": "date commande",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050772_eb64c2c20d6c",
+   "term": "date_commande",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050773_b9adaffff6ce",
+   "term": "trimestre",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050773_1c0cd1dcd019",
+   "term": "semaine",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050773_1d9e80f13a06",
+   "term": "تاريخ",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050774_17472dc80cfa",
+   "term": "شهر",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050774_6fc9f40e6385",
+   "term": "سنة",
+   "mappedValue": "full_date"
+  },
+  {
+   "id": "syn_1797113050774_3d1bf1e181e4",
+   "term": "annee",
+   "mappedValue": "year"
+  },
+  {
+   "id": "syn_1797113050774_0241d243942f",
+   "term": "année",
+   "mappedValue": "year"
+  },
+  {
+   "id": "syn_1797113050775_e4756969bee2",
+   "term": "annuel",
+   "mappedValue": "year"
+  },
+  {
+   "id": "syn_1797113050775_3411984a77ce",
+   "term": "cette année",
+   "mappedValue": "year"
+  },
+  {
+   "id": "syn_1797113050775_493322029601",
+   "term": "mois",
+   "mappedValue": "month"
+  },
+  {
+   "id": "syn_1797113050775_3d0b13f9fd13",
+   "term": "ce mois-ci",
+   "mappedValue": "month"
+  },
+  {
+   "id": "syn_1797113050775_13c51ff2966a",
+   "term": "mois courant",
+   "mappedValue": "month"
+  },
+  {
+   "id": "syn_1797113050776_b650f9ca76d0",
+   "term": "libelle_mois",
+   "mappedValue": "month"
+  },
+  {
+   "id": "syn_1797113050776_7be4a9606458",
+   "term": "mensuel",
+   "mappedValue": "month"
+  },
+  {
+   "id": "syn_1797113050776_b56f7b121550",
+   "term": "mois",
+   "mappedValue": "month_name"
+  },
+  {
+   "id": "syn_1797113050776_42b2f53b9b78",
+   "term": "ce mois-ci",
+   "mappedValue": "month_name"
+  },
+  {
+   "id": "syn_1797113050776_96645f4c9996",
+   "term": "mois courant",
+   "mappedValue": "month_name"
+  },
+  {
+   "id": "syn_1797113050777_c484ef6d91d0",
+   "term": "libelle_mois",
+   "mappedValue": "month_name"
+  },
+  {
+   "id": "syn_1797113050777_bfe93401fa11",
+   "term": "mensuel",
+   "mappedValue": "month_name"
+  },
+  {
+   "id": "syn_1797113050777_1668f1edcca6",
+   "term": "departement",
+   "mappedValue": "department"
+  },
+  {
+   "id": "syn_1797113050777_e4b91776338e",
+   "term": "département",
+   "mappedValue": "department"
+  },
+  {
+   "id": "syn_1797113050778_a09ee6907d77",
+   "term": "service",
+   "mappedValue": "department"
+  },
+  {
+   "id": "syn_1797113050778_e37f15d1321a",
+   "term": "قسم",
+   "mappedValue": "department"
+  },
+  {
+   "id": "syn_1797113050778_1880b4b64471",
+   "term": "periode",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050778_167e433c0636",
+   "term": "temps",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050778_4050972ecabe",
+   "term": "date_jour",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050779_43289da951b6",
+   "term": "jour",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050779_0c7fb35314ff",
+   "term": "mois",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050779_6b71087f7ea7",
+   "term": "annee",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050779_c384ac820b4c",
+   "term": "date",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050779_237548b04243",
+   "term": "date commande",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050780_fbe3d57b2190",
+   "term": "date_commande",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050780_c62cac8c807d",
+   "term": "trimestre",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050780_a993e02f4384",
+   "term": "semaine",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050780_4d4baf832fe6",
+   "term": "تاريخ",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050780_cd5c02e0d3aa",
+   "term": "شهر",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050781_1879f7cad6e1",
+   "term": "سنة",
+   "mappedValue": "hire_date"
+  },
+  {
+   "id": "syn_1797113050781_1ec12b7cac7e",
+   "term": "produit",
+   "mappedValue": "product_name"
+  },
+  {
+   "id": "syn_1797113050783_883d4111bd4c",
+   "term": "article",
+   "mappedValue": "product_name"
+  },
+  {
+   "id": "syn_1797113050784_6919d06a26c8",
+   "term": "sku",
+   "mappedValue": "product_name"
+  },
+  {
+   "id": "syn_1797113050784_f1da0eb84f57",
+   "term": "reference",
+   "mappedValue": "product_name"
+  },
+  {
+   "id": "syn_1797113050784_0133585b8f23",
+   "term": "categorie",
+   "mappedValue": "category"
+  },
+  {
+   "id": "syn_1797113050785_d02c93f354b3",
+   "term": "catégorie produit",
+   "mappedValue": "category"
+  },
+  {
+   "id": "syn_1797113050785_dbce94c798ad",
+   "term": "famille",
+   "mappedValue": "category"
+  },
+  {
+   "id": "syn_1797113050785_c025974ce991",
+   "term": "categorie_produit",
+   "mappedValue": "category"
+  },
+  {
+   "id": "syn_1797113050785_4f4c6ee1c740",
+   "term": "sous_categorie",
+   "mappedValue": "category"
+  },
+  {
+   "id": "syn_1797113050785_1900a78ba794",
+   "term": "classe",
+   "mappedValue": "category"
+  },
+  {
+   "id": "syn_1797113050786_1a3309d912c0",
+   "term": "فئة",
+   "mappedValue": "category"
+  },
+  {
+   "id": "syn_1797113050786_74298e26a9ad",
+   "term": "coût",
+   "mappedValue": "unit_cost"
+  },
+  {
+   "id": "syn_1797113050786_f1b669a31220",
+   "term": "cout",
+   "mappedValue": "unit_cost"
+  },
+  {
+   "id": "syn_1797113050786_8109560836ed",
+   "term": "achat",
+   "mappedValue": "unit_cost"
+  },
+  {
+   "id": "syn_1797113050786_e8d0c5c043a2",
+   "term": "coût d’achat",
+   "mappedValue": "unit_cost"
+  },
+  {
+   "id": "syn_1797113050787_8a836fb7ac31",
+   "term": "cout_achat",
+   "mappedValue": "unit_cost"
+  },
+  {
+   "id": "syn_1797113050787_238ec30489eb",
+   "term": "cout_achat_total",
+   "mappedValue": "unit_cost"
+  },
+  {
+   "id": "syn_1797113050788_88250b159c90",
+   "term": "تكلفة",
+   "mappedValue": "unit_cost"
+  }
+ ],
+ "relationships": [
+  {
+   "fromTableTechnicalName": "public.fact_sales",
+   "fromColumnTechnicalName": "date_id",
+   "toTableTechnicalName": "public.dim_date",
+   "toColumnTechnicalName": "date_id",
+   "joinType": "inner",
+   "cardinality": "n:1",
+   "confidence": 1
+  },
+  {
+   "fromTableTechnicalName": "public.fact_sales",
+   "fromColumnTechnicalName": "product_id",
+   "toTableTechnicalName": "public.dim_product",
+   "toColumnTechnicalName": "product_id",
+   "joinType": "inner",
+   "cardinality": "n:1",
+   "confidence": 1
+  },
+  {
+   "fromTableTechnicalName": "public.fact_sales",
+   "fromColumnTechnicalName": "employee_id",
+   "toTableTechnicalName": "public.dim_employee",
+   "toColumnTechnicalName": "employee_id",
+   "joinType": "inner",
+   "cardinality": "n:1",
+   "confidence": 1
+  },
+  {
+   "fromTableTechnicalName": "public.fact_sales",
+   "fromColumnTechnicalName": "customer_id",
+   "toTableTechnicalName": "public.dim_customer",
+   "toColumnTechnicalName": "customer_id",
+   "joinType": "inner",
+   "cardinality": "n:1",
+   "confidence": 1
+  },
+  {
+   "fromTableTechnicalName": "public.fact_sales",
+   "fromColumnTechnicalName": "store_id",
+   "toTableTechnicalName": "public.dim_store",
+   "toColumnTechnicalName": "store_id",
+   "joinType": "inner",
+   "cardinality": "n:1",
+   "confidence": 1
+  }
+ ]
+}

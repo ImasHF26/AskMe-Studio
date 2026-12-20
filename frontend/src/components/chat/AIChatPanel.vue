@@ -59,7 +59,7 @@
           <template #activator="{ props }">
             <v-icon v-bind="props" icon="mdi-information-outline" size="18" class="ml-1" />
           </template>
-          <span>Modèle de narration Groq : {{ copilot.narrationModelLabel }}</span>
+          <span>Modèle de narration : {{ copilot.narrationModelLabel }}</span>
         </v-tooltip>
       </div>
     </header>
@@ -101,6 +101,17 @@
         <span class="welcome-copy">
           {{ t('chat.welcomeCopy') }}
         </span>
+        <div v-if="lastSession" class="resume-choice">
+          <p>Reprendre votre dernière conversation ou poser une nouvelle question ci-dessous :</p>
+          <div class="resume-actions">
+            <v-btn color="primary" variant="tonal" size="small" prepend-icon="mdi-history" @click="selectSession(lastSession.id)">
+              Continuer « {{ lastSession.title }} »
+            </v-btn>
+            <v-btn v-if="copilot.sessions.length > 1" variant="text" size="small" @click="openSessionsDialog">
+              Toutes mes conversations ({{ copilot.sessions.length }})
+            </v-btn>
+          </div>
+        </div>
 
       </div>
 
@@ -345,6 +356,8 @@
               <strong>{{ selectedAnswerInfo.provenance?.table?.businessName || 'N/A' }}</strong>
               <span>SQL validé</span>
               <strong>{{ selectedAnswerInfo.provenance?.sqlValidated ? 'Oui' : 'Non' }}</strong>
+              <span>Origine</span>
+              <strong>{{ answerSourceLabel(selectedAnswerInfo.answerSource) }}</strong>
               <span>Colonnes</span>
               <strong>{{ selectedAnswerInfo.columns?.join(', ') || 'N/A' }}</strong>
             </div>
@@ -614,7 +627,7 @@ const openSessionsDialog = async () => {
 };
 
 const startNewConversation = () => {
-  copilot.createNewSession(datasource.selectedId || undefined);
+  copilot.createNewSession();
 };
 
 const startNewConversationFromDialog = () => {
@@ -631,6 +644,18 @@ const selectSession = async (sessionId: string) => {
 const confirmDeleteSession = async (sessionId: string) => {
   await copilot.deleteSession(sessionId);
 };
+
+// Dernière conversation de l'utilisateur connecté (liste serveur triée par date de mise à jour).
+const lastSession = computed(() => copilot.sessions.find((session) => session.id !== copilot.currentSessionId && session.messageCount > 0));
+
+const answerSourceLabel = (source?: string) =>
+  source === 'llm'
+    ? 'Modèle IA (SQL validé)'
+    : source === 'heuristic'
+      ? 'Requête de secours (à vérifier)'
+      : source === 'memory'
+        ? 'Conversation précédente'
+        : 'N/A';
 
 const currentSessionTitle = computed(() => {
   const current = copilot.sessions.find((s) => s.id === copilot.currentSessionId);
@@ -738,7 +763,7 @@ const getMessageWarnings = (message: ChatMessage) => {
 const getMessageRows = (message: ChatMessage) => {
   const res = getMessageResult(message);
   return res?.rows?.length
-    ? (res.rows as Array<Record<string, string | number>>)
+    ? (res.rows as Array<Record<string, string | number | null>>)
     : message.answerInfo?.rows || [];
 };
 
@@ -923,6 +948,24 @@ watch(
 .chat-thread.empty {
   display: grid;
   place-items: center;
+}
+
+.resume-choice {
+  margin-top: 20px;
+  text-align: center;
+}
+
+.resume-choice p {
+  font-size: 13px;
+  opacity: 0.75;
+  margin-bottom: 8px;
+}
+
+.resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
 .welcome-state {

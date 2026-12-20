@@ -265,7 +265,8 @@ const testWarehouseConfig = {
   port: '5432',
   database: 'datawarehouse',
   username: 'dwadmin',
-  password: 'dwpassword123',
+  // Mot de passe hors du code source : à fournir via VITE_TEST_DWH_PASSWORD (ou à saisir).
+  password: String(import.meta.env.VITE_TEST_DWH_PASSWORD || ''),
   schema: 'dw'
 };
 

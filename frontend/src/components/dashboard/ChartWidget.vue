@@ -83,7 +83,7 @@ type ChartType = 'line' | 'bar' | 'pie' | 'table';
 
 const props = defineProps<{
   columns: string[];
-  rows: Array<Record<string, string | number>>;
+  rows: Array<Record<string, string | number | null>>;
   chartType: ChartType;
 }>();
 
@@ -333,7 +333,7 @@ const quarterLabel = (value: unknown) => {
   return number ? `T${number}` : raw;
 };
 
-const timeBucketForRow = (row: Record<string, string | number>) => {
+const timeBucketForRow = (row: Record<string, string | number | null>) => {
   const hierarchy = timeHierarchyColumns.value;
   if (!hierarchy.year || !hierarchy.quarter || !hierarchy.month) return undefined;
   const yearValue = String(row[hierarchy.year] ?? '');

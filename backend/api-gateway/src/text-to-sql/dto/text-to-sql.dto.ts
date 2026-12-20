@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsOptional, IsString, IsArray, ArrayMaxSize, Matches } from 'class-validator';
 import type { TextToSqlProvider } from '../../copilot/copilot.types';
 
 export class GenerateQueryDto {
@@ -25,7 +25,9 @@ export class GenerateQueryDto {
     description: 'Fournisseur de génération Text-to-SQL'
   })
   @IsOptional()
-  @IsEnum(['static', 'ollama', 'groq', 'openrouter', 'auto'])
+  @IsString()
+  // 'auto', 'static', nom de fournisseur ou identifiant de modèle du registre (« groq::llama-3.1-8b-instant »)
+  @Matches(/^[\w.:/@+-]{1,200}$/, { message: 'Modèle invalide.' })
   textToSqlProvider?: TextToSqlProvider;
 
   @ApiPropertyOptional({
@@ -115,5 +117,8 @@ export class SaveChatSessionDto {
   @ApiProperty({
     description: 'Liste des messages de la session'
   })
+  // Sans décorateur, le ValidationPipe (whitelist) supprimait ce champ : aucune conversation n'était enregistrée.
+  @IsArray()
+  @ArrayMaxSize(500)
   messages!: Array<Record<string, unknown>>;
 }

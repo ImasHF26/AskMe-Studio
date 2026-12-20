@@ -1,5 +1,7 @@
 # Full Folder Structure Blueprint
 
+> **État réel (mise à jour décembre 2026).** Ceci est le plan d'arborescence cible. Dans le dépôt actuel, l'essentiel du backend est dans `backend/api-gateway/src/` (modules `auth`, `users`, `datasources`, `semantic-layer`, `copilot`, `conversation`, `llm`, `monitoring`, `history`), et le frontend est dans `frontend/src/` (`app/`, `views/`, `components/`, `stores/`, `services/`, `types/`). Arborescence réelle : section 3 de `ARCHITECTURE.md`.
+
 ```txt
 askme-studio/
   README.md

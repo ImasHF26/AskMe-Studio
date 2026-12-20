@@ -1,5 +1,7 @@
 # Backend Architecture (NestJS Microservices)
 
+> **État réel (mise à jour décembre 2026).** Ce document décrit l'architecture **cible** en microservices. Dans le code actuel, ces responsabilités sont regroupées dans l'**API Gateway**, sous forme de modules NestJS (monolithe modulaire, décision prise lors de l'audit P0). Seuls `metadata-service`, `dashboard-service` et `datasource-service` sont actifs ; les autres services sont des squelettes non déployés. Les appels aux LLM passent tous par le **registre IA** (`src/llm/`). Voir `docs/architecture/03-architecture-logique.md` et `ARCHITECTURE.md`.
+
 ## 1) Service Catalog
 
 ### auth-service
@@ -38,6 +40,7 @@ Responsibilities:
 - chart recommendation
 - dashboard suggestion
 - conversation memory snapshot integration
+- single-aggregate query contract and visualization alignment (see `single-aggregate-query-spec.md`)
 
 ### query-executor-service
 Responsibilities:

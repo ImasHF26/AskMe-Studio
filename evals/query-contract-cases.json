@@ -1,0 +1,268 @@
+{
+  "description": "Contract fixtures for the single-aggregate query spec (cases A-J). Two distinct business sectors prove the engine is domain-generic.",
+  "layers": {
+    "sales": {
+      "tables": [
+        {
+          "technicalName": "sales",
+          "businessName": "Ventes",
+          "columns": [
+            { "technicalName": "sale_id", "businessName": "Vente", "semanticType": "identifier", "dataType": "integer" },
+            { "technicalName": "sale_date", "businessName": "Date de vente", "semanticType": "date", "dataType": "timestamp" },
+            { "technicalName": "amount", "businessName": "Montant", "semanticType": "measure", "dataType": "numeric" },
+            { "technicalName": "region_id", "businessName": "Région", "semanticType": "identifier", "dataType": "integer" },
+            { "technicalName": "product_id", "businessName": "Produit", "semanticType": "identifier", "dataType": "integer" }
+          ]
+        },
+        {
+          "technicalName": "region",
+          "businessName": "Région",
+          "columns": [
+            { "technicalName": "region_id", "businessName": "Région (id)", "semanticType": "identifier", "dataType": "integer" },
+            { "technicalName": "region_name", "businessName": "Région", "semanticType": "dimension", "dataType": "text" }
+          ]
+        },
+        {
+          "technicalName": "product",
+          "businessName": "Produit",
+          "columns": [
+            { "technicalName": "product_id", "businessName": "Produit (id)", "semanticType": "identifier", "dataType": "integer" },
+            { "technicalName": "product_name", "businessName": "Produit", "semanticType": "dimension", "dataType": "text" }
+          ]
+        }
+      ],
+      "relationships": [
+        { "fromTableTechnicalName": "sales", "fromColumnTechnicalName": "region_id", "toTableTechnicalName": "region", "toColumnTechnicalName": "region_id" },
+        { "fromTableTechnicalName": "sales", "fromColumnTechnicalName": "product_id", "toTableTechnicalName": "product", "toColumnTechnicalName": "product_id" }
+      ],
+      "kpis": [
+        { "name": "Panier moyen", "sqlFormula": "SUM(sales.amount) / NULLIF(COUNT(sales.sale_id), 0)", "formatting": "number" }
+      ],
+      "columnCardinality": {
+        "region_name": 6,
+        "product_name": 350
+      }
+    },
+    "hr": {
+      "tables": [
+        {
+          "technicalName": "employee",
+          "businessName": "Employés",
+          "columns": [
+            { "technicalName": "employee_id", "businessName": "Employé", "semanticType": "identifier", "dataType": "integer" },
+            { "technicalName": "hire_date", "businessName": "Date d'embauche", "semanticType": "date", "dataType": "timestamp" },
+            { "technicalName": "salary", "businessName": "Salaire", "semanticType": "measure", "dataType": "numeric" },
+            { "technicalName": "department_id", "businessName": "Département", "semanticType": "identifier", "dataType": "integer" }
+          ]
+        },
+        {
+          "technicalName": "department",
+          "businessName": "Département",
+          "columns": [
+            { "technicalName": "department_id", "businessName": "Département (id)", "semanticType": "identifier", "dataType": "integer" },
+            { "technicalName": "department_name", "businessName": "Département", "semanticType": "dimension", "dataType": "text" }
+          ]
+        }
+      ],
+      "relationships": [
+        { "fromTableTechnicalName": "employee", "fromColumnTechnicalName": "department_id", "toTableTechnicalName": "department", "toColumnTechnicalName": "department_id" }
+      ],
+      "kpis": [],
+      "columnCardinality": {
+        "department_name": 5
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "A",
+      "layer": "sales",
+      "question": "Quel est le montant total ?",
+      "contract": {
+        "traceId": "t_A",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "amount", "agg": "sum", "formatting": "currency" },
+        "dimensions": []
+      },
+      "expect": { "shape": "scalar", "component": "kpi", "valueColumn": "total_amount", "ok": true, "warnings": [] }
+    },
+    {
+      "id": "B",
+      "layer": "sales",
+      "question": "Montant total par région",
+      "contract": {
+        "traceId": "t_B",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "amount", "agg": "sum" },
+        "dimensions": [{ "technicalName": "region_name", "role": "categorical" }]
+      },
+      "expect": { "shape": "series", "component": "bar", "valueColumn": "total_amount", "labelColumn": "region_name", "ok": true, "warnings": [], "sqlContains": ["JOIN", "region", "GROUP BY", "SUM("] }
+    },
+    {
+      "id": "C",
+      "layer": "sales",
+      "question": "Évolution mensuelle du montant",
+      "contract": {
+        "traceId": "t_C",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "amount", "agg": "sum" },
+        "dimensions": [{ "technicalName": "sale_date", "role": "temporal", "temporalGrain": "month", "sort": "asc" }]
+      },
+      "expect": { "shape": "series", "component": "line", "temporalGrain": "month", "labelColumn": "sale_month", "ok": true, "warnings": [], "sqlContains": ["DATE_TRUNC('month'", "GROUP BY"] }
+    },
+    {
+      "id": "D",
+      "layer": "sales",
+      "question": "Montant par région et par mois",
+      "contract": {
+        "traceId": "t_D",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "amount", "agg": "sum" },
+        "dimensions": [
+          { "technicalName": "region_name", "role": "categorical" },
+          { "technicalName": "sale_date", "role": "temporal", "temporalGrain": "month" }
+        ]
+      },
+      "expect": { "shape": "matrix", "component": "line", "seriesColumn": "region_name", "labelColumn": "sale_month", "ok": true, "warnings": [] }
+    },
+    {
+      "id": "E",
+      "layer": "sales",
+      "question": "Montant par région, par mois et par produit",
+      "contract": {
+        "traceId": "t_E",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "amount", "agg": "sum" },
+        "dimensions": [
+          { "technicalName": "region_name", "role": "categorical" },
+          { "technicalName": "sale_date", "role": "temporal", "temporalGrain": "month" },
+          { "technicalName": "product_name", "role": "categorical" }
+        ]
+      },
+      "expect": { "shape": "matrix", "component": "table", "ok": true, "warningCodes": ["Q-WARN-004"] }
+    },
+    {
+      "id": "F",
+      "layer": "sales",
+      "question": "Combien de ventes ?",
+      "contract": {
+        "traceId": "t_F",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "sale_id", "agg": "count", "formatting": "integer" },
+        "dimensions": []
+      },
+      "expect": { "shape": "scalar", "component": "kpi", "valueColumn": "total_sales", "numberFormat": "integer", "ok": true, "warnings": [], "sqlContains": ["COUNT("] }
+    },
+    {
+      "id": "G",
+      "layer": "sales",
+      "question": "Régions par nombre de ventes distinctes",
+      "contract": {
+        "traceId": "t_G",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "sale_id", "agg": "count_distinct" },
+        "dimensions": [{ "technicalName": "region_name", "role": "categorical" }]
+      },
+      "expect": { "shape": "series", "component": "bar", "valueColumn": "distinct_sales", "numberFormat": "integer", "ok": true, "warnings": [], "sqlContains": ["COUNT(DISTINCT"] }
+    },
+    {
+      "id": "H",
+      "layer": "sales",
+      "question": "Montant moyen par mois",
+      "contract": {
+        "traceId": "t_H",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "amount", "agg": "avg" },
+        "dimensions": [{ "technicalName": "sale_date", "role": "temporal", "temporalGrain": "month" }]
+      },
+      "expect": { "shape": "series", "component": "line", "valueColumn": "avg_amount", "numberFormat": "number", "ok": true, "warnings": [], "sqlContains": ["AVG("] }
+    },
+    {
+      "id": "I",
+      "layer": "hr",
+      "question": "Combien d'employés ?",
+      "contract": {
+        "traceId": "t_I",
+        "datasourceId": "ds_hr",
+        "metric": { "source": "column", "technicalName": "employee_id", "agg": "count_distinct", "formatting": "integer" },
+        "dimensions": []
+      },
+      "expect": { "shape": "scalar", "component": "kpi", "valueColumn": "distinct_employees", "ok": true, "warnings": [] }
+    },
+    {
+      "id": "J",
+      "layer": "hr",
+      "question": "Salaire moyen par département",
+      "contract": {
+        "traceId": "t_J",
+        "datasourceId": "ds_hr",
+        "metric": { "source": "column", "technicalName": "salary", "agg": "avg" },
+        "dimensions": [{ "technicalName": "department_name", "role": "categorical" }]
+      },
+      "expect": { "shape": "series", "component": "bar", "valueColumn": "avg_salary", "labelColumn": "department_name", "ok": true, "warnings": [], "sqlContains": ["AVG(", "JOIN"] }
+    },
+    {
+      "id": "ERR-1",
+      "layer": "sales",
+      "question": "Somme d'une colonne texte",
+      "contract": {
+        "traceId": "t_err1",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "region_name", "agg": "sum" },
+        "dimensions": []
+      },
+      "expect": { "ok": false, "errorCodes": ["Q-ERR-003"] }
+    },
+    {
+      "id": "ERR-2",
+      "layer": "sales",
+      "question": "Découpe inconnue",
+      "contract": {
+        "traceId": "t_err2",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "amount", "agg": "sum" },
+        "dimensions": [{ "technicalName": "unknown_segment", "role": "categorical" }]
+      },
+      "expect": { "ok": false, "errorCodes": ["Q-ERR-002"] }
+    },
+    {
+      "id": "ERR-3",
+      "layer": "sales",
+      "question": "Rôle temporel sur une colonne catégorielle",
+      "contract": {
+        "traceId": "t_err3",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "column", "technicalName": "amount", "agg": "sum" },
+        "dimensions": [{ "technicalName": "region_name", "role": "temporal", "temporalGrain": "month" }]
+      },
+      "expect": { "ok": false, "errorCodes": ["Q-ERR-002"] }
+    },
+    {
+      "id": "ERR-4",
+      "layer": "sales",
+      "question": "KPI absent de la couche sémantique",
+      "contract": {
+        "traceId": "t_err4",
+        "datasourceId": "ds_sales",
+        "metric": { "source": "kpi", "technicalName": "KPI inexistant", "agg": "ratio" },
+        "dimensions": []
+      },
+      "expect": { "ok": false, "errorCodes": ["Q-ERR-004"] }
+    },
+    {
+      "id": "WARN-5",
+      "layer": "hr",
+      "question": "Employés distincts par département et par mois d'embauche",
+      "contract": {
+        "traceId": "t_w5",
+        "datasourceId": "ds_hr",
+        "metric": { "source": "column", "technicalName": "employee_id", "agg": "count_distinct" },
+        "dimensions": [
+          { "technicalName": "department_name", "role": "categorical" },
+          { "technicalName": "hire_date", "role": "temporal", "temporalGrain": "month" }
+        ]
+      },
+      "expect": { "shape": "matrix", "ok": true, "warningCodes": ["Q-WARN-005"] }
+    }
+  ]
+}

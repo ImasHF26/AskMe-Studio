@@ -1,5 +1,7 @@
 # Frontend Architecture (Vue 3 + Vuetify)
 
+> **État réel (mise à jour décembre 2026).** Pages ajoutées depuis : **Administration → Utilisateurs** (`/admin/users`) et **Administration → Modèles IA** (`/admin/llm`), réservées aux Admin. La liste déroulante des modèles du chat est alimentée par `GET /api/v1/copilot/providers`. À l'ouverture du chat, on peut continuer la dernière conversation. L'inspecteur affiche l'origine de la réponse. Le délai d'attente des appels API est de 90 s, et le proxy Vite peut viser le service Docker `api-gateway` (`VITE_API_PROXY_TARGET`). L'interface existe en français, anglais et arabe.
+
 ## 1) Frontend Modules
 - Framework: Vue 3 + TypeScript
 - UI: Vuetify + custom design tokens

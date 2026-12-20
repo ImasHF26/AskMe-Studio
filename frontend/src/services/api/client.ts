@@ -2,7 +2,8 @@ import axios from 'axios';
 
 const resolveDefaultBaseUrl = () => {
   if (typeof window !== 'undefined' && window.location?.hostname) {
-    return `http://${window.location.hostname}:8080/api/v1`;
+    // Même protocole que la page : en HTTPS, un appel http:// serait bloqué (contenu mixte).
+    return `${window.location.protocol}//${window.location.hostname}:8080/api/v1`;
   }
   return 'http://127.0.0.2:8080/api/v1';
 };
@@ -11,10 +12,12 @@ const baseURL = import.meta.env.VITE_API_BASE_URL || resolveDefaultBaseUrl();
 export const TOKEN_KEY = 'askme_access_token';
 export const REFRESH_TOKEN_KEY = 'askme_refresh_token';
 export const AUTH_UNAUTHORIZED_EVENT = 'askme:unauthorized';
+/** Préfixe des conversations mises en cache localement (purgées à la déconnexion). */
+export const SESSION_MESSAGES_PREFIX = 'askme_chat_messages_';
 
 export const apiClient = axios.create({
   baseURL,
-  timeout: 30000
+  timeout: 90000
 });
 
 apiClient.interceptors.request.use((config) => {

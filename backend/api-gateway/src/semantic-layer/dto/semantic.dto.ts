@@ -1,14 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsArray,
-  IsBoolean,
-  IsEnum,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsString,
-  Min
-} from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Min, Matches } from 'class-validator';
 import type {
   SemanticBusinessSector,
   SemanticColumnProposal,
@@ -214,8 +205,9 @@ export class McpEnrichRequestDto {
   @IsArray()
   synonyms?: SemanticSynonymProposal[];
 
-  @ApiPropertyOptional({ example: 'auto', enum: ['auto', 'groq', 'ollama', 'openrouter'], description: 'Fournisseur LLM' })
+  @ApiPropertyOptional({ example: 'auto', description: "'auto', fournisseur ou identifiant de modèle du registre" })
   @IsOptional()
-  @IsEnum(['auto', 'groq', 'ollama', 'openrouter'])
-  provider?: 'auto' | 'groq' | 'ollama' | 'openrouter';
+  @IsString()
+  @Matches(/^[\w.:/@+-]{1,200}$/, { message: 'Modèle invalide.' })
+  provider?: string;
 }

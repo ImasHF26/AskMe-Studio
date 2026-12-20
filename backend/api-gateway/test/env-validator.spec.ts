@@ -29,6 +29,7 @@ describe('Environment Validator (env.validator)', () => {
   it('should throw fatal error in production mode if JWT_SECRET is change-me', () => {
     process.env.NODE_ENV = 'production';
     process.env.JWT_SECRET = 'change-me';
+    process.env.DATASOURCE_SECRET = 'a-strong-datasource-secret-32chars';
 
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => validateEnvironment()).toThrow(

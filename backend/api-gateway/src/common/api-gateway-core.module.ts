@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AppService } from '../app.service';
 import { AuthService } from '../auth/auth.service';
 import { ConversationModule } from '../conversation/conversation.module';
+import { MongoHistoryModule } from '../history/mongo-history.module';
 import { DatasourceConnectionService } from '../datasources/datasource-connection.service';
 import { DatasourceManagerService } from '../datasources/datasource-manager.service';
 import { SemanticVectorService } from '../semantic-layer/semantic-vector.service';
@@ -13,9 +14,13 @@ import { TextToSqlGeneratorService } from '../copilot/text-to-sql-generator.serv
 import { DatasourceCryptoService } from './crypto/datasource-crypto.service';
 import { DatabaseService } from './database/database.service';
 import { AIMonitoringService } from '../monitoring/ai-monitoring.service';
+import { ApprovedQueryService } from '../copilot/approved-query.service';
+import { SemanticQueryCacheService } from '../copilot/semantic-query-cache.service';
+import { LlmRegistryService } from '../llm/llm-registry.service';
+import { MongoHistoryService } from '../history/mongo-history.service';
 
 @Module({
-  imports: [ConversationModule],
+  imports: [ConversationModule, MongoHistoryModule],
   providers: [
     AppService,
     AuthService,
@@ -29,7 +34,11 @@ import { AIMonitoringService } from '../monitoring/ai-monitoring.service';
     DatabaseService,
     DatasourceCryptoService,
     DatasourceConnectionService,
-    AIMonitoringService
+    AIMonitoringService,
+    ApprovedQueryService,
+    LlmRegistryService,
+    MongoHistoryService,
+    SemanticQueryCacheService
   ],
   exports: [
     AppService,
@@ -44,7 +53,11 @@ import { AIMonitoringService } from '../monitoring/ai-monitoring.service';
     DatabaseService,
     DatasourceCryptoService,
     DatasourceConnectionService,
-    AIMonitoringService
+    AIMonitoringService,
+    ApprovedQueryService,
+    LlmRegistryService,
+    MongoHistoryService,
+    SemanticQueryCacheService
   ]
 })
 export class ApiGatewayCoreModule {}

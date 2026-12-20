@@ -32,7 +32,7 @@ export const aiGenerationConfig = {
     // SQL generation must be deterministic and schema-bound; low entropy reduces creative joins and invented columns.
     temperature: numberFromEnv(['SQL_GENERATION_TEMPERATURE', 'TEXT_TO_SQL_TEMPERATURE'], 0),
     topP: numberFromEnv(['SQL_GENERATION_TOP_P', 'TEXT_TO_SQL_TOP_P'], 0.85),
-    maxCompletionTokens: numberFromEnv(['SQL_GENERATION_MAX_COMPLETION_TOKENS', 'TEXT_TO_SQL_MAX_TOKENS'], 512),
+    maxCompletionTokens: numberFromEnv(['SQL_GENERATION_MAX_COMPLETION_TOKENS', 'TEXT_TO_SQL_MAX_TOKENS'], 1024),
     frequencyPenalty: numberFromEnv(['SQL_GENERATION_FREQUENCY_PENALTY', 'TEXT_TO_SQL_FREQUENCY_PENALTY'], 0),
     presencePenalty: numberFromEnv(['SQL_GENERATION_PRESENCE_PENALTY', 'TEXT_TO_SQL_PRESENCE_PENALTY'], 0),
     stop: optionalListFromEnv('SQL_GENERATION_STOP')

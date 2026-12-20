@@ -1,3 +1,4 @@
+import { assertAllowedDatasourceConfig } from './datasource-host.policy';
 import {
   BadRequestException,
   ForbiddenException,
@@ -343,10 +344,12 @@ export class DatasourceManagerService {
       }
 
       const row = result.rows[0];
+      const credentials = this.datasourceCrypto.decryptJson(row.encrypted_credentials || '');
+      await assertAllowedDatasourceConfig(row.connection_config || {}, credentials);
       return {
         type: row.type as DatasourceType,
         connectionConfig: (row.connection_config || {}) as Record<string, unknown>,
-        credentials: this.datasourceCrypto.decryptJson(row.encrypted_credentials || '')
+        credentials
       };
     }
 

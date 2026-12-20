@@ -13,6 +13,19 @@ import { DatasourceConnectionService } from '../src/datasources/datasource-conne
 import type { AuthUser } from '../src/auth/auth.service';
 import type { SemanticLayerResponse } from '../src/semantic-layer/semantic.types';
 
+import { LlmRegistryService } from '../src/llm/llm-registry.service';
+
+/** Registre en mémoire limité aux modèles SQL (pas de narration réseau dans les tests). */
+function sqlOnlyRegistry(env: NodeJS.ProcessEnv) {
+  const seed = LlmRegistryService.seedFromEnv(env);
+  const registry = new LlmRegistryService();
+  return Object.assign(registry as any, {
+    loaded: true,
+    providers: seed.providers,
+    models: seed.models.filter((model) => model.purposes.includes('sql'))
+  });
+}
+
 describe('TextToSqlGeneratorService (Unit Tests)', () => {
   let generator: TextToSqlGeneratorService;
   let mockDatabase: DatabaseService;
@@ -319,47 +332,6 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     expect(timeHierarchy.ok).toBe(true);
   });
 
-  it('exposes configured model IDs and enabled providers without exposing credentials', () => {
-    const envNames = [
-      'TEXT_TO_SQL_PROVIDER',
-      'TEXT_TO_SQL_OLLAMA_ENABLED',
-      'TEXT_TO_SQL_GROQ_ENABLED',
-      'TEXT_TO_SQL_OPENROUTER_ENABLED',
-      'GROQ_SQL_MODEL',
-      'OPENROUTER_SQL_MODEL',
-      'OLLAMA_SQL_MODEL',
-      'GROQ_MODEL',
-      'GROQ_NARRATIVE_MODEL'
-    ];
-    const previousEnv = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
-    Object.assign(process.env, {
-      TEXT_TO_SQL_PROVIDER: 'groq',
-      TEXT_TO_SQL_OLLAMA_ENABLED: 'true',
-      TEXT_TO_SQL_GROQ_ENABLED: 'false',
-      TEXT_TO_SQL_OPENROUTER_ENABLED: '0',
-      GROQ_SQL_MODEL: 'qwen/qwen3.8-27b',
-      OPENROUTER_SQL_MODEL: 'openai/gpt-4o-mini',
-      OLLAMA_SQL_MODEL: 'qwen2.5-coder:7b',
-      GROQ_MODEL: 'qwen/qwen3.8-27b',
-      GROQ_NARRATIVE_MODEL: 'openai/gpt-oss-120b'
-    });
-
-    try {
-      const config = (generator as any).getPublicModelConfiguration();
-
-      expect(config.defaultTextToSqlProvider).toBe('groq');
-      expect(config.enabledProviders).toEqual({ groq: false, openrouter: false, ollama: true });
-      expect(config.models.textToSql.groq).toBe('qwen/qwen3.8-27b');
-      expect(config.models.narration.groq).toBe('openai/gpt-oss-120b');
-      expect(config).not.toHaveProperty('apiKey');
-    } finally {
-      for (const [name, value] of Object.entries(previousEnv)) {
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
-      }
-    }
-  });
-
   it('records actual LLM provider and token usage without exposing monitoring metadata in the response', async () => {
     jest.spyOn(generator as any, 'generateQueryInternal').mockResolvedValue({
       status: 'ok',
@@ -397,71 +369,6 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
         llmLatencyMs: 42
       })
     );
-  });
-
-  it('captures token usage returned by Groq', async () => {
-    const previousApiKey = process.env.GROQ_API_KEY;
-    process.env.GROQ_API_KEY = 'test-key';
-    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        choices: [{ message: { content: '{"sql":"SELECT 1"}' } }],
-        model: 'llama-3.1-8b-instant',
-        usage: { prompt_tokens: 123, completion_tokens: 17, total_tokens: 140 }
-      })
-    } as Response);
-
-    try {
-      const completion = await (generator as any).callGroqTextToSql('llama-test', 'system', 'user');
-
-      expect(completion).toEqual(
-        expect.objectContaining({
-          content: '{"sql":"SELECT 1"}',
-          model: 'llama-3.1-8b-instant',
-          inputTokens: 123,
-          outputTokens: 17,
-          totalTokens: 140,
-          usageReported: true
-        })
-      );
-      const requestBody = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
-      expect(requestBody.stream).toBe(false);
-    } finally {
-      fetchSpy.mockRestore();
-      if (previousApiKey === undefined) delete process.env.GROQ_API_KEY;
-      else process.env.GROQ_API_KEY = previousApiKey;
-    }
-  });
-
-  it('falls back to Groq-specific usage when standard usage is empty', async () => {
-    const previousApiKey = process.env.GROQ_API_KEY;
-    process.env.GROQ_API_KEY = 'test-key';
-    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        choices: [{ message: { content: '{"sql":"SELECT 1"}' } }],
-        model: 'llama-3.1-8b-instant',
-        usage: {},
-        x_groq: { usage: { prompt_tokens: 123, completion_tokens: 17, total_tokens: 140 } }
-      })
-    } as Response);
-
-    try {
-      const completion = await (generator as any).callGroqTextToSql('llama-test', 'system', 'user');
-
-      expect(completion).toEqual(
-        expect.objectContaining({
-          inputTokens: 123,
-          outputTokens: 17,
-          totalTokens: 140,
-          usageReported: true
-        })
-      );
-    } finally {
-      fetchSpy.mockRestore();
-      if (previousApiKey === undefined) delete process.env.GROQ_API_KEY;
-      else process.env.GROQ_API_KEY = previousApiKey;
-    }
   });
 
   it('should detect business intent correctly for revenue queries', () => {
@@ -827,6 +734,7 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
       createdAt: new Date().toISOString()
     });
     semanticModeling.inMemorySemantic[`${mockUser.id}::ds_groq_fallback`] = sampleSemanticLayer;
+    (generator as any).fallbackLlmRegistry = sqlOnlyRegistry({ GROQ_API_KEY: 'test-key', TEXT_TO_SQL_PROVIDER: 'groq' });
     const candidateSpy = jest.spyOn(generator as any, 'requestLlmSqlCandidate').mockResolvedValue({
       provider: 'groq',
       model: 'qwen/qwen3.8-27b',
@@ -855,7 +763,7 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     }
   });
 
-  it('does not report a provider as used when its API key is missing', async () => {
+  it('does not report a provider as used when no SQL model is available', async () => {
     const previousApiKey = process.env.GROQ_API_KEY;
     process.env.GROQ_API_KEY = 'change-me';
 
@@ -868,7 +776,7 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
       );
 
       expect(result).not.toHaveProperty('provider');
-      expect(result.warnings.join(' ')).toContain('GROQ_API_KEY is not configured');
+      expect(result.warnings.join(' ')).toContain('aucun modèle SQL activé');
     } finally {
       if (previousApiKey === undefined) delete process.env.GROQ_API_KEY;
       else process.env.GROQ_API_KEY = previousApiKey;
@@ -970,5 +878,31 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     expect(result.sql).toContain('ASC');
     expect(result.sql).not.toContain('DESC');
     expect(result.reasoning).toContain('Évolution chronologique');
+  });
+
+  it('corrige le SQL du LLM en lui renvoyant l’erreur de validation (boucle de réparation)', async () => {
+    const previous = { enabled: process.env.TEXT_TO_SQL_GROQ_ENABLED, repairs: process.env.TEXT_TO_SQL_MAX_REPAIRS };
+    process.env.TEXT_TO_SQL_GROQ_ENABLED = 'true';
+    process.env.TEXT_TO_SQL_MAX_REPAIRS = '1';
+    const base = { provider: 'groq', model: 'test-model', requestCompleted: true, confidence: 0.8, reasoning: 'ok', warnings: [] };
+    (generator as any).fallbackLlmRegistry = sqlOnlyRegistry({ GROQ_API_KEY: 'test-key', TEXT_TO_SQL_PROVIDER: 'groq' });
+    const candidateSpy = jest
+      .spyOn(generator as any, 'requestLlmSqlCandidate')
+      .mockResolvedValueOnce({ ...base, sql: 'SELECT SUM(colonne_inventee) AS total FROM table_inventee LIMIT 1' }) // hors couche : rejeté
+      .mockResolvedValueOnce({ ...base, sql: 'SELECT SUM(montant_total) AS total FROM f_ventes LIMIT 1' });
+
+    try {
+      const result = await (generator as any).buildLlmSemanticQueryPlan('Total des ventes', sampleSemanticLayer, [], 'groq');
+
+      expect(candidateSpy).toHaveBeenCalledTimes(2);
+      expect(candidateSpy.mock.calls[1][5]).toEqual(
+        expect.objectContaining({ sql: 'SELECT SUM(colonne_inventee) AS total FROM table_inventee LIMIT 1', error: expect.any(String) })
+      );
+      expect(result.plan?.sql).toContain('LIMIT 1');
+      expect(result.warnings.join(' ')).toContain('après 1 correction');
+    } finally {
+      process.env.TEXT_TO_SQL_GROQ_ENABLED = previous.enabled;
+      process.env.TEXT_TO_SQL_MAX_REPAIRS = previous.repairs;
+    }
   });
 });

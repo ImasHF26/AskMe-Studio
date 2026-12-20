@@ -11,6 +11,7 @@ describe('StatisticalForecastService', () => {
     expect(service.isForecastQuestion('on pourra prédire le nombre de ventes de l’année 2026?')).toBe(true);
     expect(service.isForecastQuestion('Quelle est la prévision pour l’année prochaine ?')).toBe(true);
     expect(service.isForecastQuestion('Projeter le chiffre d’affaires pour 2027')).toBe(true);
+    expect(service.isForecastQuestion('donne moi la distribution des ventes par année et prévoir l’année 2026')).toBe(true);
     expect(service.isForecastQuestion('Quel est le chiffre d’affaires en 2024 ?')).toBe(false);
   });
 

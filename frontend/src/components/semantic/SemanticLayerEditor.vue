@@ -98,7 +98,7 @@
           <v-select
             v-model="llmProvider"
             :items="copilot.semanticLlmProviderItems"
-            label="LLM Provider"
+            label="Modèle IA"
             color="teal"
             density="compact"
             variant="outlined"
@@ -899,7 +899,7 @@ const overwriteExisting = ref(false);
 const sampleSize = ref(100);
 const semanticLanguage = ref<SemanticLayerLanguage>('fr');
 const businessSector = ref<SemanticBusinessSector>('sales_distribution');
-const llmProvider = ref<'auto' | 'groq' | 'ollama' | 'openrouter'>('auto');
+const llmProvider = ref<string>('auto');
 const activeProgressStep = ref(0);
 const progressTimer = ref<number | undefined>();
 const confirmSave = ref(false);

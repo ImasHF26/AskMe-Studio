@@ -2,6 +2,7 @@ import { BadRequestException, Controller, Get, Post, Body, Headers, NotFoundExce
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AppService } from '../app.service';
 import { AIMonitoringService } from './ai-monitoring.service';
+import { Roles } from '../auth/auth.guard';
 
 @ApiTags('AI Monitoring')
 @ApiBearerAuth()
@@ -12,75 +13,68 @@ export class AIMonitoringController {
     private readonly monitoringService: AIMonitoringService
   ) {}
 
+  @Roles('Admin')
   @Get('/overview')
   @ApiOperation({ summary: 'Récupérer les KPI globaux de monitoring IA' })
   async getOverview(
-    @Headers('authorization') authorization: string | undefined,
     @Query('period') period: string | undefined
   ) {
-    this.appService.requireAuthUser(this.extractBearer(authorization));
     return this.monitoringService.getOverview(period || '7d');
   }
 
+  @Roles('Admin')
   @Get('/llm-analytics')
   @ApiOperation({ summary: 'Récupérer les analyses de consommation LLM' })
   async getLlmAnalytics(
-    @Headers('authorization') authorization: string | undefined,
     @Query('period') period: string | undefined
   ) {
-    this.appService.requireAuthUser(this.extractBearer(authorization));
     return this.monitoringService.getLlmAnalytics(period || '7d');
   }
 
+  @Roles('Admin')
   @Get('/query-analytics')
   @ApiOperation({ summary: 'Récupérer la fiabilité Text-to-SQL' })
   async getQueryAnalytics(
-    @Headers('authorization') authorization: string | undefined,
     @Query('period') period: string | undefined
   ) {
-    this.appService.requireAuthUser(this.extractBearer(authorization));
     return this.monitoringService.getQueryAnalytics(period || '7d');
   }
 
+  @Roles('Admin')
   @Get('/performance')
   @ApiOperation({ summary: 'Récupérer les métriques de performance et latence (P50, P95, P99)' })
   async getPerformance(
-    @Headers('authorization') authorization: string | undefined,
     @Query('period') period: string | undefined
   ) {
-    this.appService.requireAuthUser(this.extractBearer(authorization));
     return this.monitoringService.getPerformanceMetrics(period || '7d');
   }
 
+  @Roles('Admin')
   @Get('/cost-metrics')
   @ApiOperation({ summary: 'Récupérer les métriques de coût et consommation de tokens' })
   async getCostMetrics(
-    @Headers('authorization') authorization: string | undefined,
     @Query('period') period: string | undefined
   ) {
-    this.appService.requireAuthUser(this.extractBearer(authorization));
     return this.monitoringService.getCostMetrics(period || '7d');
   }
 
+  @Roles('Admin')
   @Get('/feedback')
   @ApiOperation({ summary: 'Récupérer les statistiques de satisfaction et feedback' })
   async getFeedback(
-    @Headers('authorization') authorization: string | undefined,
     @Query('period') period: string | undefined
   ) {
-    this.appService.requireAuthUser(this.extractBearer(authorization));
     return this.monitoringService.getFeedbackAnalytics(period || '7d');
   }
 
+  @Roles('Admin')
   @Get('/history')
   @ApiOperation({ summary: 'Consulter l’historique des traces de monitoring IA' })
   async getHistory(
-    @Headers('authorization') authorization: string | undefined,
     @Query('period') period: string | undefined,
     @Query('limit') limit: string | undefined
   ) {
-    this.appService.requireAuthUser(this.extractBearer(authorization));
-    return this.monitoringService.getHistory(period || '7d', limit ? Number(limit) : 50);
+    return this.monitoringService.getHistory(period || '7d', Math.min(Math.max(1, Number(limit) || 50), 500));
   }
 
   @Post('/feedback')

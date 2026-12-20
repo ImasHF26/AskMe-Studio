@@ -78,20 +78,14 @@
             <a class="forgot-link" href="#" @click.prevent>Mot de passe oublié</a>
           </div>
 
-          <div class="demo-account-hint" @click="fillDemo">
+          <div v-if="demoAccount" class="demo-account-hint" @click="fillDemo">
             <v-icon icon="mdi-information-outline" size="16" class="mr-1" />
-            <span>Compte démo : <strong>demo@askme.studio</strong> / <strong>password123</strong></span>
+            <span>Compte démo : <strong>{{ demoAccount.email }}</strong></span>
             <span class="demo-click-action">(Cliquer pour remplir)</span>
           </div>
 
           <v-alert v-if="auth.error" class="auth-alert" type="error" variant="tonal">
             <div>{{ auth.error }}</div>
-            <div v-if="email === 'demo@askme.studio'" class="mt-2 text-caption">
-              Mot de passe démo attendu : <strong style="color: var(--askme-primary)">password123</strong>
-              <span class="ml-2" style="cursor: pointer; text-decoration: underline;" @click="fillDemo">
-                Utiliser password123
-              </span>
-            </div>
           </v-alert>
 
           <v-btn
@@ -126,8 +120,14 @@ const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 
-const email = ref('demo@askme.studio');
-const password = ref('password123');
+// Compte démo affiché seulement s'il est configuré (VITE_DEMO_EMAIL / VITE_DEMO_PASSWORD), jamais codé en dur.
+const demoAccount =
+  import.meta.env.VITE_DEMO_EMAIL && import.meta.env.VITE_DEMO_PASSWORD
+    ? { email: String(import.meta.env.VITE_DEMO_EMAIL), password: String(import.meta.env.VITE_DEMO_PASSWORD) }
+    : null;
+
+const email = ref('');
+const password = ref('');
 const rememberMe = ref(true);
 const showPassword = ref(false);
 
@@ -142,9 +142,9 @@ const features = [
 const canSubmit = computed(() => Boolean(email.value && password.value));
 
 const fillDemo = () => {
-  email.value = 'demo@askme.studio';
-  password.value = 'password123';
-  showPassword.value = true;
+  if (!demoAccount) return;
+  email.value = demoAccount.email;
+  password.value = demoAccount.password;
 };
 
 const submit = async () => {

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { LlmRegistryService } from '../llm/llm-registry.service';
 import { DatabaseService } from '../common/database/database.service';
 import { newId } from '../common/utils/id.utils';
 
@@ -52,23 +53,38 @@ interface StoredAIMonitoringEvent {
 export class AIMonitoringService {
   private readonly memoryEvents: StoredAIMonitoringEvent[] = [];
 
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    @Optional() private readonly llmRegistry?: LlmRegistryService
+  ) {}
+
+  /**
+   * Tarifs en $ par million de tokens, par nom de modèle exact (vérifiez les pages tarifaires officielles).
+   * Surcharge possible sans redéploiement : LLM_PRICING_JSON='{"modele":{"input":0.1,"output":0.5}}'.
+   */
+  private static readonly DEFAULT_PRICING_PER_MILLION: Record<string, { input: number; output: number }> = {
+    'gpt-4o-mini': { input: 0.15, output: 0.6 },
+    'openai/gpt-4o-mini': { input: 0.15, output: 0.6 },
+    'llama-3.1-8b-instant': { input: 0.05, output: 0.08 }
+  };
 
   private getModelCostPerThousandTokens(provider: string, model: string): { inputPer1k: number; outputPer1k: number } {
+    // Prix saisis dans Admin → Modèles IA en priorité
+    const registered = this.llmRegistry?.priceFor(provider, model);
+    if (registered) return registered;
     const p = (provider || '').toLowerCase();
     const m = (model || '').toLowerCase();
-    if (p.includes('groq') || m.includes('llama') || m.includes('mixtral')) {
-      // Groq pricing estimate (e.g. $0.05 / 1M input, $0.08 / 1M output -> $0.00005 / 1k)
-      return { inputPer1k: 0.00005, outputPer1k: 0.00008 };
+    let overrides: Record<string, { input: number; output: number }> = {};
+    try {
+      overrides = JSON.parse(process.env.LLM_PRICING_JSON || '{}');
+    } catch {
+      overrides = {};
     }
-    if (p.includes('openrouter') || m.includes('gpt-4') || m.includes('openai')) {
-      return { inputPer1k: 0.005, outputPer1k: 0.015 };
-    }
-    // Local Ollama is free ($0)
-    if (p.includes('ollama') || m.includes('qwen') || m.includes('deepseek')) {
-      return { inputPer1k: 0, outputPer1k: 0 };
-    }
-    return { inputPer1k: 0.0001, outputPer1k: 0.0002 };
+    const price = overrides[m] || AIMonitoringService.DEFAULT_PRICING_PER_MILLION[m];
+    if (price) return { inputPer1k: price.input / 1000, outputPer1k: price.output / 1000 };
+    if (p.includes('ollama')) return { inputPer1k: 0, outputPer1k: 0 };
+    if (p.includes('groq')) return { inputPer1k: 0.00005, outputPer1k: 0.00008 }; // estimation : petits modèles Groq
+    return { inputPer1k: 0.0001, outputPer1k: 0.0002 }; // estimation générique : renseigner LLM_PRICING_JSON
   }
 
   public calculateEstimatedCost(provider: string, model: string, inputTokens = 0, outputTokens = 0): number | undefined {

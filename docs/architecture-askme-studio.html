@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Architecture AskMe Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Geist:wght@400;500;600&family=Instrument+Serif&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --paper: #f5f5f5;
+      --paper-2: #ececec;
+      --ink: #2d3142;
+      --muted: #4f5d75;
+      --soft: #5a6580;
+      --rule: rgba(45, 49, 66, 0.12);
+      --rule-solid: #bfc0c0;
+      --accent: #bf4520;
+      --accent-tint: rgba(191, 69, 32, 0.08);
+      --link: #2e5aa8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --paper: #2d3142;
+        --paper-2: #393e53;
+        --ink: #f5f5f5;
+        --muted: #bfc0c0;
+        --soft: #949eb2;
+        --rule: rgba(245, 245, 245, 0.12);
+        --rule-solid: rgba(191, 192, 192, 0.25);
+        --accent: #f08a59;
+        --accent-tint: rgba(240, 138, 89, 0.10);
+        --link: #739fdf;
+      }
+    }
+    body {
+      background-color: var(--paper);
+      color: var(--ink);
+      font-family: 'Geist', sans-serif;
+      margin: 0;
+      padding: 32px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .diagram-wrapper {
+      width: 100%;
+      max-width: 960px;
+      overflow-x: auto;
+    }
+    .header {
+      margin-bottom: 24px;
+      text-align: left;
+      width: 100%;
+      max-width: 960px;
+    }
+    .eyebrow {
+      font-family: 'Geist Mono', monospace;
+      font-size: 8px;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 0 0 4px 0;
+    }
+    h1 {
+      font-family: 'Instrument Serif', serif;
+      font-size: 2rem;
+      font-weight: 400;
+      margin: 0;
+      color: var(--ink);
+    }
+    .subtitle {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <p class="eyebrow">ASKME STUDIO · SYSTEM TOPOLOGY</p>
+  <h1>Architecture technique globale</h1>
+  <div class="subtitle">Vue d'ensemble des flux entre le frontend Vue.js, l'API Gateway et les moteurs d'intelligence artificielle.</div>
+</div>
+
+<div class="diagram-wrapper">
+  <svg viewBox="0 0 920 640" width="100%" height="100%" role="img" aria-labelledby="arch-title arch-desc">
+    <title id="arch-title">Architecture AskMe Studio</title>
+    <desc id="arch-desc">Topologie système montrant le frontend, l'API Gateway avec le service Text-to-SQL et le monitoring, reliés aux modèles d'IA.</desc>
+
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)"/>
+      </marker>
+      <marker id="arrow-accent" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+      <marker id="arrow-link" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--link)"/>
+      </marker>
+    </defs>
+
+    <!-- ZONES / TIERS -->
+    <!-- Zone 1: Frontend -->
+    <rect x="40" y="40" width="840" height="150" rx="8" fill="var(--ink)" fill-opacity="0.02" stroke="var(--ink)" stroke-opacity="0.10" stroke-width="0.8"/>
+    <rect x="56" y="44" width="90" height="12" rx="2" fill="var(--paper)"/>
+    <text x="101" y="53" fill="var(--soft)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">CLIENT TIER</text>
+
+    <!-- Zone 2: Backend API Gateway -->
+    <rect x="40" y="210" width="840" height="220" rx="8" fill="var(--ink)" fill-opacity="0.02" stroke="var(--ink)" stroke-opacity="0.10" stroke-width="0.8"/>
+    <rect x="56" y="214" width="105" height="12" rx="2" fill="var(--paper)"/>
+    <text x="108" y="223" fill="var(--soft)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">API GATEWAY TIER</text>
+
+    <!-- Zone 3: Data & LLM Tier -->
+    <rect x="40" y="450" width="840" height="150" rx="8" fill="var(--ink)" fill-opacity="0.02" stroke="var(--ink)" stroke-opacity="0.10" stroke-width="0.8"/>
+    <rect x="56" y="454" width="115" height="12" rx="2" fill="var(--paper)"/>
+    <text x="113" y="463" fill="var(--soft)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">DATA &amp; AI PROVIDERS</text>
+
+    <!-- CONNECTORS (Drawn behind nodes) -->
+    <!-- Frontend to Gateway -->
+    <path d="M 160,140 V 175 H 280 V 270" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <rect x="238" y="171" width="84" height="12" fill="var(--paper)" rx="2"/>
+    <text x="280" y="179" fill="var(--muted)" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REST / WS</text>
+
+    <path d="M 460,140 V 270" fill="none" stroke="var(--accent)" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+    <rect x="424" y="198" width="72" height="12" fill="var(--paper)" rx="2"/>
+    <text x="460" y="206" fill="var(--accent)" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PLAYGROUND</text>
+
+    <!-- Gateway Internal / Outbound -->
+    <path d="M 360,330 H 400" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+    <path d="M 520,330 H 560" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+    <!-- Gateway to LLM / DB -->
+    <path d="M 320,390 V 495 H 280" fill="none" stroke="var(--link)" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
+    <rect x="264" y="438" width="60" height="12" fill="var(--paper)" rx="2"/>
+    <text x="294" y="446" fill="var(--link)" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SQL EXEC</text>
+
+    <path d="M 480,390 V 495" fill="none" stroke="var(--link)" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+    <rect x="444" y="438" width="72" height="12" fill="var(--paper)" rx="2"/>
+    <text x="480" y="446" fill="var(--link)" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">API PROMPT</text>
+
+
+    <!-- NODES -->
+    <!-- Client Tier Nodes -->
+    <!-- Node: AIChatPanel -->
+    <g transform="translate(80, 80)">
+      <rect x="0" y="0" width="160" height="60" rx="6" fill="var(--paper)" stroke="var(--rule-solid)" stroke-width="1"/>
+      <rect x="8" y="8" width="48" height="10" rx="2" fill="var(--accent-tint)"/>
+      <text x="12" y="15" fill="var(--accent)" font-size="7" font-family="'Geist Mono', monospace" font-weight="500">VUE COMP</text>
+      <text x="12" y="36" fill="var(--ink)" font-size="12" font-weight="600">AIChatPanel.vue</text>
+      <text x="12" y="48" fill="var(--muted)" font-size="9" font-family="'Geist Mono', monospace">frontend/chat</text>
+    </g>
+
+    <!-- Node: QueryPlayground -->
+    <g transform="translate(380, 80)">
+      <rect x="0" y="0" width="160" height="60" rx="6" fill="var(--paper)" stroke="var(--rule-solid)" stroke-width="1"/>
+      <rect x="8" y="8" width="48" height="10" rx="2" fill="var(--accent-tint)"/>
+      <text x="12" y="15" fill="var(--accent)" font-size="7" font-family="'Geist Mono', monospace" font-weight="500">VUE VIEW</text>
+      <text x="12" y="36" fill="var(--ink)" font-size="12" font-weight="600">QueryPlayground</text>
+      <text x="12" y="48" fill="var(--muted)" font-size="9" font-family="'Geist Mono', monospace">views/playground</text>
+    </g>
+
+    <!-- Node: MonitoringView -->
+    <g transform="translate(680, 80)">
+      <rect x="0" y="0" width="160" height="60" rx="6" fill="var(--paper)" stroke="var(--rule-solid)" stroke-width="1"/>
+      <rect x="8" y="8" width="48" height="10" rx="2" fill="var(--paper-2)"/>
+      <text x="12" y="15" fill="var(--muted)" font-size="7" font-family="'Geist Mono', monospace" font-weight="500">DASHBOARD</text>
+      <text x="12" y="36" fill="var(--ink)" font-size="12" font-weight="600">AIMonitoringView</text>
+      <text x="12" y="48" fill="var(--muted)" font-size="9" font-family="'Geist Mono', monospace">views/monitoring</text>
+    </g>
+
+
+    <!-- Gateway Tier Nodes -->
+    <!-- Node: TextToSqlController (FOCAL) -->
+    <g transform="translate(200, 270)">
+      <rect x="0" y="0" width="160" height="60" rx="6" fill="var(--accent-tint)" stroke="var(--accent)" stroke-width="1.5"/>
+      <rect x="8" y="8" width="56" height="10" rx="2" fill="var(--accent)"/>
+      <text x="12" y="15" fill="var(--paper)" font-size="7" font-family="'Geist Mono', monospace" font-weight="500">CONTROLLER</text>
+      <text x="12" y="36" fill="var(--ink)" font-size="12" font-weight="600">TextToSql API</text>
+      <text x="12" y="48" fill="var(--muted)" font-size="9" font-family="'Geist Mono', monospace">text-to-sql.controller</text>
+    </g>
+
+    <!-- Node: TextToSqlGenerator -->
+    <g transform="translate(400, 270)">
+      <rect x="0" y="0" width="160" height="60" rx="6" fill="var(--paper)" stroke="var(--rule-solid)" stroke-width="1"/>
+      <rect x="8" y="8" width="48" height="10" rx="2" fill="var(--paper-2)"/>
+      <text x="12" y="15" fill="var(--muted)" font-size="7" font-family="'Geist Mono', monospace" font-weight="500">CORE SERVICE</text>
+      <text x="12" y="36" fill="var(--ink)" font-size="12" font-weight="600">SQL Generator</text>
+      <text x="12" y="48" fill="var(--muted)" font-size="9" font-family="'Geist Mono', monospace">text-to-sql-generator</text>
+    </g>
+
+    <!-- Node: AIMonitoringService -->
+    <g transform="translate(600, 270)">
+      <rect x="0" y="0" width="160" height="60" rx="6" fill="var(--paper)" stroke="var(--rule-solid)" stroke-width="1"/>
+      <rect x="8" y="8" width="56" height="10" rx="2" fill="var(--paper-2)"/>
+      <text x="12" y="15" fill="var(--muted)" font-size="7" font-family="'Geist Mono', monospace" font-weight="500">OBSERVABILITY</text>
+      <text x="12" y="36" fill="var(--ink)" font-size="12" font-weight="600">AI Monitoring</text>
+      <text x="12" y="48" fill="var(--muted)" font-size="9" font-family="'Geist Mono', monospace">ai-monitoring.service</text>
+    </g>
+
+
+    <!-- Data & AI Tier Nodes -->
+    <!-- Node: Database Storage -->
+    <g transform="translate(160, 495)">
+      <rect x="0" y="0" width="160" height="60" rx="6" fill="var(--paper)" stroke="var(--rule-solid)" stroke-width="1"/>
+      <rect x="8" y="8" width="48" height="10" rx="2" fill="var(--paper-2)"/>
+      <text x="12" y="15" fill="var(--muted)" font-size="7" font-family="'Geist Mono', monospace" font-weight="500">DATABASE</text>
+      <text x="12" y="36" fill="var(--ink)" font-size="12" font-weight="600">Relational DB</text>
+      <text x="12" y="48" fill="var(--muted)" font-size="9" font-family="'Geist Mono', monospace">PostgreSQL / SQLite</text>
+    </g>
+
+    <!-- Node: LLM Providers -->
+    <g transform="translate(400, 495)">
+      <rect x="0" y="0" width="160" height="60" rx="6" fill="var(--paper)" stroke="var(--rule-solid)" stroke-width="1"/>
+      <rect x="8" y="8" width="48" height="10" rx="2" fill="var(--paper-2)"/>
+      <text x="12" y="15" fill="var(--muted)" font-size="7" font-family="'Geist Mono', monospace" font-weight="500">AI PROVIDER</text>
+      <text x="12" y="36" fill="var(--ink)" font-size="12" font-weight="600">LLM Endpoint</text>
+      <text x="12" y="48" fill="var(--muted)" font-size="9" font-weight="400" font-family="'Geist Mono', monospace">Claude / OpenAI API</text>
+    </g>
+
+  </svg>
+</div>
+
+</body>
+</html>

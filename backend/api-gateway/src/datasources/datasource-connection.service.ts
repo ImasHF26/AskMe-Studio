@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { assertAllowedDatasourceConfig, buildPgSslOptions, resolveDatasourceRuntimeHost } from './datasource-host.policy';
+import {
+  BadRequestException,
+  Injectable,
+  HttpException,
+  ServiceUnavailableException
+} from '@nestjs/common';
 import { Pool } from 'pg';
 
 type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
@@ -24,6 +30,7 @@ interface DatasourceSchemasResult {
 @Injectable()
 export class DatasourceConnectionService {
   async testDatasourceConnection(payload: DatasourceCreateInput): Promise<DatasourceConnectionTestResult> {
+    await assertAllowedDatasourceConfig(payload.connectionConfig, payload.credentials);
     try {
       return await this.callDatasourceService('/connections/test', payload);
     } catch (error) {
@@ -35,6 +42,7 @@ export class DatasourceConnectionService {
     if (payload.type !== 'postgresql') {
       return { schemas: [], defaultSchema: undefined };
     }
+    await assertAllowedDatasourceConfig(payload.connectionConfig, payload.credentials);
 
     return this.listPostgresSchemasLocally(payload);
   }
@@ -46,11 +54,9 @@ export class DatasourceConnectionService {
   }
 
   normalizeDatasourceRuntimeHost(host: string) {
-    if (host === 'localhost' || host === '127.0.0.1') {
-      return process.env.DATASOURCE_LOCALHOST_ALIAS || 'host.docker.internal';
-    }
-    return host;
+    return resolveDatasourceRuntimeHost(host);
   }
+
 
   private async callDatasourceService(
     path: string,
@@ -127,7 +133,7 @@ export class DatasourceConnectionService {
       database,
       user,
       password,
-      ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
+      ssl: buildPgSslOptions(cfg),
       connectionTimeoutMillis: 4000,
       statement_timeout: 4000
     });
@@ -207,7 +213,7 @@ export class DatasourceConnectionService {
       database,
       user,
       password,
-      ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
+      ssl: buildPgSslOptions(cfg),
       connectionTimeoutMillis: 5000,
       statement_timeout: 5000
     });
@@ -313,6 +319,16 @@ export class DatasourceConnectionService {
         if (!response.ok) {
           const details = await response.text();
           lastError = details || `Service error (${response.status}).`;
+          // 4xx : la requête elle-même est refusée, inutile de réessayer sur une autre adresse.
+          if (response.status < 500) {
+            let body: string | Record<string, unknown> = lastError;
+            try {
+              body = JSON.parse(details);
+            } catch {
+              // corps texte : transmis tel quel
+            }
+            throw new HttpException(body, response.status);
+          }
           continue;
         }
 
@@ -327,12 +343,13 @@ export class DatasourceConnectionService {
 
         return JSON.parse(text) as T;
       } catch (error) {
+        if (error instanceof HttpException) throw error;
         lastError = error instanceof Error ? error.message : 'Service request failed.';
       } finally {
         clearTimeout(timeout);
       }
     }
 
-    throw new BadRequestException(lastError);
+    throw new ServiceUnavailableException(lastError);
   }
 }

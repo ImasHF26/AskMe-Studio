@@ -1,3 +1,4 @@
+import { useAuthStore } from '../../stores/auth.store';
 import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router';
 
 const routes: RouteRecordRaw[] = [
@@ -16,7 +17,10 @@ const routes: RouteRecordRaw[] = [
   { path: '/dashboards/:dashboardId/edit', component: () => import('../../views/dashboards/DashboardBuilderView.vue') },
   { path: '/dashboards/:dashboardId/view', component: () => import('../../views/dashboards/DashboardViewerView.vue') },
   { path: '/playground', component: () => import('../../views/playground/QueryPlaygroundView.vue') },
-  { path: '/monitoring', component: () => import('../../views/monitoring/AIMonitoringView.vue') }
+  // Monitoring réservé aux Admin (l'API renvoie 403 aux autres rôles).
+  { path: '/monitoring', component: () => import('../../views/monitoring/AIMonitoringView.vue'), meta: { adminOnly: true } },
+  { path: '/admin/users', component: () => import('../../views/admin/UsersAdminView.vue'), meta: { adminOnly: true } },
+  { path: '/admin/llm', component: () => import('../../views/admin/LlmAdminView.vue'), meta: { adminOnly: true } }
 ];
 
 const router = createRouter({
@@ -33,6 +37,10 @@ router.beforeEach((to) => {
   }
 
   if (isPublic && token) {
+    return '/workspace';
+  }
+
+  if (to.meta.adminOnly && useAuthStore().user?.role !== 'Admin') {
     return '/workspace';
   }
 

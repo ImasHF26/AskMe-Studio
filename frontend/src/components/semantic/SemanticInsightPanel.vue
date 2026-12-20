@@ -220,14 +220,12 @@ const tabs = computed(() => [
   { key: 'columns', icon: 'mdi-view-column-outline', label: 'Colonnes', count: props.columnSuggestions.length || 0 },
   { key: 'kpis', icon: 'mdi-chart-line', label: 'KPIs', count: props.kpiSuggestions.length || 0 },
   { key: 'synonyms', icon: 'mdi-link-variant', label: 'Synonymes', count: props.synonymSuggestions.length || 0 }
-]);
+] as const);
 
-const providerLabel = computed(() => {
-  if (props.llmProvider === 'groq') return 'Groq';
-  if (props.llmProvider === 'ollama') return 'Ollama local';
-  if (props.llmProvider === 'openrouter') return 'OpenRouter';
-  return 'le LLM configuré';
-});
+// llmProvider : 'auto' ou identifiant « fournisseur::modèle » du registre
+const providerLabel = computed(() =>
+  props.llmProvider && props.llmProvider !== 'auto' ? props.llmProvider.replace('::', ' — ') : 'le LLM configuré'
+);
 
 const formattingColor = (f: string) => {
   if (f === 'currency') return 'green';

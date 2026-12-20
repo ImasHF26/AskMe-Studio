@@ -67,7 +67,9 @@ export class AppService {
       database,
       user,
       password,
-      ssl: cfg.ssl ? { rejectUnauthorized: false } : undefined,
+      ssl: cfg.ssl
+        ? { rejectUnauthorized: cfg.sslRejectUnauthorized !== false, ...(cfg.sslCa ? { ca: String(cfg.sslCa) } : {}) }
+        : undefined,
       connectionTimeoutMillis: 4000,
       statement_timeout: 4000
     };
