@@ -190,3 +190,19 @@ Reportés depuis le plan des connecteurs (`optionCSV_XLSX.md` §11) :
   `docs/connecteurs/*.md` sont déjà faits.
 
 À valider sur un vrai service : Snowflake, BigQuery, les préréglages PostgreSQL cloud, Redshift et YugabyteDB.
+
+## 8. Mesures
+
+### V3-0 — référence (20/12/2026, branche `v3` avant toute modification)
+
+| Mesure | Valeur | Commande |
+|---|---|---|
+| Évaluations sémantiques | 47/51. Échecs : `revenue_by_clients_joined_dimension`, `revenue_by_products_joined_dimension`, `business_intent_monthly_revenue_trend_dw`, `business_intent_online_vs_physical_store_revenue` | `npm run test:evals` (gateway) |
+| Durée de `generateQuery` (fournisseur `static`, 21 appels, 3 passages) | p50 de 0,4 à 0,8 ms ; p95 de 10,2 à 11,4 ms | idem (le script mesure la durée de chaque appel) |
+| Contrats de requête | 15/15 | `pnpm run test:contracts` |
+| Jest gateway | 199/200 (échec : `semantic-evals.spec.ts`) | `npx jest` |
+| e2e connecteurs / fichiers | 195/195 ; 33/33 | `scripts/e2e/README.md` |
+| Frontend `dist` | 8 392 Ko au total (avec les polices `@mdi/font`) ; JS + CSS : 1 000 Ko compressés (gzip), 43 fichiers | `vite build` |
+
+La durée mesure l'orchestration seule : aucun appel à un vrai LLM. C'est la bonne mesure pour comparer le graphe à
+l'enchaînement actuel. La latence d'un fournisseur LLM s'y ajoute en production.

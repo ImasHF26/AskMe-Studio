@@ -945,7 +945,7 @@ async function run() {
   const failures = [];
   for (const item of evals) {
     try {
-      const service = createService();
+      const service = timed(createService());
       setSemanticLayer(service, item.semanticLayer === 'empty' ? { tables: [], kpis: [], synonyms: [] } : semanticLayer);
 
       if (item.validatorOnly) {
@@ -1203,7 +1203,25 @@ async function run() {
     console.error(`✗ ${failure.name}: ${failure.message.split('\n')[0]}`);
   }
   console.log(`api-gateway semantic evals passed: ${passed}/${evals.length}`);
+  const sorted = [...durations].sort((a, b) => a - b);
+  const pct = (p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))].toFixed(1) : '-');
+  console.log(`generateQuery : ${sorted.length} appels, p50 ${pct(50)} ms, p95 ${pct(95)} ms`);
   if (failures.length) process.exitCode = 1;
+}
+
+// Durée de generateQuery (orchestration seule : fournisseur static, pas d'appel LLM réel).
+const durations = [];
+function timed(service) {
+  const original = service.generateQuery.bind(service);
+  service.generateQuery = async (...args) => {
+    const started = process.hrtime.bigint();
+    try {
+      return await original(...args);
+    } finally {
+      durations.push(Number(process.hrtime.bigint() - started) / 1e6);
+    }
+  };
+  return service;
 }
 
 run().catch((error) => {
