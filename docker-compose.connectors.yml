@@ -22,3 +22,20 @@ services:
       MSSQL_SA_PASSWORD: "Root_cx_2026!"
       MSSQL_PID: Developer
     ports: ["127.0.0.1:11433:1433"]
+  oracle:
+    image: gvenzl/oracle-free:23-slim # ~3 Go, démarrage ~1 min ; base FREEPDB1
+    environment:
+      ORACLE_PASSWORD: Root_cx_2026
+    ports: ["127.0.0.1:11521:1521"]
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_USER: admin_cx
+      CLICKHOUSE_PASSWORD: Root_cx_2026
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      CLICKHOUSE_DB: connecteurs
+    ports: ["127.0.0.1:18123:8123"]
+  cockroachdb:
+    image: cockroachdb/cockroach:latest-v25.2
+    command: ["start-single-node", "--insecure"]
+    ports: ["127.0.0.1:26257:26257"]

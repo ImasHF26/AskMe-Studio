@@ -5,15 +5,23 @@
 import { BadRequestException } from '@nestjs/common';
 import type { ConnectorContext, SqlConnector } from './connector';
 import { renderSql } from './dialect/render';
+import { BigQueryConnector } from './engines/bigquery.connector';
+import { ClickHouseConnector } from './engines/clickhouse.connector';
 import { MysqlConnector } from './engines/mysql.connector';
+import { OracleConnector } from './engines/oracle.connector';
 import { PostgresConnector } from './engines/postgres.connector';
+import { SnowflakeConnector } from './engines/snowflake.connector';
 import { SqlServerConnector } from './engines/sqlserver.connector';
 
 const registry = new Map<string, SqlConnector>([
   ['postgresql', new PostgresConnector()],
   ['mysql', new MysqlConnector('mysql')],
   ['mariadb', new MysqlConnector('mariadb')],
-  ['sqlserver', new SqlServerConnector()]
+  ['sqlserver', new SqlServerConnector()],
+  ['oracle', new OracleConnector()],
+  ['snowflake', new SnowflakeConnector()],
+  ['bigquery', new BigQueryConnector()],
+  ['clickhouse', new ClickHouseConnector()]
 ]);
 
 export function getConnector(type: string | undefined): SqlConnector | undefined {
@@ -37,7 +45,7 @@ const quoteAskmeName = (qualified: string) =>
     .join('.');
 
 /**
- * Profilage par la gateway pour les moteurs dont le connecteur lit le catalogue (MySQL, MariaDB, SQL Server).
+ * Profilage par la gateway pour les moteurs dont le connecteur lit le catalogue (tous sauf PostgreSQL).
  * Mêmes réponses que metadata-service. `undefined` : la requête part vers metadata-service (PostgreSQL, MongoDB).
  */
 export async function profileWithConnector(path: string, payload: ProfilePayload): Promise<Record<string, unknown> | undefined> {

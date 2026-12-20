@@ -65,6 +65,8 @@ export const TSQL: Dialect = {
   // AVG d'un entier est un entier en T-SQL, et celui d'un décimal est tronqué à 6 décimales : en FLOAT,
   // la moyenne garde ~15 chiffres significatifs, comme le numeric de PostgreSQL à l'affichage.
   aggregate: (name, inner, distinct) => `${name}(${distinct ? 'DISTINCT ' : ''}${name === 'AVG' ? `CAST(${inner} AS FLOAT)` : inner})`,
+  // CONCAT de T-SQL traite NULL comme '' ; PostgreSQL rend NULL.
+  concat: (left, right) => `(CASE WHEN ${left} IS NULL OR ${right} IS NULL THEN NULL ELSE CONCAT(${left}, ${right}) END)`,
   groupByAlias: false,
   // SQL Server range les NULL en premier en ASC, comme MySQL.
   nullsKey: (target, nullsLast) => `CASE WHEN ${target} IS NULL THEN 1 ELSE 0 END ${nullsLast ? 'ASC' : 'DESC'}`,

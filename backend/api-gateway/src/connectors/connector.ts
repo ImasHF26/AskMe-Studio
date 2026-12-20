@@ -3,7 +3,7 @@
  * Le SQL reçu par `dryRun` / `executeReadOnly` est déjà traduit dans le dialecte du moteur (dialect/render.ts).
  */
 
-export type EngineId = 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver';
+export type EngineId = 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'oracle' | 'snowflake' | 'bigquery' | 'clickhouse';
 
 export interface ConnectorContext {
   /** Hôte, port, base, schéma… déjà validés par la politique d'hôtes. */

@@ -6,13 +6,25 @@
  */
 import { Parser } from 'node-sql-parser';
 import { DialectError, type EngineId } from '../connector';
+import { BIGQUERY } from './bigquery';
+import { CLICKHOUSE } from './clickhouse';
 import { MYSQL } from './mysql';
+import { ORACLE } from './oracle';
 import { renderSelect, type Dialect } from './select';
+import { SNOWFLAKE } from './snowflake';
 import { TSQL } from './tsql';
 
 const parser = new Parser();
 
-const DIALECTS: Partial<Record<EngineId, Dialect>> = { mysql: MYSQL, mariadb: MYSQL, sqlserver: TSQL };
+const DIALECTS: Partial<Record<EngineId, Dialect>> = {
+  mysql: MYSQL,
+  mariadb: MYSQL,
+  sqlserver: TSQL,
+  oracle: ORACLE,
+  snowflake: SNOWFLAKE,
+  bigquery: BIGQUERY,
+  clickhouse: CLICKHOUSE
+};
 
 export function renderSql(askmeSql: string, engine: EngineId): string {
   if (engine === 'postgresql') return askmeSql;

@@ -39,7 +39,7 @@
           hide-details
         />
       </v-col>
-      <v-col v-if="type !== 'file'" cols="12" md="2">
+      <v-col v-if="type !== 'file' && hasField('port')" cols="12" md="2">
         <v-text-field
           v-model="port"
           label="Port"
@@ -50,10 +50,10 @@
           :placeholder="String(currentEngine?.defaultPort ?? '')"
         />
       </v-col>
-      <v-col v-if="type !== 'file'" cols="12" md="2">
+      <v-col v-if="type !== 'file' && hasField('host')" cols="12" md="2">
         <v-text-field
           v-model="host"
-          label="Host / URL"
+          :label="fieldLabel('host', 'Host / URL')"
           variant="outlined"
           density="comfortable"
           hide-details
@@ -95,23 +95,30 @@
     </v-row>
 
     <v-row v-else class="mb-3">
-      <v-col cols="12" md="3">
-        <v-text-field v-model="database" label="Database" variant="outlined" density="comfortable" hide-details />
+      <v-col v-if="hasField('database')" cols="12" md="3">
+        <v-text-field
+          v-model="database"
+          :label="fieldLabel('database', 'Database')"
+          :placeholder="fieldPlaceholder('database')"
+          variant="outlined"
+          density="comfortable"
+          hide-details
+        />
       </v-col>
-      <v-col cols="12" md="3">
-        <v-text-field v-model="username" label="Username" variant="outlined" density="comfortable" hide-details />
+      <v-col v-if="hasField('username')" cols="12" md="3">
+        <v-text-field v-model="username" :label="fieldLabel('username', 'Username')" variant="outlined" density="comfortable" hide-details />
       </v-col>
-      <v-col cols="12" md="3">
+      <v-col v-if="hasField('password')" cols="12" md="3">
         <v-text-field
           v-model="password"
-          label="Password"
+          :label="fieldLabel('password', 'Password')"
           type="password"
           variant="outlined"
           density="comfortable"
           hide-details
         />
       </v-col>
-      <v-col cols="12" md="3" class="d-flex">
+      <v-col v-if="effectiveType === 'postgresql'" cols="12" md="3" class="d-flex">
         <v-btn
           block
           variant="tonal"
@@ -123,8 +130,36 @@
           Charger les schemas
         </v-btn>
       </v-col>
-      <v-col cols="12" md="6">
-        <v-checkbox v-model="ssl" label="Connexion chiffrée (SSL/TLS)" density="comfortable" hide-details />
+      <v-col v-for="field in extraFields" :key="field.key" cols="12" :md="field.multiline ? 12 : 3">
+        <v-textarea
+          v-if="field.multiline"
+          v-model="extra[field.key]"
+          :label="field.label"
+          :placeholder="field.placeholder"
+          rows="3"
+          variant="outlined"
+          density="comfortable"
+          hide-details
+        />
+        <v-text-field
+          v-else
+          v-model="extra[field.key]"
+          :label="field.label"
+          :placeholder="field.placeholder"
+          :type="field.secret ? 'password' : 'text'"
+          variant="outlined"
+          density="comfortable"
+          hide-details
+        />
+      </v-col>
+      <v-col v-if="hasField('host')" cols="12" md="6">
+        <v-checkbox
+          v-model="ssl"
+          :disabled="Boolean(currentEngine?.sslRequired)"
+          :label="currentEngine?.sslRequired ? 'Connexion chiffrée (SSL/TLS) — imposée' : 'Connexion chiffrée (SSL/TLS)'"
+          density="comfortable"
+          hide-details
+        />
       </v-col>
       <v-col v-if="ssl" cols="12" md="6">
         <v-checkbox
@@ -145,13 +180,13 @@
           v-else
           v-model="schema"
           :items="availableSchemas"
-          :label="type === 'postgresql' ? 'Schema PostgreSQL' : 'Schéma (dbo par défaut)'"
+          :label="effectiveType === 'postgresql' ? 'Schema PostgreSQL' : fieldLabel('schema', 'Schéma')"
           placeholder="Choisir ou saisir un schema"
           variant="outlined"
           density="comfortable"
           hide-details
           :disabled="!hasSchemaField"
-          :error="type === 'postgresql' && !schema.trim()"
+          :error="effectiveType === 'postgresql' && !schema.trim()"
         />
       </v-col>
       <v-col cols="12" md="4" class="d-flex ga-2">
@@ -181,6 +216,15 @@
     </v-alert>
 
     <v-alert
+      v-if="currentEngine?.note && type !== 'file'"
+      :type="currentEngine.verified === false ? 'warning' : 'info'"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+    >
+      {{ currentEngine.verified === false ? 'Compatibilité non vérifiée. ' : '' }}{{ currentEngine.note }}
+    </v-alert>
+    <v-alert
       v-if="currentEngine?.mode === 'profiling'"
       type="warning"
       variant="tonal"
@@ -188,7 +232,7 @@
       class="mb-3"
     >
       <v-icon icon="mdi-information-outline" size="small" class="mr-1" />
-      Mode <strong>Profilage uniquement</strong> : l'exploration et la modélisation sémantique sont supportées. L'exécution des requêtes conversationnelles Text-to-SQL est réservée aux bases SQL (PostgreSQL, MySQL, MariaDB, SQL Server) et aux fichiers importés.
+      Mode <strong>Profilage uniquement</strong> : l'exploration et la modélisation sémantique sont supportées. L'exécution des requêtes conversationnelles Text-to-SQL est réservée aux bases SQL (PostgreSQL et variantes, MySQL, MariaDB, SQL Server, Oracle, Snowflake, BigQuery, ClickHouse) et aux fichiers importés.
     </v-alert>
 
     <div v-if="type !== 'file'" class="d-flex align-center ga-2 mb-3">
@@ -318,7 +362,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
 import {
@@ -379,9 +423,20 @@ const fallbackEngines: EngineDescriptor[] = [
 const engines = computed(() => (store.engines.length ? store.engines : fallbackEngines));
 const types = computed(() => engines.value.map((engine) => ({ title: engine.label, value: engine.id })));
 const currentEngine = computed(() => engines.value.find((engine) => engine.id === type.value));
-const hasSchemaField = computed(
-  () => type.value === 'postgresql' || Boolean(currentEngine.value?.fields.some((field) => field.key === 'schema'))
-);
+/** Type enregistré : celui du moteur d'un préréglage (Supabase → postgresql), sinon le type choisi. */
+const effectiveType = computed(() => currentEngine.value?.engine || type.value);
+const STANDARD_FIELDS = ['host', 'port', 'database', 'schema', 'username', 'password'];
+const engineField = (key: string) => currentEngine.value?.fields.find((field) => field.key === key);
+// Catalogue indisponible (fields vide) : formulaire PostgreSQL habituel.
+const hasField = (key: string) => !currentEngine.value?.fields.length || Boolean(engineField(key));
+const fieldLabel = (key: string, fallback: string) => engineField(key)?.label || fallback;
+const fieldPlaceholder = (key: string) => engineField(key)?.placeholder;
+const extraFields = computed(() => (currentEngine.value?.fields || []).filter((field) => !STANDARD_FIELDS.includes(field.key)));
+const extra = ref<Record<string, string>>({});
+const hasSchemaField = computed(() => effectiveType.value === 'postgresql' || Boolean(engineField('schema')));
+watch(currentEngine, (engine) => {
+  if (engine?.sslRequired) ssl.value = true;
+});
 const testWarehouseConfig = {
   name: 'Datamart Vente',
   host: 'postgres-dwh',
@@ -395,12 +450,12 @@ const testWarehouseConfig = {
 
 const canManage = computed(() => auth.user?.role !== 'Viewer');
 const canLoadSchemas = computed(
-  () => canManage.value && type.value === 'postgresql' && Boolean(host.value.trim() && database.value.trim() && username.value.trim())
+  () => canManage.value && effectiveType.value === 'postgresql' && Boolean(host.value.trim() && database.value.trim() && username.value.trim())
 );
 const canCreate = computed(() => {
   if (!canManage.value) return false;
   if (type.value === 'file') return editingId.value ? Boolean(file.value || name.value.trim()) : Boolean(file.value);
-  return Boolean(name.value.trim()) && (type.value !== 'postgresql' || Boolean(schema.value.trim()));
+  return Boolean(name.value.trim()) && (effectiveType.value !== 'postgresql' || Boolean(schema.value.trim()));
 });
 
 onMounted(() => {
@@ -417,8 +472,9 @@ const resetForm = () => {
   username.value = '';
   password.value = '';
   schema.value = '';
-  ssl.value = false;
+  ssl.value = Boolean(currentEngine.value?.sslRequired);
   sslSkipVerify.value = false;
+  extra.value = {};
   availableSchemas.value = [];
   schemaError.value = '';
   testMessage.value = '';
@@ -528,6 +584,11 @@ const buildPayload = (fallbackName = 'Datasource Test') => {
   const connectionConfig: Record<string, unknown> = {};
   if (host.value.trim()) connectionConfig.host = host.value.trim();
   if (parsedPort !== undefined) connectionConfig.port = parsedPort;
+  else if (currentEngine.value?.engine && currentEngine.value.defaultPort) connectionConfig.port = currentEngine.value.defaultPort; // préréglage : son port
+  for (const field of extraFields.value) {
+    const value = String(extra.value[field.key] || '').trim();
+    if (value) (field.secret ? credentials : connectionConfig)[field.key] = value;
+  }
   if (database.value.trim()) connectionConfig.database = database.value.trim();
   if (hasSchemaField.value && schema.value.trim()) connectionConfig.schema = schema.value.trim();
   if (ssl.value) {
@@ -537,7 +598,7 @@ const buildPayload = (fallbackName = 'Datasource Test') => {
 
   return {
     name: name.value.trim() || fallbackName,
-    type: type.value as DatasourceType,
+    type: effectiveType.value as DatasourceType,
     credentials,
     connectionConfig
   };

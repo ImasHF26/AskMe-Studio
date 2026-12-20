@@ -21,6 +21,7 @@ import { DatasourceConnectionService } from './datasources/datasource-connection
 import { DatasourceManagerService } from './datasources/datasource-manager.service';
 import { FileImportService } from './datasources/file-import/file-import.service';
 import { profileWithConnector } from './connectors';
+import type { EngineId } from './connectors/connector';
 import { SemanticVectorService } from './semantic-layer/semantic-vector.service';
 import { SemanticModelingService } from './semantic-layer/semantic-modeling.service';
 import { SqlSecurityGuardService } from './copilot/sql-security-guard.service';
@@ -41,7 +42,7 @@ import {
 } from './conversation/conversation-memory.service';
 import type { ChatSessionDetail, ChatSessionSummary } from './copilot/copilot.types';
 
-type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'mongodb' | 'csv' | 'excel';
+type DatasourceType = EngineId | 'mongodb' | 'csv' | 'excel';
 type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 type SemanticType =
   | 'identifier'
