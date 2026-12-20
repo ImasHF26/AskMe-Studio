@@ -103,6 +103,18 @@ TZ=UTC ASKME_API_URL=http://127.0.0.1:18080/api/v1 E2E_PG_PORT=15432 node script
 ```
 Dernier résultat (20/12/2026) : **11/11** (deux passages), gateway hors Docker, fournisseur `static`.
 
+## Parcours navigateur (scripts/e2e/ui)
+Écrans de la V3 (shadcn-vue), dans un vrai Chromium. Le script `run.sh` utilise l'image Docker officielle de Playwright,
+donc aucune bibliothèque système n'est à installer. Le frontend doit tourner sur une origine autorisée par CORS (par
+défaut `http://127.0.0.2:5173`), avec la gateway de test derrière le proxy de vite :
+```bash
+cd frontend && VITE_API_BASE_URL=/api/v1 VITE_API_PROXY_TARGET=http://127.0.0.1:18080 npx vite --host 127.0.0.2 --port 5173
+scripts/e2e/ui/run.sh auth.ui.mjs
+```
+| Parcours | Dernier résultat (20/12/2026) |
+|---|---|
+| `auth.ui.mjs` (connexion, inscription, page protégée) | 10/10 |
+
 ## Derniers résultats (14/12/2026)
 
 Sécurité 21/21 · utilisateurs 17/17 · dashboards 5/5 · conversations 3/3 · modèles IA 25/25, soit **71/71 vérifications**.

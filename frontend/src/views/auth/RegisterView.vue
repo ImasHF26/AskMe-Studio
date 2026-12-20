@@ -1,40 +1,52 @@
 <template>
-  <v-container class="fill-height auth-page" fluid>
-    <v-row align="center" justify="center">
-      <v-col cols="12" sm="10" md="6" lg="4">
-        <v-card class="pa-6" rounded="xl">
-          <h1 class="text-h5 mb-2">Create Account</h1>
-          <p class="text-body-2 mb-5">Start building AI-powered dashboards</p>
+  <AuthLayout>
+    <div class="space-y-1.5">
+      <h2 class="text-2xl font-semibold tracking-tight">Créer un compte</h2>
+      <p class="text-sm text-muted-foreground">Commencez à interroger vos données</p>
+    </div>
 
-          <v-text-field v-model="fullName" label="Full name" variant="outlined" class="mb-3" />
-          <v-text-field v-model="email" label="Email" type="email" variant="outlined" class="mb-3" />
-          <v-text-field
-            v-model="password"
-            label="Password"
-            type="password"
-            variant="outlined"
-            class="mb-4"
-            @keyup.enter="submit"
-          />
+    <form class="grid gap-4" @submit.prevent="submit">
+      <div class="grid gap-2">
+        <Label for="fullName">Nom complet</Label>
+        <Input id="fullName" v-model="fullName" autocomplete="name" required />
+      </div>
+      <div class="grid gap-2">
+        <Label for="email">Adresse e-mail</Label>
+        <Input id="email" v-model="email" type="email" autocomplete="email" required />
+      </div>
+      <div class="grid gap-2">
+        <Label for="password">Mot de passe</Label>
+        <Input id="password" v-model="password" type="password" autocomplete="new-password" required />
+      </div>
 
-          <v-alert v-if="auth.error" type="error" variant="tonal" class="mb-3">{{ auth.error }}</v-alert>
+      <Alert v-if="auth.error" variant="destructive">
+        <AlertCircle />
+        <AlertDescription>{{ auth.error }}</AlertDescription>
+      </Alert>
 
-          <v-btn color="teal" block :loading="auth.loading" @click="submit">Register</v-btn>
+      <Button type="submit" class="w-full" :disabled="auth.loading">
+        <Loader2 v-if="auth.loading" class="animate-spin" />
+        Créer le compte
+      </Button>
+    </form>
 
-          <div class="text-body-2 mt-4">
-            Already have an account?
-            <RouterLink to="/auth/login">Sign in</RouterLink>
-          </div>
-        </v-card>
-      </v-col>
-    </v-row>
-  </v-container>
+    <p class="text-center text-sm text-muted-foreground">
+      Déjà inscrit ?
+      <RouterLink to="/auth/login" class="font-medium text-foreground underline-offset-4 hover:underline">Se connecter</RouterLink>
+    </p>
+  </AuthLayout>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { useAuthStore } from '../../stores/auth.store';
+import { RouterLink, useRouter } from 'vue-router';
+import { AlertCircle, Loader2 } from '@lucide/vue';
+import AuthLayout from '@/components/layout/AuthLayout.vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useAuthStore } from '@/stores/auth.store';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -45,20 +57,11 @@ const password = ref('');
 
 const submit = async () => {
   if (!fullName.value || !email.value || !password.value) return;
-
   try {
     await auth.register(fullName.value, email.value, password.value);
     await router.push('/workspace');
-  } catch (error) {
-    // Error state handled in store.
+  } catch {
+    // L'erreur est affichée depuis le store.
   }
 };
 </script>
-
-<style scoped>
-.auth-page {
-  min-height: 100vh;
-  background: radial-gradient(circle at top left, rgba(0, 168, 120, 0.15), transparent 35%),
-    radial-gradient(circle at bottom right, rgba(0, 194, 168, 0.1), transparent 30%);
-}
-</style>
