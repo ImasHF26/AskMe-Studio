@@ -9,7 +9,7 @@ import { Pool } from 'pg';
 import { getConnector } from '../connectors';
 import { defaultPortFor } from '../connectors/catalog';
 
-type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'mongodb' | 'csv' | 'excel';
+type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'mongodb' | 'csv' | 'excel';
 
 interface DatasourceCreateInput {
   name: string;
@@ -33,7 +33,7 @@ interface DatasourceSchemasResult {
 export class DatasourceConnectionService {
   async testDatasourceConnection(payload: DatasourceCreateInput): Promise<DatasourceConnectionTestResult> {
     await assertAllowedDatasourceConfig(payload.connectionConfig, payload.credentials, defaultPortFor(payload.type));
-    if (payload.type === 'mysql' || payload.type === 'mariadb') {
+    if (payload.type !== 'postgresql' && getConnector(payload.type)) {
       return this.testWithConnector(payload);
     }
     try {

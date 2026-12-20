@@ -10,11 +10,11 @@ export class CreateDatasourceDto {
 
   @ApiProperty({
     example: 'postgresql',
-    enum: ['postgresql', 'mysql', 'mariadb', 'mongodb'],
+    enum: ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb'],
     description: 'Type de source supportée'
   })
-  @IsEnum(['postgresql', 'mysql', 'mariadb', 'mongodb'], {
-    message: 'Type non supporté (postgresql, mysql, mariadb, mongodb)'
+  @IsEnum(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb'], {
+    message: 'Type non supporté (postgresql, mysql, mariadb, sqlserver, mongodb)'
   })
   type!: DatasourceType;
 
@@ -44,11 +44,11 @@ export class UpdateDatasourceDto {
 
   @ApiPropertyOptional({
     example: 'postgresql',
-    enum: ['postgresql', 'mysql', 'mariadb', 'mongodb'],
+    enum: ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb'],
     description: 'Type de source'
   })
   @IsOptional()
-  @IsEnum(['postgresql', 'mysql', 'mariadb', 'mongodb'])
+  @IsEnum(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb'])
   type?: DatasourceType;
 
   @ApiPropertyOptional({

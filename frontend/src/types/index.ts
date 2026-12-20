@@ -1,7 +1,7 @@
 export type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 
 /** `csv` / `excel` : sources alimentées par import de fichier (tables PostgreSQL côté serveur). */
-export type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'mongodb' | 'csv' | 'excel';
+export type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'mongodb' | 'csv' | 'excel';
 
 /** Entrée du catalogue des sources (GET /datasources/engines) ; `file` = dépôt CSV / XLSX. */
 export interface EngineDescriptor {

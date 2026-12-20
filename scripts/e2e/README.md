@@ -42,23 +42,27 @@ E2E_PSQL="docker exec -i <conteneur postgres> psql -U askme -d askme_files" node
 ```
 Dernier résultat (20/12/2026) : **33/33**, gateway hors Docker sur une base neuve (`FILES_DB_NAME=askme_files_e2e`).
 
-## Scénario « Connecteurs PostgreSQL / MySQL / MariaDB » (connectors.e2e.mjs)
-Même jeu de données sur les trois moteurs (optionCSV_XLSX.md §12.2) : catalogue des moteurs, MariaDB déclaré MySQL refusé,
-profilage (tables, colonnes, clés étrangères pour MySQL/MariaDB, statistiques, aperçu), couche sémantique, 15 requêtes
+## Scénario « Connecteurs PostgreSQL / MySQL / MariaDB / SQL Server » (connectors.e2e.mjs)
+Même jeu de données sur les quatre moteurs (optionCSV_XLSX.md §12.2) : catalogue des moteurs, MariaDB déclaré MySQL refusé,
+comptes SQL Server qui peuvent écrire refusés (`db_datawriter`, `INSERT` sur une table),
+profilage (tables, colonnes, clés étrangères hors PostgreSQL, statistiques, aperçu), couche sémantique, 15 requêtes
 AskMe-SQL et 5 questions (fournisseur `static`) aux résultats identiques à PostgreSQL, écriture refusée par la transaction
-en lecture seule alors que le compte a le droit `INSERT`, délai maximal, validation à blanc.
+en lecture seule alors que le compte a le droit `INSERT` (SQL Server : refusée par les droits), délai maximal, validation à blanc.
 ```bash
-docker compose -p askme-cx -f docker-compose.connectors.yml up -d          # MySQL 8.4 :13306, MariaDB 11.4 :13307
+docker compose -p askme-cx -f docker-compose.connectors.yml up -d   # MySQL 8.4 :13306, MariaDB 11.4 :13307, SQL Server 2022 :11433 (~2 Go)
 node scripts/e2e/seed-connectors.mjs mysql > /tmp/cx-mysql.sql
 docker exec -i askme-cx-mysql-1 mysql -uroot -proot_cx --default-character-set=utf8mb4 connecteurs < /tmp/cx-mysql.sql
 docker exec -i askme-cx-mariadb-1 mariadb -uroot -proot_cx --default-character-set=utf8mb4 connecteurs < /tmp/cx-mysql.sql
+SQ="docker exec -i askme-cx-sqlserver-1 /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Root_cx_2026! -b"
+$SQ -Q "IF DB_ID('connecteurs') IS NULL CREATE DATABASE connecteurs"
+node scripts/e2e/seed-connectors.mjs sqlserver > /tmp/cx-mssql.sql && $SQ -d connecteurs -i /dev/stdin < /tmp/cx-mssql.sql
 # PostgreSQL : base « connecteurs » créée par un superutilisateur, puis
 node scripts/e2e/seed-connectors.mjs postgresql | docker exec -i <conteneur postgres> psql -U askme -d connecteurs -q
 cd backend/api-gateway && npm run build   # le scénario appelle aussi les connecteurs compilés (dist)
-TZ=UTC E2E_PG_PORT=15432 E2E_MYSQL_PORT=13306 E2E_MARIADB_PORT=13307 node scripts/e2e/connectors.e2e.mjs
+TZ=UTC E2E_PG_PORT=15432 E2E_MYSQL_PORT=13306 E2E_MARIADB_PORT=13307 E2E_SQLSERVER_PORT=11433 node scripts/e2e/connectors.e2e.mjs
 ```
 La gateway doit tourner avec `TZ=UTC` et `TEXT_TO_SQL_PROVIDER=static`, et `ADMIN_EMAILS` doit contenir `admin@askme.test`.
-Dernier résultat (20/12/2026) : **73/73**, gateway hors Docker. Sur un serveur MySQL neuf, la connexion sans TLS a bien été
+Dernier résultat (20/12/2026) : **105/105** (deux passages), gateway hors Docker. Sur un serveur MySQL neuf, la connexion sans TLS a bien été
 refusée avec le message prévu ; cette vérification n'est pas dans le script, car MySQL l'accepte ensuite tant que le mot
 de passe reste en cache.
 

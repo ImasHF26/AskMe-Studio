@@ -41,7 +41,7 @@ import {
 } from './conversation/conversation-memory.service';
 import type { ChatSessionDetail, ChatSessionSummary } from './copilot/copilot.types';
 
-type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'mongodb' | 'csv' | 'excel';
+type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'mongodb' | 'csv' | 'excel';
 type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 type SemanticType =
   | 'identifier'

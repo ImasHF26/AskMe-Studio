@@ -107,3 +107,72 @@ describe('Traducteur de dialecte — MySQL / MariaDB', () => {
     expect(() => renderSql('SELECT 1', 'oracle' as never)).toThrow(DialectError);
   });
 });
+
+describe('Traducteur de dialecte — SQL Server (T-SQL)', () => {
+  const tsql = (sql: string) => renderSql(sql, 'sqlserver');
+
+  it('LIMIT → TOP, identifiants entre crochets', () => {
+    expect(tsql('SELECT SUM("total_amount") AS "revenue" FROM "dbo"."orders" LIMIT 1;')).toBe(
+      'SELECT TOP (1) SUM([total_amount]) AS [revenue] FROM [dbo].[orders]'
+    );
+    expect(tsql(`SELECT "we]ird" AS "x" FROM "t" WHERE "n" = 'O''Brien' LIMIT 1`)).toBe(
+      "SELECT TOP (1) [we]]ird] AS [x] FROM [t] WHERE ([n] = N'O''Brien')"
+    );
+  });
+
+  it('GROUP BY par alias → expression, NULL triés comme en PostgreSQL', () => {
+    expect(tsql(`SELECT date_trunc('month', "d") AS period, COUNT(*) AS n FROM "t" GROUP BY period ORDER BY period DESC LIMIT 24`)).toBe(
+      'SELECT TOP (24) DATEFROMPARTS(YEAR([d]), MONTH([d]), 1) AS [period], COUNT(*) AS [n] FROM [t] ' +
+        'GROUP BY DATEFROMPARTS(YEAR([d]), MONTH([d]), 1) ' +
+        'ORDER BY CASE WHEN DATEFROMPARTS(YEAR([d]), MONTH([d]), 1) IS NULL THEN 1 ELSE 0 END DESC, [period] DESC'
+    );
+    expect(tsql('SELECT "status" AS "status", SUM("a") AS "revenue" FROM "orders" GROUP BY "status" ORDER BY "revenue" DESC LIMIT 20')).toBe(
+      'SELECT TOP (20) [status] AS [status], SUM([a]) AS [revenue] FROM [orders] GROUP BY [status] ' +
+        'ORDER BY CASE WHEN SUM([a]) IS NULL THEN 1 ELSE 0 END DESC, [revenue] DESC'
+    );
+  });
+
+  it('GROUP BY par position → expression ; EXTRACT → DATEPART (semaine ISO)', () => {
+    expect(tsql('SELECT EXTRACT(YEAR FROM "d") AS y, EXTRACT(WEEK FROM "d") AS w, COUNT(*) AS n FROM "t" GROUP BY 1, 2 ORDER BY 1 LIMIT 5')).toBe(
+      'SELECT TOP (5) DATEPART(year, [d]) AS [y], DATEPART(iso_week, [d]) AS [w], COUNT(*) AS [n] FROM [t] ' +
+        'GROUP BY DATEPART(year, [d]), DATEPART(iso_week, [d]) ORDER BY CASE WHEN DATEPART(year, [d]) IS NULL THEN 1 ELSE 0 END ASC, 1 ASC'
+    );
+  });
+
+  it.each([
+    ['day', 'CAST([d] AS DATE)'],
+    ['week', 'DATEADD(day, -((DATEPART(weekday, [d]) + @@DATEFIRST - 2) % 7), CAST([d] AS DATE))'],
+    ['month', 'DATEFROMPARTS(YEAR([d]), MONTH([d]), 1)'],
+    ['quarter', 'DATEFROMPARTS(YEAR([d]), (DATEPART(quarter, [d]) - 1) * 3 + 1, 1)'],
+    ['year', 'DATEFROMPARTS(YEAR([d]), 1, 1)']
+  ])('série temporelle : date_trunc(%s)', (unit, expected) => {
+    expect(tsql(`SELECT date_trunc('${unit}', "d") AS period, SUM("x") AS t FROM "s" GROUP BY period LIMIT 10`)).toBe(
+      `SELECT TOP (10) ${expected} AS [period], SUM([x]) AS [t] FROM [s] GROUP BY ${expected}`
+    );
+  });
+
+  it('ROUND à 1 argument, AVG décimal, CAST, ILIKE, concaténation, littéraux Unicode et date', () => {
+    expect(
+      tsql(`SELECT ROUND(AVG("a")) AS r, CAST("b" AS numeric) AS c, "x" || "y" AS s FROM "t" WHERE "c" ILIKE '%fès%' AND "d" >= DATE '2024-01-01' LIMIT 3`)
+    ).toBe(
+      'SELECT TOP (3) ROUND(AVG(CAST([a] AS FLOAT)), 0) AS [r], CAST([b] AS DECIMAL(38, 10)) AS [c], CONCAT([x], [y]) AS [s] FROM [t] ' +
+        "WHERE ((LOWER([c]) LIKE LOWER(N'%fès%')) AND ([d] >= CAST(N'2024-01-01' AS DATE)))"
+    );
+  });
+
+  it('OFFSET → OFFSET … FETCH (ORDER BY imposé), DISTINCT TOP', () => {
+    expect(tsql('SELECT "a" AS "a" FROM "t" ORDER BY "a" LIMIT 5 OFFSET 10')).toBe(
+      'SELECT [a] AS [a] FROM [t] ORDER BY CASE WHEN [a] IS NULL THEN 1 ELSE 0 END ASC, [a] ASC OFFSET 10 ROWS FETCH NEXT 5 ROWS ONLY'
+    );
+    expect(tsql('SELECT "a" FROM "t" LIMIT 5 OFFSET 10')).toBe('SELECT [a] FROM [t] ORDER BY (SELECT NULL) OFFSET 10 ROWS FETCH NEXT 5 ROWS ONLY');
+    expect(tsql('SELECT DISTINCT "a" AS "a" FROM "t" ORDER BY "a" LIMIT 5')).toBe('SELECT DISTINCT TOP (5) [a] AS [a] FROM [t] ORDER BY [a] ASC');
+  });
+
+  it.each([
+    ['littéral booléen', 'SELECT COUNT(*) AS n FROM "t" WHERE "actif" = TRUE LIMIT 1'],
+    ['GROUP BY sur un agrégat', 'SELECT "a" AS a, COUNT(*) AS n FROM "t" GROUP BY 2 LIMIT 1'],
+    ['sous-requête', 'SELECT COUNT(*) AS n FROM (SELECT "a" FROM "t") AS s LIMIT 1']
+  ])('refuse : %s', (_label, sql) => {
+    expect(() => tsql(sql)).toThrow(DialectError);
+  });
+});

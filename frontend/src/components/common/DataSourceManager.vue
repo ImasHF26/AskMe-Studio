@@ -145,12 +145,12 @@
           v-else
           v-model="schema"
           :items="availableSchemas"
-          label="Schema PostgreSQL"
+          :label="type === 'postgresql' ? 'Schema PostgreSQL' : 'Schéma (dbo par défaut)'"
           placeholder="Choisir ou saisir un schema"
           variant="outlined"
           density="comfortable"
           hide-details
-          :disabled="type !== 'postgresql'"
+          :disabled="!hasSchemaField"
           :error="type === 'postgresql' && !schema.trim()"
         />
       </v-col>
@@ -188,7 +188,7 @@
       class="mb-3"
     >
       <v-icon icon="mdi-information-outline" size="small" class="mr-1" />
-      Mode <strong>Profilage uniquement</strong> : l'exploration et la modélisation sémantique sont supportées. L'exécution des requêtes conversationnelles Text-to-SQL est réservée aux bases SQL (PostgreSQL, MySQL, MariaDB) et aux fichiers importés.
+      Mode <strong>Profilage uniquement</strong> : l'exploration et la modélisation sémantique sont supportées. L'exécution des requêtes conversationnelles Text-to-SQL est réservée aux bases SQL (PostgreSQL, MySQL, MariaDB, SQL Server) et aux fichiers importés.
     </v-alert>
 
     <div v-if="type !== 'file'" class="d-flex align-center ga-2 mb-3">
@@ -379,6 +379,9 @@ const fallbackEngines: EngineDescriptor[] = [
 const engines = computed(() => (store.engines.length ? store.engines : fallbackEngines));
 const types = computed(() => engines.value.map((engine) => ({ title: engine.label, value: engine.id })));
 const currentEngine = computed(() => engines.value.find((engine) => engine.id === type.value));
+const hasSchemaField = computed(
+  () => type.value === 'postgresql' || Boolean(currentEngine.value?.fields.some((field) => field.key === 'schema'))
+);
 const testWarehouseConfig = {
   name: 'Datamart Vente',
   host: 'postgres-dwh',
@@ -526,7 +529,7 @@ const buildPayload = (fallbackName = 'Datasource Test') => {
   if (host.value.trim()) connectionConfig.host = host.value.trim();
   if (parsedPort !== undefined) connectionConfig.port = parsedPort;
   if (database.value.trim()) connectionConfig.database = database.value.trim();
-  if (type.value === 'postgresql' && schema.value.trim()) connectionConfig.schema = schema.value.trim();
+  if (hasSchemaField.value && schema.value.trim()) connectionConfig.schema = schema.value.trim();
   if (ssl.value) {
     connectionConfig.ssl = true;
     if (sslSkipVerify.value) connectionConfig.sslRejectUnauthorized = false;
