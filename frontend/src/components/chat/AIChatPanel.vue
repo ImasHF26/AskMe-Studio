@@ -208,10 +208,13 @@
           <UiIcon icon="mdi-creation" size="18" />
         </div>
         <div class="thinking-bubble">
-          <span />
-          <span />
-          <span />
-          <strong>{{ t('chat.thinking') }}</strong>
+          <div class="thinking-head">
+            <span />
+            <span />
+            <span />
+            <strong>{{ t('chat.thinking') }}</strong>
+          </div>
+          <PipelineSteps class="thinking-steps" :steps="copilot.steps" live />
         </div>
       </div>
 
@@ -287,6 +290,14 @@
               <strong>Raisonnement</strong>
             </div>
             <p>{{ selectedAnswerInfo.reasoning || 'Aucun raisonnement détaillé fourni.' }}</p>
+          </section>
+
+          <section v-if="selectedAnswerInfo.steps?.length" class="info-section">
+            <div class="section-title">
+              <ListChecks class="size-[18px]" aria-hidden="true" />
+              <strong>Étapes du pipeline</strong>
+            </div>
+            <PipelineSteps :steps="selectedAnswerInfo.steps" />
           </section>
 
           <section class="info-section">
@@ -441,6 +452,7 @@
 </template>
 
 <script setup lang="ts">
+import { ListChecks } from '@lucide/vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
@@ -450,6 +462,7 @@ import { useDatasourceStore } from '../../stores/datasource.store';
 import type { ChatMessage, QueryExecuteResponse, TextToSqlProvider } from '../../types';
 import ChartWidget from '../dashboard/ChartWidget.vue';
 import AskMeChatComposer from './AskMeChatComposer.vue';
+import PipelineSteps from './PipelineSteps.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -1058,8 +1071,8 @@ watch(
 .chat-message.user .bubble {
   grid-column: 1;
   grid-row: 1;
-  background: linear-gradient(135deg, rgba(32, 96, 160, 0.12), rgba(6, 182, 212, 0.06));
-  border-color: rgba(32, 96, 160, 0.24);
+  background: color-mix(in oklch, var(--primary) 10%, var(--card));
+  border-color: color-mix(in oklch, var(--primary) 30%, var(--border));
 }
 
 .chat-message.assistant {
@@ -1068,9 +1081,8 @@ watch(
 }
 
 .chat-message.assistant .bubble {
-  border-color: rgba(15, 23, 42, 0.08);
-  background: rgba(248, 250, 252, 0.68);
-  backdrop-filter: blur(12px);
+  border-color: var(--border);
+  background: var(--card);
 }
 
 .avatar {
@@ -1103,9 +1115,9 @@ watch(
   align-items: center;
   gap: 8px;
   margin-bottom: 5px;
-  color: #1e293b;
+  color: var(--foreground);
   font-size: 0.875rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .answer-info-trigger {
@@ -1136,7 +1148,7 @@ watch(
   margin: 0;
   overflow-y: auto;
   overflow-wrap: anywhere;
-  color: #0f172a;
+  color: var(--foreground);
   font-size: 1.0625rem;
   line-height: 1.72;
   white-space: pre-wrap;
@@ -1197,14 +1209,20 @@ watch(
 }
 
 .thinking-bubble {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  gap: 10px;
+  min-width: min(100%, 360px);
   color: var(--askme-muted);
   font-size: 0.9375rem;
 }
 
-.thinking-bubble span {
+.thinking-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.thinking-head > span {
   width: 8px;
   height: 8px;
   border-radius: 999px;
@@ -1212,11 +1230,11 @@ watch(
   animation: askme-pulse 1.4s ease-in-out infinite;
 }
 
-.thinking-bubble span:nth-child(2) {
+.thinking-head > span:nth-child(2) {
   animation-delay: 160ms;
 }
 
-.thinking-bubble span:nth-child(3) {
+.thinking-head > span:nth-child(3) {
   animation-delay: 320ms;
 }
 

@@ -1,3 +1,5 @@
+import type { PipelineStep } from '../services/api/client';
+
 export type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 
 /** `csv` / `excel` : sources alimentées par import de fichier (tables PostgreSQL côté serveur). */
@@ -179,6 +181,8 @@ export interface ChatAnswerInfo {
   usedEntities?: QueryEntity[];
   provenance?: QueryProvenance;
   answerSource?: QueryGenerateResponse['answerSource'];
+  /** Étapes du pipeline reçues en flux (génération puis exécution). */
+  steps?: PipelineStep[];
 }
 
 export interface ChatMessage {

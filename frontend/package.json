@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "echo 'lint frontend not configured yet'",
-    "test": "echo 'frontend tests not configured yet'",
+    "test": "node --test test/",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

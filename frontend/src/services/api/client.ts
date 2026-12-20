@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { readEventStream } from './sse';
 
 const resolveDefaultBaseUrl = () => {
   if (typeof window !== 'undefined' && window.location?.hostname) {
@@ -119,3 +120,38 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+export type PipelineStep = { graph: string; node: string; durationMs: number };
+
+/**
+ * POST sur la variante `/stream` d'une route du pipeline : `onStep` reçoit chaque étape au fil de l'eau.
+ * Si le flux ne s'ouvre pas (401, réseau, ancien backend), repli sur le POST classique — rien n'a été exécuté côté serveur.
+ */
+export async function postWithSteps<T>(url: string, body: unknown, onStep: (step: PipelineStep) => void): Promise<{ data: T }> {
+  const token = localStorage.getItem(TOKEN_KEY);
+  let response: Response | undefined;
+  try {
+    response = await fetch(`${baseURL}${url}/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body)
+    });
+  } catch {
+    response = undefined;
+  }
+  if (!response?.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+    return apiClient.post<T>(url, body);
+  }
+
+  let result: T | undefined;
+  let failure: { status: number; message: string } | undefined;
+  await readEventStream(response.body, ({ event, data }) => {
+    if (event === 'step') onStep(data as PipelineStep);
+    else if (event === 'result') result = data as T;
+    else if (event === 'error') failure = data as { status: number; message: string };
+  });
+  // Même forme qu'une erreur axios, pour que les appelants gardent leurs messages par code HTTP.
+  if (failure) throw Object.assign(new Error(failure.message), { response: { status: failure.status, data: { message: failure.message } } });
+  if (result === undefined) throw Object.assign(new Error('Flux interrompu avant le résultat.'), { code: 'ECONNABORTED' });
+  return { data: result };
+}

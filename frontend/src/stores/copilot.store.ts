@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { apiClient, SESSION_MESSAGES_PREFIX } from '../services/api/client';
+import { apiClient, postWithSteps, SESSION_MESSAGES_PREFIX, type PipelineStep } from '../services/api/client';
 import type {
   ChatAnswerInfo,
   ChatMessage,
@@ -57,7 +57,9 @@ export const useCopilotStore = defineStore('copilot', {
     result: null as QueryExecuteResponse | null,
     messages: [] as ChatMessage[],
     sessions: [] as ChatSessionSummary[],
-    history: [] as QueryHistoryItem[]
+    history: [] as QueryHistoryItem[],
+    /** Étapes du pipeline reçues en flux pour la question en cours. */
+    steps: [] as PipelineStep[]
   }),
   getters: {
     textToSqlProviderItems: (state): ModelItem[] => {
@@ -285,16 +287,17 @@ export const useCopilotStore = defineStore('copilot', {
       this.error = '';
       this.currentQuestion = question;
       this.result = null;
+      this.steps = [];
       this.addMessage('user', question);
+      const onStep = (step: PipelineStep) => this.steps.push(step);
 
       try {
         const sessionId = this.currentSessionId || getAskMeSessionId();
-        const generated = await apiClient.post<QueryGenerateResponse>('/copilot/query/generate', {
-          question,
-          datasourceId,
-          sessionId,
-          textToSqlProvider: this.textToSqlProvider
-        });
+        const generated = await postWithSteps<QueryGenerateResponse>(
+          '/copilot/query/generate',
+          { question, datasourceId, sessionId, textToSqlProvider: this.textToSqlProvider },
+          onStep
+        );
 
         this.generatedSql = generated.data.sql;
         this.confidence = generated.data.confidence;
@@ -332,21 +335,23 @@ export const useCopilotStore = defineStore('copilot', {
               datasourceId,
               warnings: generated.data.warnings || [],
               usedEntities: generated.data.usedEntities || [],
-              provenance: generated.data.provenance
+              provenance: generated.data.provenance,
+              steps: [...this.steps]
             },
             this.result
           );
+          // La réponse est affichée : l’indicateur d’attente ne doit pas survivre à la sauvegarde.
+          this.loading = false;
           await this.persistActiveSession(datasourceId);
           await this.fetchHistory();
           return;
         }
 
-        const executed = await apiClient.post<QueryExecuteResponse>('/copilot/query/execute', {
-          question,
-          sql: generated.data.sql,
-          datasourceId,
-          sessionId
-        });
+        const executed = await postWithSteps<QueryExecuteResponse>(
+          '/copilot/query/execute',
+          { question, sql: generated.data.sql, datasourceId, sessionId },
+          onStep
+        );
 
         const warnings = Array.from(new Set([...(generated.data.warnings || []), ...(executed.data.warnings || [])]));
         this.result = {
@@ -373,10 +378,12 @@ export const useCopilotStore = defineStore('copilot', {
             datasourceId,
             warnings,
             usedEntities: executed.data.usedEntities || generated.data.usedEntities || [],
-            provenance: executed.data.provenance || generated.data.provenance
+            provenance: executed.data.provenance || generated.data.provenance,
+            steps: [...this.steps]
           },
           this.result
         );
+        this.loading = false;
         await this.persistActiveSession(datasourceId);
         await this.fetchHistory();
       } catch (error: any) {
@@ -407,6 +414,7 @@ export const useCopilotStore = defineStore('copilot', {
 
         this.error = detailedMessage;
         this.addMessage('assistant', detailedMessage);
+        this.loading = false;
         await this.persistActiveSession(datasourceId);
       } finally {
         this.loading = false;
