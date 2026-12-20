@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import axios from 'axios';
 import { apiClient } from '../services/api/client';
-import type { Datasource, DatasourceType, FileImportOptions, FileImportReport } from '../types';
+import type { Datasource, DatasourceType, EngineDescriptor, FileImportOptions, FileImportReport } from '../types';
 
 interface CreateDatasourceInput {
   name: string;
@@ -32,6 +32,7 @@ const fileForm = (file: File, options: FileImportOptions, name = '') => {
 export const useDatasourceStore = defineStore('datasource', {
   state: () => ({
     items: [] as Datasource[],
+    engines: [] as EngineDescriptor[],
     selectedId: '' as string,
     loading: false,
     creating: false,
@@ -63,6 +64,13 @@ export const useDatasourceStore = defineStore('datasource', {
         this.error = 'Failed to load datasources.';
       } finally {
         this.loading = false;
+      }
+    },
+    async fetchEngines() {
+      try {
+        this.engines = (await apiClient.get<EngineDescriptor[]>('/datasources/engines')).data;
+      } catch {
+        this.engines = []; // le formulaire garde sa liste de repli
       }
     },
     async create(payload: CreateDatasourceInput) {

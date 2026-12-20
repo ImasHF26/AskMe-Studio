@@ -1,7 +1,18 @@
 export type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 
 /** `csv` / `excel` : sources alimentées par import de fichier (tables PostgreSQL côté serveur). */
-export type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+export type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'mongodb' | 'csv' | 'excel';
+
+/** Entrée du catalogue des sources (GET /datasources/engines) ; `file` = dépôt CSV / XLSX. */
+export interface EngineDescriptor {
+  id: string;
+  label: string;
+  family: 'relational' | 'nosql' | 'file';
+  mode: 'direct' | 'import' | 'profiling';
+  queryable: boolean;
+  defaultPort?: number;
+  fields: Array<{ key: string; label: string; required: boolean; secret?: boolean }>;
+}
 
 export const isImportedDatasource = (type: DatasourceType) => type === 'csv' || type === 'excel';
 /** Text-to-SQL disponible : PostgreSQL et fichiers importés ; MongoDB reste en profilage seul. */

@@ -6,8 +6,10 @@ import {
   ServiceUnavailableException
 } from '@nestjs/common';
 import { Pool } from 'pg';
+import { getConnector } from '../connectors';
+import { defaultPortFor } from '../connectors/catalog';
 
-type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'mongodb' | 'csv' | 'excel';
 
 interface DatasourceCreateInput {
   name: string;
@@ -30,7 +32,10 @@ interface DatasourceSchemasResult {
 @Injectable()
 export class DatasourceConnectionService {
   async testDatasourceConnection(payload: DatasourceCreateInput): Promise<DatasourceConnectionTestResult> {
-    await assertAllowedDatasourceConfig(payload.connectionConfig, payload.credentials);
+    await assertAllowedDatasourceConfig(payload.connectionConfig, payload.credentials, defaultPortFor(payload.type));
+    if (payload.type === 'mysql' || payload.type === 'mariadb') {
+      return this.testWithConnector(payload);
+    }
     try {
       return await this.callDatasourceService('/connections/test', payload);
     } catch (error) {
@@ -45,6 +50,24 @@ export class DatasourceConnectionService {
     await assertAllowedDatasourceConfig(payload.connectionConfig, payload.credentials);
 
     return this.listPostgresSchemasLocally(payload);
+  }
+
+  /** Moteurs servis par un connecteur de la gateway (datasource-service ne connaît que PostgreSQL et MongoDB). */
+  private async testWithConnector(payload: DatasourceCreateInput): Promise<DatasourceConnectionTestResult> {
+    const connector = getConnector(payload.type)!;
+    try {
+      const { serverVersion, warnings } = await connector.test({
+        connectionConfig: payload.connectionConfig || {},
+        credentials: payload.credentials || {}
+      });
+      return {
+        ok: true,
+        message: `Connexion réussie (${serverVersion}).`,
+        details: { type: payload.type, serverVersion, warnings }
+      };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : 'Connexion impossible.', details: { type: payload.type } };
+    }
   }
 
   assertSafeDatasourceSchema(schema: string) {

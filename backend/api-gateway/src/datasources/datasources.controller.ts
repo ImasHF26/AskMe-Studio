@@ -17,6 +17,7 @@ import { unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { AppService } from '../app.service';
 import { DatasourceManagerService } from './datasource-manager.service';
+import { ENGINE_CATALOG } from '../connectors/catalog';
 import { CreateDatasourceDto, UpdateDatasourceDto } from './dto/datasource.dto';
 import {
   FileImportService,
@@ -50,6 +51,13 @@ export class DatasourcesController {
   async datasources(@Headers('authorization') authorization?: string) {
     const user = this.appService.requireAuthUser(this.extractBearer(authorization));
     return this.appService.listDatasources(user);
+  }
+
+  @Get('/api/v1/datasources/engines')
+  @ApiOperation({ summary: 'Catalogue des types de source (libellés, mode, champs du formulaire)' })
+  engines(@Headers('authorization') authorization?: string) {
+    this.appService.requireAuthUser(this.extractBearer(authorization));
+    return ENGINE_CATALOG;
   }
 
   @Get('/api/v1/datasources/:id')

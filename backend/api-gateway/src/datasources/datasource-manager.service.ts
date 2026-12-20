@@ -9,10 +9,11 @@ import { DatasourceCryptoService } from '../common/crypto/datasource-crypto.serv
 import { newId } from '../common/utils/id.utils';
 import { DatasourceConnectionService } from './datasource-connection.service';
 import { FileImportService, IMPORT_TYPES } from './file-import/file-import.service';
+import { defaultPortFor } from '../connectors/catalog';
 import type { AuthUser, UserRole } from '../auth/auth.service';
 
 /** `csv` / `excel` : sources importées, créées seulement par les routes d'import (optionCSV_XLSX.md §9). */
-export type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+export type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'mongodb' | 'csv' | 'excel';
 
 export interface Datasource {
   id: string;
@@ -122,7 +123,7 @@ export class DatasourceManagerService {
   async createDatasource(user: AuthUser, payload: DatasourceCreateInput): Promise<Datasource> {
     this.assertRole(user.role, ['Admin', 'Analyst']);
 
-    const safeType: DatasourceType = ['postgresql', 'mongodb'].includes(payload.type)
+    const safeType: DatasourceType = ['postgresql', 'mysql', 'mariadb', 'mongodb'].includes(payload.type)
       ? payload.type
       : 'postgresql';
 
@@ -152,7 +153,12 @@ export class DatasourceManagerService {
     };
 
     const credentials = payload.credentials || {};
-    const connectionConfig = payload.connectionConfig || {};
+    const connectionConfig: Record<string, unknown> = { ...(payload.connectionConfig || {}) };
+    if (safeType === 'mysql' || safeType === 'mariadb') {
+      // Côté MySQL, le « schéma » est la base ; la version choisit la syntaxe du délai (optionCSV_XLSX.md §6.2).
+      connectionConfig.schema = String(connectionConfig.database || '').trim();
+      connectionConfig.serverVersion = testResult.details?.serverVersion;
+    }
     const encryptedCredentials =
       Object.keys(credentials).length > 0 ? this.datasourceCrypto.encryptJson(credentials) : '';
 
@@ -362,7 +368,7 @@ export class DatasourceManagerService {
       if (IMPORT_TYPES.has(row.type)) {
         return this.fileImports.buildContext(row.connection_config || {}, credentials);
       }
-      await assertAllowedDatasourceConfig(row.connection_config || {}, credentials);
+      await assertAllowedDatasourceConfig(row.connection_config || {}, credentials, defaultPortFor(row.type));
       return {
         type: row.type as DatasourceType,
         connectionConfig: (row.connection_config || {}) as Record<string, unknown>,

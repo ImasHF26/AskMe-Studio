@@ -8,6 +8,7 @@ import {
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseService } from '../common/database/database.service';
 import { DatasourceManagerService, type DatasourceType } from '../datasources/datasource-manager.service';
+import { profileWithConnector } from '../connectors';
 import { LlmRegistryService, type LlmCandidate } from '../llm/llm-registry.service';
 import { SemanticVectorService } from './semantic-vector.service';
 import { newId } from '../common/utils/id.utils';
@@ -78,6 +79,8 @@ export class SemanticModelingService {
   }
 
   private async callMetadataService(path: string, payload: unknown): Promise<Record<string, unknown>> {
+    const local = await profileWithConnector(path, payload as Parameters<typeof profileWithConnector>[1]);
+    if (local) return local;
     const bases = [process.env.METADATA_SERVICE_URL || 'http://metadata-service:3003', 'http://localhost:3003'];
     let lastError = 'Metadata service unavailable.';
 
