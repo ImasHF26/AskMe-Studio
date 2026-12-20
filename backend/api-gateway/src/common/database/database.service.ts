@@ -91,6 +91,25 @@ export class DatabaseService implements OnModuleInit {
         "ALTER TABLE app_datasources ADD COLUMN IF NOT EXISTS connection_config JSONB NOT NULL DEFAULT '{}'::jsonb;"
       );
 
+      // Historique des imports de fichiers (optionCSV_XLSX.md §9.7).
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS app_file_imports (
+          id TEXT PRIMARY KEY,
+          datasource_id TEXT NOT NULL REFERENCES app_datasources(id) ON DELETE CASCADE,
+          user_id TEXT NOT NULL,
+          original_name TEXT NOT NULL,
+          format TEXT NOT NULL CHECK (format IN ('csv', 'excel', 'sqlite', 'mongodb')),
+          size_bytes BIGINT,
+          sha256 TEXT,
+          schema_name TEXT NOT NULL,
+          report JSONB NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('ok', 'failed')),
+          error TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        CREATE INDEX IF NOT EXISTS idx_file_imports_datasource ON app_file_imports(datasource_id, created_at DESC);
+      `);
+
       await this.pool.query(`
         CREATE TABLE IF NOT EXISTS app_approved_queries (
           user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,

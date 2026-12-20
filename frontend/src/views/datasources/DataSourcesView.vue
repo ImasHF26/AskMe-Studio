@@ -67,16 +67,16 @@
               </div>
               <v-chip
                 size="small"
-                :color="datasource.selected.type === 'postgresql' ? 'teal' : 'amber'"
+                :color="isQueryableDatasource(datasource.selected.type) ? 'teal' : 'amber'"
                 variant="tonal"
                 class="ml-auto"
               >
-                {{ datasource.selected.type === 'postgresql' ? 'Requêtage interactif supporté' : 'Profilage uniquement' }}
+                {{ isQueryableDatasource(datasource.selected.type) ? 'Requêtage interactif supporté' : 'Profilage uniquement' }}
               </v-chip>
             </div>
 
             <v-alert
-              v-if="datasource.selected && datasource.selected.type !== 'postgresql' && activeStep === 'ask'"
+              v-if="datasource.selected && !isQueryableDatasource(datasource.selected.type) && activeStep === 'ask'"
               type="warning"
               variant="tonal"
               density="comfortable"
@@ -138,6 +138,7 @@ import { useRoute, useRouter } from 'vue-router';
 import DataSourceManager from '../../components/common/DataSourceManager.vue';
 import { useDatasourceStore } from '../../stores/datasource.store';
 import { useDashboardStore } from '../../stores/dashboard.store';
+import { isQueryableDatasource } from '../../types';
 
 type WorkflowStep = 'connect' | 'explore' | 'semantic' | 'ask' | 'dashboard';
 type StepDefinition = {
@@ -183,7 +184,7 @@ const steps = computed<StepDefinition[]>(() => {
       label: 'Connexion',
       caption: 'Ajouter et tester la source',
       title: 'Connecter la source de donnees',
-      description: 'Cree une connexion PostgreSQL ou MongoDB puis selectionne-la pour continuer.',
+      description: 'Cree une connexion PostgreSQL ou MongoDB, ou dépose un fichier CSV / XLSX, puis selectionne-la pour continuer.',
       icon: 'mdi-database-plus',
       cta: 'Tester ou ajouter la source',
       ctaIcon: 'mdi-database-plus',

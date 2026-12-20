@@ -1,6 +1,7 @@
 import { TextToSqlGeneratorService } from '../src/copilot/text-to-sql-generator.service';
 import { DatabaseService } from '../src/common/database/database.service';
 import { DatasourceManagerService } from '../src/datasources/datasource-manager.service';
+import { FileImportService } from '../src/datasources/file-import/file-import.service';
 import { SemanticModelingService } from '../src/semantic-layer/semantic-modeling.service';
 import { SemanticVectorService } from '../src/semantic-layer/semantic-vector.service';
 import { SqlSecurityGuardService } from '../src/copilot/sql-security-guard.service';
@@ -243,7 +244,7 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
 
     const cryptoService = new DatasourceCryptoService();
     const connectionService = new DatasourceConnectionService();
-    datasourceManager = new DatasourceManagerService(mockDatabase, cryptoService, connectionService);
+    datasourceManager = new DatasourceManagerService(mockDatabase, cryptoService, connectionService, new FileImportService(mockDatabase, cryptoService));
     semanticVector = new SemanticVectorService(mockDatabase);
     semanticModeling = new SemanticModelingService(mockDatabase, datasourceManager, semanticVector);
     sqlGuard = new SqlSecurityGuardService();

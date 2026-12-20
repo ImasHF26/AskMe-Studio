@@ -31,6 +31,17 @@ Démarrer la gateway sur une base **neuve** (le registre s'amorce au premier dé
 vérifications en base — clé chiffrée, vecteurs 1024 dimensions).
 Hors Docker, la gateway lit aussi le `.env` racine : déclarez explicitement les variables du test pour qu'il ne s'en mêle pas.
 
+## Scénario « Fichiers CSV / XLSX » (files.e2e.mjs)
+Vérifie l'import de bout en bout (optionCSV_XLSX.md §12.3) : rapport et types, vraies tables dans l'explorateur,
+total par région égal à celui du fichier, `INSERT` refusé (API et compte lecteur), isolation entre utilisateurs
+et entre sources, refus de `type: 'csv'` sur `POST /datasources`, faux `.xlsx` et `.xls` refusés, XLSX multi-feuilles
+(formules, dates, feuille vide), nouvelle version du fichier, historique, suppression du schéma et du compte lecteur.
+Il exécute du SQL en superutilisateur dans la base des fichiers pour contrôler les droits :
+```bash
+E2E_PSQL="docker exec -i <conteneur postgres> psql -U askme -d askme_files" node scripts/e2e/files.e2e.mjs   # 33 vérifications
+```
+Dernier résultat (20/12/2026) : **33/33**, gateway hors Docker sur une base neuve (`FILES_DB_NAME=askme_files_e2e`).
+
 ## Derniers résultats (14/12/2026)
 
 Sécurité 21/21 · utilisateurs 17/17 · dashboards 5/5 · conversations 3/3 · modèles IA 25/25, soit **71/71 vérifications**.
