@@ -34,6 +34,7 @@ export const ENGINE_CATALOG: EngineDescriptor[] = [
   { id: 'postgresql', label: 'PostgreSQL', family: 'relational', mode: 'direct', queryable: true, defaultPort: 5432, fields: connectionFields(true) },
   { id: 'mysql', label: 'MySQL', family: 'relational', mode: 'direct', queryable: true, defaultPort: 3306, fields: connectionFields(false) },
   { id: 'mariadb', label: 'MariaDB', family: 'relational', mode: 'direct', queryable: true, defaultPort: 3306, fields: connectionFields(false) },
+  { id: 'sqlserver', label: 'SQL Server', family: 'relational', mode: 'direct', queryable: true, defaultPort: 1433, fields: connectionFields(true) },
   {
     id: 'mongodb',
     label: 'MongoDB',

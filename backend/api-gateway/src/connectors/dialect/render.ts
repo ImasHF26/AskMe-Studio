@@ -6,19 +6,22 @@
  */
 import { Parser } from 'node-sql-parser';
 import { DialectError, type EngineId } from '../connector';
-import { renderMysqlSelect } from './mysql';
+import { MYSQL } from './mysql';
+import { renderSelect, type Dialect } from './select';
+import { TSQL } from './tsql';
 
 const parser = new Parser();
 
+const DIALECTS: Partial<Record<EngineId, Dialect>> = { mysql: MYSQL, mariadb: MYSQL, sqlserver: TSQL };
+
 export function renderSql(askmeSql: string, engine: EngineId): string {
   if (engine === 'postgresql') return askmeSql;
-  if (engine !== 'mysql' && engine !== 'mariadb') {
-    throw new DialectError(`Le moteur « ${engine} » n'a pas encore de traducteur de dialecte.`);
-  }
+  const dialect = DIALECTS[engine];
+  if (!dialect) throw new DialectError(`Le moteur « ${engine} » n'a pas encore de traducteur de dialecte.`);
 
   // Le parseur interprète « \ » comme un échappement (PostgreSQL non) : la valeur changerait sans erreur.
   if (askmeSql.includes('\\')) {
-    throw new DialectError('Barre oblique inverse non prise en charge dans une requête traduite vers MySQL.');
+    throw new DialectError(`Barre oblique inverse non prise en charge dans une requête traduite vers ${dialect.name}.`);
   }
 
   let ast: unknown;
@@ -34,7 +37,7 @@ export function renderSql(askmeSql: string, engine: EngineId): string {
   if (castsInText !== countCasts(statements[0])) {
     throw new DialectError('Conversion « :: » non reconnue par le traducteur : écrivez CAST(… AS type).');
   }
-  return renderMysqlSelect(statements[0] as Record<string, any>);
+  return renderSelect(statements[0] as Record<string, any>, dialect);
 }
 
 function countCasts(node: unknown): number {

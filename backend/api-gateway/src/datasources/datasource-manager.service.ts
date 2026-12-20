@@ -13,7 +13,7 @@ import { defaultPortFor } from '../connectors/catalog';
 import type { AuthUser, UserRole } from '../auth/auth.service';
 
 /** `csv` / `excel` : sources importées, créées seulement par les routes d'import (optionCSV_XLSX.md §9). */
-export type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'mongodb' | 'csv' | 'excel';
+export type DatasourceType = 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'mongodb' | 'csv' | 'excel';
 
 export interface Datasource {
   id: string;
@@ -123,7 +123,7 @@ export class DatasourceManagerService {
   async createDatasource(user: AuthUser, payload: DatasourceCreateInput): Promise<Datasource> {
     this.assertRole(user.role, ['Admin', 'Analyst']);
 
-    const safeType: DatasourceType = ['postgresql', 'mysql', 'mariadb', 'mongodb'].includes(payload.type)
+    const safeType: DatasourceType = ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb'].includes(payload.type)
       ? payload.type
       : 'postgresql';
 
@@ -157,6 +157,10 @@ export class DatasourceManagerService {
     if (safeType === 'mysql' || safeType === 'mariadb') {
       // Côté MySQL, le « schéma » est la base ; la version choisit la syntaxe du délai (optionCSV_XLSX.md §6.2).
       connectionConfig.schema = String(connectionConfig.database || '').trim();
+      connectionConfig.serverVersion = testResult.details?.serverVersion;
+    }
+    if (safeType === 'sqlserver') {
+      connectionConfig.schema = String(connectionConfig.schema || '').trim() || 'dbo';
       connectionConfig.serverVersion = testResult.details?.serverVersion;
     }
     const encryptedCredentials =

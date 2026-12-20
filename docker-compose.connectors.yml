@@ -15,3 +15,10 @@ services:
       MARIADB_DATABASE: connecteurs
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_general_ci"]
     ports: ["127.0.0.1:13307:3306"]
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest # environ 2 Go de RAM, amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Root_cx_2026!"
+      MSSQL_PID: Developer
+    ports: ["127.0.0.1:11433:1433"]

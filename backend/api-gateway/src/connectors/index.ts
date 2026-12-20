@@ -7,11 +7,13 @@ import type { ConnectorContext, SqlConnector } from './connector';
 import { renderSql } from './dialect/render';
 import { MysqlConnector } from './engines/mysql.connector';
 import { PostgresConnector } from './engines/postgres.connector';
+import { SqlServerConnector } from './engines/sqlserver.connector';
 
 const registry = new Map<string, SqlConnector>([
   ['postgresql', new PostgresConnector()],
   ['mysql', new MysqlConnector('mysql')],
-  ['mariadb', new MysqlConnector('mariadb')]
+  ['mariadb', new MysqlConnector('mariadb')],
+  ['sqlserver', new SqlServerConnector()]
 ]);
 
 export function getConnector(type: string | undefined): SqlConnector | undefined {
@@ -35,7 +37,7 @@ const quoteAskmeName = (qualified: string) =>
     .join('.');
 
 /**
- * Profilage par la gateway pour les moteurs dont le connecteur lit le catalogue (MySQL, MariaDB).
+ * Profilage par la gateway pour les moteurs dont le connecteur lit le catalogue (MySQL, MariaDB, SQL Server).
  * Mêmes réponses que metadata-service. `undefined` : la requête part vers metadata-service (PostgreSQL, MongoDB).
  */
 export async function profileWithConnector(path: string, payload: ProfilePayload): Promise<Record<string, unknown> | undefined> {

@@ -1,4 +1,4 @@
-// Même jeu de données sur PostgreSQL, MySQL et MariaDB : mêmes chiffres (optionCSV_XLSX.md §12.2).
+// Même jeu de données sur PostgreSQL, MySQL, MariaDB et SQL Server : mêmes chiffres (optionCSV_XLSX.md §12.2).
 // Pré-requis :
 //  - bases « connecteurs » chargées avec seed-connectors.mjs (voir scripts/e2e/README.md) ;
 //  - gateway compilée (dist) et démarrée avec TZ=UTC, TEXT_TO_SQL_PROVIDER=static, ADMIN_EMAILS=admin@askme.test.
@@ -10,7 +10,9 @@ const ENGINES = {
   postgresql: { port: Number(process.env.E2E_PG_PORT || 5432), schema: 'public' },
   // MySQL 8.4 (caching_sha2_password) exige TLS ; le conteneur de test a un certificat auto-signé.
   mysql: { port: Number(process.env.E2E_MYSQL_PORT || 3306), ssl: true, sslRejectUnauthorized: false },
-  mariadb: { port: Number(process.env.E2E_MARIADB_PORT || 3307) }
+  mariadb: { port: Number(process.env.E2E_MARIADB_PORT || 3307) },
+  // Chiffrement par défaut ; le conteneur de test a un certificat auto-signé.
+  sqlserver: { port: Number(process.env.E2E_SQLSERVER_PORT || 1433), schema: 'dbo', sslRejectUnauthorized: false }
 };
 const credentials = { username: 'lecteur_cx', password: 'lecteur_cx' };
 const require = createRequire(new URL('../../backend/api-gateway/package.json', import.meta.url));
@@ -79,11 +81,16 @@ const admin =
 check('compte Admin', Boolean(admin));
 
 const engines = await call('GET', '/datasources/engines', null, admin);
-check('catalogue : PostgreSQL, MySQL, MariaDB, MongoDB, fichiers', JSON.stringify(engines.data?.map((e) => e.id)) === JSON.stringify(['postgresql', 'mysql', 'mariadb', 'mongodb', 'file']),
+check('catalogue : PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB, fichiers', JSON.stringify(engines.data?.map((e) => e.id)) === JSON.stringify(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'mongodb', 'file']),
   JSON.stringify(engines.data?.map((e) => `${e.id}:${e.defaultPort ?? '-'}`)));
 
 const wrongType = await call('POST', '/datasources/test', { name: 'x', type: 'mysql', connectionConfig: configFor('mariadb'), credentials }, admin);
 check('MariaDB déclaré comme MySQL → refusé avec un message clair', wrongType.data?.ok === false && /MariaDB/.test(wrongType.data?.message), wrongType.data?.message);
+// SQL Server n'a pas de transaction en lecture seule : un compte qui peut écrire est refusé dès le test (§7.2).
+for (const username of ['ecrivain_cx', 'objet_cx']) {
+  const writer = await call('POST', '/datasources/test', { name: 'x', type: 'sqlserver', connectionConfig: configFor('sqlserver'), credentials: { username, password: username } }, admin);
+  check(`SQL Server : compte ${username} qui peut écrire → refusé`, writer.data?.ok === false && /peut écrire/.test(writer.data?.message), writer.data?.message);
+}
 
 // --- Une source par moteur : profilage, requêtes, questions ----------------------------
 const outputs = {};
@@ -128,7 +135,7 @@ for (const engine of Object.keys(ENGINES)) {
 }
 
 // --- Comparaison avec PostgreSQL ------------------------------------------------------
-for (const engine of ['mysql', 'mariadb']) {
+for (const engine of ['mysql', 'mariadb', 'sqlserver']) {
   for (const name of Object.keys(QUERIES)) {
     const ref = outputs.postgresql?.queries[name];
     const got = outputs[engine]?.queries[name];
@@ -149,8 +156,15 @@ for (const engine of Object.keys(ENGINES)) {
   const ctx = { type: engine, connectionConfig: configFor(engine), credentials };
   const connector = getConnector(engine);
   const insert = await connector.executeReadOnly(ctx, "INSERT INTO audit_probe (v) VALUES ('x')", { timeoutMs: 5000 }).then(() => 'écrit', (e) => e.message);
-  check(`${engine} : écriture refusée par la transaction (le compte a le droit INSERT)`, /read.only/i.test(insert), insert.slice(0, 100));
-  const sleep = engine === 'postgresql' ? 'SELECT pg_sleep(3)' : 'SELECT SLEEP(3) AS s FROM ventes LIMIT 1';
+  if (engine === 'sqlserver') {
+    check('sqlserver : écriture refusée (compte db_datareader seulement)', /permission was denied/i.test(insert), insert.slice(0, 100));
+  } else {
+    check(`${engine} : écriture refusée par la transaction (le compte a le droit INSERT)`, /read.only/i.test(insert), insert.slice(0, 100));
+  }
+  const sleep = {
+    postgresql: 'SELECT pg_sleep(3)',
+    sqlserver: "WAITFOR DELAY '00:00:03'; SELECT 1 AS s"
+  }[engine] ?? 'SELECT SLEEP(3) AS s FROM ventes LIMIT 1';
   const started = Date.now();
   const slow = await connector.executeReadOnly(ctx, sleep, { timeoutMs: 1000 }).then((r) => JSON.stringify(r.rows), (e) => e.message);
   // MySQL interrompt SLEEP sans erreur (il renvoie 1) : on vérifie surtout la durée.

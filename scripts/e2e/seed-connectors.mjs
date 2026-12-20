@@ -1,14 +1,17 @@
 // Jeu « ventes » déterministe, identique sur tous les moteurs (optionCSV_XLSX.md §12.2).
-// Usage : node scripts/e2e/seed-connectors.mjs postgresql|mysql > seed.sql
+// Usage : node scripts/e2e/seed-connectors.mjs postgresql|mysql|sqlserver > seed.sql
 // Base attendue : « connecteurs ». Compte lecteur : lecteur_cx / lecteur_cx (SELECT, plus INSERT sur audit_probe
 // pour vérifier que la transaction en lecture seule d'AskMe bloque l'écriture même quand le compte en a le droit).
+// SQL Server n'a pas de transaction en lecture seule : lecteur_cx n'y a que db_datareader, et deux comptes qui
+// peuvent écrire (ecrivain_cx : db_datawriter ; objet_cx : INSERT sur audit_probe) doivent être refusés.
 const engine = process.argv[2];
-if (!['postgresql', 'mysql'].includes(engine)) {
-  console.error('Usage : node seed-connectors.mjs postgresql|mysql');
+if (!['postgresql', 'mysql', 'sqlserver'].includes(engine)) {
+  console.error('Usage : node seed-connectors.mjs postgresql|mysql|sqlserver');
   process.exit(1);
 }
 
-const q = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
+const unicode = engine === 'sqlserver' ? 'N' : ''; // « Fès » en NVARCHAR
+const q = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `${unicode}'${String(v).replace(/'/g, "''")}'`);
 const regions = ['Nord', 'Sud', 'Est', 'Ouest', null];
 const villes = ['Rabat', 'Fès', 'Tanger', 'Agadir', 'Oujda', 'Casablanca'];
 const categories = ['Informatique', 'Bureau', 'Maison'];
@@ -31,8 +34,8 @@ const insert = (table, columns, rows) =>
   `INSERT INTO ${table} (${columns.join(', ')}) VALUES\n${rows.map((r) => `(${r.map(q).join(', ')})`).join(',\n')};`;
 
 const out = [];
-out.push('DROP TABLE IF EXISTS ventes, produits, clients, audit_probe;');
-const text = engine === 'postgresql' ? 'text' : 'varchar(60)';
+out.push('DROP TABLE IF EXISTS ventes, produits, clients, audit_probe;'); // ventes d'abord : clés étrangères
+const text = { postgresql: 'text', mysql: 'varchar(60)', sqlserver: 'nvarchar(60)' }[engine];
 out.push(`CREATE TABLE clients (id int PRIMARY KEY, nom ${text} NOT NULL, region ${text}, ville ${text});`);
 out.push(`CREATE TABLE produits (id int PRIMARY KEY, nom ${text} NOT NULL, categorie ${text});`);
 out.push(
@@ -53,6 +56,15 @@ END $$;`);
   out.push('GRANT USAGE ON SCHEMA public TO lecteur_cx;');
   out.push('GRANT SELECT ON clients, produits, ventes, audit_probe TO lecteur_cx;');
   out.push('GRANT INSERT ON audit_probe TO lecteur_cx;');
+} else if (engine === 'sqlserver') {
+  // CHECK_POLICY = OFF : même mot de passe court que sur les autres moteurs (base de test uniquement).
+  for (const login of ['lecteur_cx', 'ecrivain_cx', 'objet_cx']) {
+    out.push(`IF SUSER_ID('${login}') IS NULL CREATE LOGIN ${login} WITH PASSWORD = '${login}', CHECK_POLICY = OFF;`);
+    out.push(`IF USER_ID('${login}') IS NULL CREATE USER ${login} FOR LOGIN ${login};`);
+    out.push(`ALTER ROLE db_datareader ADD MEMBER ${login};`);
+  }
+  out.push('ALTER ROLE db_datawriter ADD MEMBER ecrivain_cx;');
+  out.push('GRANT INSERT ON audit_probe TO objet_cx;');
 } else {
   out.push("CREATE USER IF NOT EXISTS 'lecteur_cx'@'%' IDENTIFIED BY 'lecteur_cx';");
   out.push("GRANT SELECT ON connecteurs.* TO 'lecteur_cx'@'%';");
