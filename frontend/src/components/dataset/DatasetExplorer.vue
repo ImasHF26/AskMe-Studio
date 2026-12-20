@@ -1,94 +1,56 @@
 <template>
   <section class="dataset-workbench">
-    <div class="hero-panel">
-      <div class="hero-copy">
-        <p class="eyebrow">AskMe Studio / Dataset Intelligence</p>
-        <h1>Explorer votre Base de Donées</h1>
-        <p>Inspectez les schémas, relations et aperçus de données.</p>
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div class="space-y-1">
+        <h2 class="text-2xl font-semibold tracking-tight">Explorateur de données</h2>
+        <p class="text-sm text-muted-foreground">Schémas, relations entre tables et aperçu des lignes.</p>
       </div>
 
-      <div class="hero-controls">
-        <v-btn
-          v-if="fromWorkflow"
-          class="workflow-back"
-          size="small"
-          variant="tonal"
-          prepend-icon="mdi-arrow-left"
-          :to="{ path: '/datasources', query: { step: 'explore' } }"
-        >
-          Retour workflow
-        </v-btn>
-        <v-select
-          :model-value="activeDatasourceId"
-          :items="datasourceOptions"
-          class="source-select"
-          label="Datasource"
-          placeholder="Choose datasource"
-          variant="outlined"
-          density="compact"
-          hide-details
-          prepend-inner-icon="mdi-database-search-outline"
-          @update:model-value="changeDatasource"
-        />
-        <v-select
-          v-if="schemaOptions.length"
-          :model-value="selectedSchema"
-          :items="schemaOptions"
-          class="schema-select"
-          label="Schéma / datasource logique"
-          placeholder="Choisir un schéma"
-          variant="outlined"
-          density="compact"
-          hide-details
-          @update:model-value="changeSchema"
-        />
-        <v-btn class="refresh-button" size="small" variant="tonal" :loading="explorer.loadingSchema" @click="refreshSchema">
-          <v-icon start>mdi-refresh</v-icon>
-          Refresh
-        </v-btn>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button v-if="fromWorkflow" variant="outline" size="sm" as-child>
+          <RouterLink :to="{ path: '/datasources', query: { step: 'explore' } }"><ArrowLeft /> Parcours</RouterLink>
+        </Button>
+        <Select :model-value="activeDatasourceId || undefined" @update:model-value="(value) => changeDatasource(String(value))">
+          <SelectTrigger class="w-56" aria-label="Source de données"><DatabaseIcon class="text-muted-foreground" /><SelectValue placeholder="Choisir une source" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="item in datasourceOptions" :key="item.value" :value="item.value">{{ item.title }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select v-if="schemaOptions.length" :model-value="selectedSchema || undefined" @update:model-value="(value) => changeSchema(String(value))">
+          <SelectTrigger class="w-44" aria-label="Schéma"><SelectValue placeholder="Choisir un schéma" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="item in schemaOptions" :key="item.value" :value="item.value">{{ item.title }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button variant="outline" size="sm" :disabled="explorer.loadingSchema" @click="refreshSchema">
+          <RefreshCw :class="explorer.loadingSchema && 'animate-spin'" /> Actualiser
+        </Button>
       </div>
     </div>
 
-    <div v-if="!activeDatasourceId" class="empty-state">
-      <div class="empty-orb"><v-icon size="48">mdi-database-plus-outline</v-icon></div>
-      <h2>Select or connect a datasource</h2>
-      <p>The schema explorer needs an active datasource before it can build the relation graph.</p>
-      <v-btn color="primary" rounded="xl" prepend-icon="mdi-plus" @click="router.push('/datasources')">
-        Add datasource
-      </v-btn>
+    <div v-if="!activeDatasourceId" class="flex flex-col items-center gap-3 rounded-xl border border-dashed p-10 text-center">
+      <DatabaseIcon class="size-10 text-muted-foreground" />
+      <h3 class="text-lg font-semibold">Sélectionnez ou connectez une source</h3>
+      <p class="max-w-md text-sm text-muted-foreground">L'explorateur a besoin d'une source active pour construire le graphe des relations.</p>
+      <Button @click="router.push('/datasources')"><Plus /> Ajouter une source</Button>
     </div>
 
-    <v-alert v-else-if="explorer.error" class="workbench-alert" type="warning" variant="tonal">
-      {{ explorer.error }} A demo schema is shown while the real datasource is unavailable.
-    </v-alert>
+    <Alert v-else-if="explorer.error" class="workbench-alert">
+      <AlertTriangle />
+      <AlertDescription>{{ explorer.error }} Un schéma de démonstration est affiché tant que la source est indisponible.</AlertDescription>
+    </Alert>
 
-    <div v-if="activeDatasourceId" class="stats-strip">
-      <div>
-        <small>Schéma actif</small>
-        <strong>{{ selectedSchema || 'N/A' }}</strong>
+    <dl v-if="activeDatasourceId" class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div v-for="stat in stats" :key="stat.label" class="rounded-xl border bg-card px-4 py-3">
+        <dt class="text-xs text-muted-foreground">{{ stat.label }}</dt>
+        <dd class="text-xl font-semibold tabular-nums">{{ stat.value }}</dd>
       </div>
-      <div>
-        <small>Tables</small>
-        <strong>{{ explorer.schemaStats.tables }}</strong>
-      </div>
-      <div>
-        <small>Columns</small>
-        <strong>{{ explorer.schemaStats.columns }}</strong>
-      </div>
-      <div>
-        <small>Relationships</small>
-        <strong>{{ explorer.schemaStats.relationships }}</strong>
-      </div>
-      <div>
-        <small>Fact tables</small>
-        <strong>{{ explorer.schemaStats.facts }}</strong>
-      </div>
-    </div>
+    </dl>
 
     <div v-if="activeDatasourceId && explorer.loadingSchema" class="loading-layout">
-      <v-skeleton-loader type="card, list-item-three-line, list-item-three-line" />
-      <v-skeleton-loader type="image, article" />
-      <v-skeleton-loader type="card, table" />
+      <Skeleton class="h-96 rounded-xl" />
+      <Skeleton class="h-96 rounded-xl" />
+      <Skeleton class="h-96 rounded-xl" />
     </div>
 
     <div
@@ -108,38 +70,34 @@
 
       <main class="graph-stage">
         <div class="graph-toolbar">
-          <div>
-            <p class="eyebrow">Relation Graph</p>
-            <h2>{{ explorer.selectedTableName || 'Schema graph' }}</h2>
-            <span class="graph-subtitle">
-              {{ explorer.schemaStats.relationships }} relations detectees / layout schema en etoile
-            </span>
+          <div class="min-w-0">
+            <h3 class="truncate text-base font-semibold">{{ explorer.selectedTableName || 'Graphe du schéma' }}</h3>
+            <p class="text-xs text-muted-foreground">{{ explorer.schemaStats.relationships }} relation(s) · disposition en étoile</p>
           </div>
           <div class="toolbar-actions">
-            <v-text-field
-              v-model="explorer.searchTerm"
-              class="graph-search"
-              density="compact"
-              variant="outlined"
-              placeholder="Search graph"
-              prepend-inner-icon="mdi-magnify"
-              hide-details
-              clearable
-            />
-            <v-btn icon="mdi-fit-to-page-outline" variant="text" :title="'Fit graph'" @click="fitGraph" />
-            <v-btn
-              :icon="explorer.compactNodes ? 'mdi-view-comfy-outline' : 'mdi-view-compact-outline'"
-              variant="text"
-              :title="'Toggle compact nodes'"
+            <div class="relative">
+              <Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input v-model="explorer.searchTerm" class="h-8 w-48 pl-8" placeholder="Rechercher dans le graphe" aria-label="Rechercher dans le graphe" />
+            </div>
+            <Button variant="ghost" size="icon" aria-label="Ajuster le graphe à l'écran" title="Ajuster le graphe à l'écran" @click="fitGraph"><Scan /></Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              :aria-label="explorer.compactNodes ? 'Nœuds détaillés' : 'Nœuds compacts'"
+              :title="explorer.compactNodes ? 'Nœuds détaillés' : 'Nœuds compacts'"
               @click="toggleCompact"
-            />
-            <v-btn
-              :icon="isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'"
-              variant="text"
-              :aria-label="isFullscreen ? 'Quitter le plein ecran' : 'Afficher en plein ecran'"
-              :title="isFullscreen ? 'Quitter le plein ecran' : 'Afficher en plein ecran'"
+            >
+              <Rows3 v-if="explorer.compactNodes" /><Rows2 v-else />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              :aria-label="isFullscreen ? 'Quitter le plein écran' : 'Afficher en plein écran'"
+              :title="isFullscreen ? 'Quitter le plein écran' : 'Afficher en plein écran'"
               @click="toggleFullscreen"
-            />
+            >
+              <Minimize v-if="isFullscreen" /><Maximize v-else />
+            </Button>
           </div>
         </div>
 
@@ -168,15 +126,12 @@
             <Controls class="schema-controls" />
           </VueFlow>
 
-          <v-alert
-            v-if="!explorer.schemaStats.relationships"
-            class="no-relations-alert"
-            type="info"
-            variant="tonal"
-            density="compact"
-          >
-            Aucune relation FK detectee. Ajoutez des contraintes FOREIGN KEY ou utilisez des colonnes *_id / *_key pour permettre l'inference automatique.
-          </v-alert>
+          <Alert v-if="!explorer.schemaStats.relationships" class="no-relations-alert">
+            <Info />
+            <AlertDescription>
+              Aucune clé étrangère détectée. Ajoutez des contraintes FOREIGN KEY ou des colonnes *_id / *_key pour permettre la déduction automatique.
+            </AlertDescription>
+          </Alert>
 
           <div
             v-if="contextMenu.open"
@@ -186,12 +141,12 @@
           >
             <p>{{ contextMenu.tableName }}</p>
             <button type="button" @click="openPreviewPopup(contextMenu.tableName)">
-              <v-icon size="17">mdi-table-eye</v-icon>
-              Afficher les donnees
+              <TableProperties class="size-4" />
+              Afficher les données
             </button>
             <button type="button" @click="askAiFromContext">
-              <v-icon size="17">mdi-creation</v-icon>
-              Demander a AskMe Copilot
+              <Sparkles class="size-4" />
+              Demander à AskMe Copilot
             </button>
           </div>
 
@@ -205,30 +160,23 @@
       <section v-if="previewDialogOpen" class="preview-floating-window" aria-label="Table data popup">
         <div class="preview-floating-bar">
           <div class="preview-floating-title">
-            <v-icon icon="mdi-table-eye" size="18" />
+            <TableProperties class="size-4" />
             <strong>{{ explorer.selectedTable?.name || 'Data Preview' }}</strong>
           </div>
           <div class="preview-tags" aria-label="Table metadata">
-            <v-chip
-              v-for="tag in previewTags"
-              :key="tag.label"
-              size="small"
-              variant="tonal"
-              class="preview-tag"
-            >
-              {{ tag.label }}: {{ tag.value }}
-            </v-chip>
+            <Badge v-for="tag in previewTags" :key="tag.label" variant="secondary">{{ tag.label }} : {{ tag.value }}</Badge>
           </div>
-          <v-btn
+          <Button
             v-if="explorer.selectedTable"
-            icon="mdi-creation"
-            variant="text"
-            size="small"
-            aria-label="Demander a AskMe Copilot"
-            title="Demander a AskMe Copilot"
+            variant="ghost"
+            size="icon"
+            aria-label="Demander à AskMe Copilot"
+            title="Demander à AskMe Copilot"
             @click="askAiAboutTable(explorer.selectedTable.name)"
-          />
-          <v-btn icon="mdi-close" variant="text" size="small" aria-label="Fermer l'aperçu" @click="closePreviewPopup" />
+          >
+            <Sparkles />
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Fermer l'aperçu" @click="closePreviewPopup"><X /></Button>
         </div>
         <DataPreviewGrid
           compact
@@ -245,8 +193,15 @@
 
 <script setup lang="ts">
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { useTheme } from 'vuetify';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { AlertTriangle, ArrowLeft, Database as DatabaseIcon, Info, Maximize, Minimize, Plus, RefreshCw, Rows2, Rows3, Scan, Search, Sparkles, TableProperties, X } from '@lucide/vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { themeMode } from '@/composables/useAppTheme';
 import { VueFlow, useVueFlow, type NodeTypesObject } from '@vue-flow/core';
 import { Background } from '@vue-flow/background';
 import { Controls } from '@vue-flow/controls';
@@ -268,7 +223,6 @@ const router = useRouter();
 const datasource = useDatasourceStore();
 const explorer = useDatasetExplorerStore();
 const { fitView } = useVueFlow();
-const theme = useTheme();
 const previewDialogOpen = ref(false);
 const flowShellRef = ref<HTMLElement | null>(null);
 const explorerLayoutRef = ref<HTMLElement | null>(null);
@@ -296,6 +250,14 @@ const querySchema = computed(() => {
   return typeof value === 'string' ? value : '';
 });
 const fromWorkflow = computed(() => route.query.from === 'workflow');
+
+const stats = computed(() => [
+  { label: 'Schéma actif', value: selectedSchema.value || '—' },
+  { label: 'Tables', value: explorer.schemaStats.tables },
+  { label: 'Colonnes', value: explorer.schemaStats.columns },
+  { label: 'Relations', value: explorer.schemaStats.relationships },
+  { label: 'Tables de faits', value: explorer.schemaStats.facts }
+]);
 
 const datasourceOptions = computed(() =>
   datasource.items.map((item) => ({
@@ -329,7 +291,7 @@ const previewTags = computed(() => {
   ];
 });
 
-const isDark = computed(() => theme.global.current.value.dark);
+const isDark = computed(() => themeMode.value === 'dark');
 const flowBackgroundColor = computed(() => (isDark.value ? 'rgba(151, 255, 221, 0.16)' : 'rgba(15, 23, 42, 0.14)'));
 const miniMapNodeColor = computed(() => (isDark.value ? 'rgba(32, 242, 182, 0.72)' : 'rgba(14, 164, 114, 0.72)'));
 const miniMapMaskColor = computed(() => (isDark.value ? 'rgba(3, 7, 13, 0.34)' : 'rgba(245, 251, 252, 0.42)'));
@@ -539,100 +501,8 @@ const askAiAboutTable = async (tableName: string) => {
   color: var(--askme-ink);
 }
 
-.hero-panel {
-  position: relative;
-  display: flex;
-  min-height: 68px;
-  max-height: 80px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  overflow: hidden;
-  padding: 10px 14px 10px 18px;
-  border: 1px solid var(--askme-border);
-  border-radius: 18px;
-  background:
-    var(--askme-panel-gradient);
-  box-shadow: var(--askme-shadow);
-  backdrop-filter: blur(24px);
-}
-
-.hero-panel::after {
-  display: none;
-}
-
 .hero-copy,
-.hero-controls {
-  position: relative;
-  z-index: 1;
-}
-
-.eyebrow {
-  margin: 0 0 2px;
-  color: var(--askme-primary);
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.hero-copy {
-  min-width: 240px;
-}
-
-.hero-copy h1 {
-  overflow: hidden;
-  max-width: 760px;
-  margin: 0;
-  font-size: 22px;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hero-copy p:last-child {
-  overflow: hidden;
-  max-width: 680px;
-  margin: 2px 0 0;
-  color: var(--askme-muted);
-  font-size: 12px;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hero-controls {
-  display: flex;
-  width: min(680px, 62%);
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 .source-select,
-.schema-select {
-  min-width: 180px;
-  flex: 1 1 190px;
-}
-
-.source-select :deep(.v-field) {
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.045);
-}
-
-.refresh-button {
-  flex: 0 0 auto;
-  justify-self: end;
-  color: var(--askme-ink) !important;
-  border: 1px solid var(--askme-border) !important;
-  background: rgba(32, 242, 182, 0.1) !important;
-}
-
-.workflow-back {
-  flex: 0 0 auto;
-}
-
 .empty-state,
 .loading-layout,
 .explorer-layout,
@@ -641,78 +511,7 @@ const askAiAboutTable = async (tableName: string) => {
   animation: rise-in 420ms ease both;
 }
 
-.empty-state {
-  display: grid;
-  min-height: 520px;
-  place-content: center;
-  justify-items: center;
-  padding: 30px;
-  color: var(--askme-muted);
-  text-align: center;
-  border: 1px solid var(--askme-border);
-  border-radius: 34px;
-  background: var(--askme-panel-gradient);
-  box-shadow: var(--askme-shadow);
-}
-
-.empty-orb {
-  display: grid;
-  width: 92px;
-  height: 92px;
-  place-items: center;
-  color: var(--askme-primary);
-  border: 1px solid var(--askme-border-strong);
-  border-radius: 32px;
-  background: rgba(32, 242, 182, 0.1);
-  box-shadow: var(--askme-glow);
-}
-
-.empty-state h2 {
-  margin: 18px 0 8px;
-  color: var(--askme-ink);
-  font-size: 32px;
-  letter-spacing: -0.05em;
-}
-
-.empty-state p {
-  max-width: 520px;
-  margin: 0 0 20px;
-}
-
-.stats-strip {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.stats-strip > div {
-  padding: 8px 12px;
-  border: 1px solid rgba(151, 255, 221, 0.12);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.045);
-  backdrop-filter: blur(16px);
-}
-
 .stats-strip small,
-.stats-strip strong {
-  display: block;
-}
-
-.stats-strip small {
-  color: var(--askme-muted);
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.stats-strip strong {
-  margin-top: 3px;
-  color: var(--askme-ink);
-  font-size: 17px;
-  letter-spacing: -0.04em;
-}
-
 .loading-layout,
 .explorer-layout {
   position: relative;
@@ -733,16 +532,13 @@ const askAiAboutTable = async (tableName: string) => {
   min-height: 0;
   padding: 16px;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 12% 14%, rgba(32, 242, 182, 0.16), transparent 34%),
-    radial-gradient(circle at 82% 72%, rgba(103, 232, 249, 0.1), transparent 32%),
-    var(--askme-bg);
+  background: var(--askme-bg);
 }
 
 .explorer-layout--fullscreen .graph-stage,
 .explorer-layout:fullscreen .graph-stage {
   min-height: 0;
-  border-radius: 28px;
+  border-radius: 12px;
 }
 
 .graph-stage {
@@ -752,11 +548,8 @@ const askAiAboutTable = async (tableName: string) => {
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--askme-border);
-  border-radius: 34px;
-  background:
-    radial-gradient(circle at 20% 10%, rgba(32, 242, 182, 0.1), transparent 30%),
-    radial-gradient(circle at 72% 70%, rgba(103, 232, 249, 0.08), transparent 34%),
-    var(--askme-panel-gradient);
+  border-radius: 12px;
+  background: var(--askme-panel-gradient);
   box-shadow: var(--askme-shadow);
 }
 
@@ -769,33 +562,10 @@ const askAiAboutTable = async (tableName: string) => {
   border-bottom: 1px solid rgba(151, 255, 221, 0.12);
 }
 
-.graph-toolbar h2 {
-  margin: 0;
-  font-size: 25px;
-  letter-spacing: -0.04em;
-}
-
-.graph-subtitle {
-  display: inline-flex;
-  margin-top: 5px;
-  color: var(--askme-muted);
-  font-size: 12px;
-  font-weight: 800;
-}
-
 .toolbar-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.graph-search {
-  width: 220px;
-}
-
-.graph-search :deep(.v-field) {
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.045);
 }
 
 .flow-shell {
@@ -810,12 +580,10 @@ const askAiAboutTable = async (tableName: string) => {
 }
 
 .schema-flow :deep(.vue-flow__edge-path) {
-  filter: drop-shadow(0 0 10px rgba(32, 242, 182, 0.22));
 }
 
 .schema-flow :deep(.vue-flow__edge.selected .vue-flow__edge-path) {
   stroke: var(--askme-primary);
-  filter: drop-shadow(0 0 12px rgba(32, 242, 182, 0.42));
 }
 
 .schema-flow :deep(.vue-flow__edge-textbg) {
@@ -831,14 +599,14 @@ const askAiAboutTable = async (tableName: string) => {
 .schema-minimap {
   overflow: hidden;
   border: 1px solid rgba(151, 255, 221, 0.15);
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--askme-panel-strong);
 }
 
 .schema-controls {
   overflow: hidden;
   border: 1px solid rgba(151, 255, 221, 0.14);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--askme-panel-strong);
 }
 
@@ -865,7 +633,7 @@ const askAiAboutTable = async (tableName: string) => {
   padding: 10px;
   color: var(--askme-ink);
   border: 1px solid var(--askme-border-strong);
-  border-radius: 20px;
+  border-radius: 12px;
   background: var(--askme-panel-gradient);
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.34), var(--askme-glow);
   backdrop-filter: blur(22px);
@@ -896,7 +664,7 @@ const askAiAboutTable = async (tableName: string) => {
   font-weight: 800;
   text-align: left;
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   background: transparent;
   cursor: pointer;
   transition: background 160ms ease, transform 160ms ease;
@@ -921,7 +689,7 @@ const askAiAboutTable = async (tableName: string) => {
   padding: 12px;
   overflow: hidden;
   border: 1px solid var(--askme-border);
-  border-radius: 24px;
+  border-radius: 12px;
   background: var(--askme-panel-gradient);
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.36), var(--askme-shadow);
   backdrop-filter: blur(24px);

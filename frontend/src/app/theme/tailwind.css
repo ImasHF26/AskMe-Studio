@@ -124,3 +124,29 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+/* Transitions Vue partagées (remplacent v-expand-transition et v-slide-y-transition). */
+.expand-enter-active,
+.expand-leave-active,
+.slide-y-enter-active,
+.slide-y-leave-active {
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+.expand-enter-from,
+.expand-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+.slide-y-enter-from,
+.slide-y-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .expand-enter-active,
+  .expand-leave-active,
+  .slide-y-enter-active,
+  .slide-y-leave-active {
+    transition: none;
+  }
+}

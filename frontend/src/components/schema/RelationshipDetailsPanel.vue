@@ -1,13 +1,13 @@
 <template>
-  <v-slide-y-transition>
+  <Transition name="slide-y">
     <section v-if="relationship" class="relationship-panel">
       <div class="relationship-header">
-        <span class="relation-icon"><v-icon size="18">mdi-source-branch</v-icon></span>
+        <span class="relation-icon"><GitBranch class="size-4" /></span>
         <div>
           <p>Selected relationship</p>
           <h3>{{ relationship.type || 'relationship' }}</h3>
         </div>
-        <v-btn icon="mdi-close" size="small" variant="text" @click="emit('close')" />
+        <Button variant="ghost" size="icon" aria-label="Fermer" @click="emit('close')"><X /></Button>
       </div>
 
       <div class="relation-path">
@@ -16,7 +16,7 @@
           <strong>{{ relationship.fromTable }}</strong>
           <code>{{ relationship.fromColumn }}</code>
         </div>
-        <v-icon size="22">mdi-arrow-right-thin</v-icon>
+        <ArrowRight class="size-5" />
         <div>
           <small>To</small>
           <strong>{{ relationship.toTable }}</strong>
@@ -24,10 +24,12 @@
         </div>
       </div>
     </section>
-  </v-slide-y-transition>
+  </Transition>
 </template>
 
 <script setup lang="ts">
+import { ArrowRight, GitBranch, X } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
 import type { ExplorerRelationship } from '../../services/dataset/datasetExplorer.service';
 
 defineProps<{

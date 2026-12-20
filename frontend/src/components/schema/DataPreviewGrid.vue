@@ -5,16 +5,7 @@
         <p class="eyebrow">Data Preview</p>
         <h2>{{ table?.name || 'Select a table' }}</h2>
       </div>
-      <v-btn
-        v-if="table"
-        class="ask-button"
-        prepend-icon="mdi-creation"
-        rounded="xl"
-        variant="tonal"
-        @click="emit('ask-ai', table.name)"
-      >
-        Ask AI
-      </v-btn>
+      <Button v-if="table" variant="secondary" size="sm" @click="emit('ask-ai', table.name)"><Sparkles /> Demander à l'IA</Button>
     </div>
 
     <div v-if="table && !compact" class="metadata-grid">
@@ -37,9 +28,9 @@
     </div>
 
     <div v-if="!table" class="empty-preview">
-      <v-icon size="42">mdi-table-search</v-icon>
-      <h3>No table selected</h3>
-      <p>Pick a table from the schema panel or relation graph to inspect its records.</p>
+      <TableProperties class="size-10" />
+      <h3>Aucune table sélectionnée</h3>
+      <p>Choisissez une table dans la liste ou dans le graphe pour voir ses lignes.</p>
     </div>
 
     <div v-else class="grid-shell ag-theme-quartz" :class="{ 'dark-grid': isDark }">
@@ -59,8 +50,10 @@
 </template>
 
 <script setup lang="ts">
+import { Sparkles, TableProperties } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { themeMode } from '@/composables/useAppTheme';
 import { computed } from 'vue';
-import { useTheme } from 'vuetify';
 import { AgGridVue } from 'ag-grid-vue3';
 import type { ColDef } from 'ag-grid-community';
 import 'ag-grid-community/styles/ag-grid.css';
@@ -78,11 +71,10 @@ const emit = defineEmits<{
   'ask-ai': [tableName: string];
 }>();
 
-const theme = useTheme();
 
 const primaryKey = computed(() => props.table?.columns.find((column) => column.isPrimaryKey)?.name || '');
 const foreignKeyCount = computed(() => props.table?.columns.filter((column) => column.isForeignKey).length || 0);
-const isDark = computed(() => theme.global.current.value.dark);
+const isDark = computed(() => themeMode.value === 'dark');
 
 const columnDefs = computed<ColDef[]>(() => {
   const columns = props.preview?.columns?.length ? props.preview.columns : props.table?.columns.map((column) => column.name) || [];

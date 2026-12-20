@@ -13,11 +13,11 @@ export const vuetify = createVuetify({
       askmeDark: {
         dark: true,
         colors: {
-          primary: '#20f2b6',
+          primary: '#5fd9b0',
           secondary: '#6ee7d8',
           accent: '#a7f3d0',
-          background: '#03070d',
-          surface: '#0b111b',
+          background: '#14181f',
+          surface: '#1a1f27',
           'surface-bright': '#151f2d',
           'on-background': '#eefcf8',
           'on-surface': '#eefcf8',
@@ -38,7 +38,7 @@ export const vuetify = createVuetify({
       },
       light: {
         colors: {
-          primary: '#0ea472',
+          primary: '#14866a',
           secondary: '#0fa88f',
           surface: '#ffffff',
           background: '#f3f7f8',

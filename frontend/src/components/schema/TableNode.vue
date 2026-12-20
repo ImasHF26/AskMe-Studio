@@ -7,7 +7,7 @@
     <Handle type="target" :position="Position.Left" class="node-handle" />
     <div class="node-header">
       <span class="node-icon">
-        <v-icon size="17">{{ data.type === 'fact' ? 'mdi-chart-timeline-variant' : 'mdi-table-large' }}</v-icon>
+        <ChartLine v-if="data.type === 'fact'" class="size-4" /><Table2 v-else class="size-4" />
       </span>
       <span class="node-title">
         <strong>{{ data.name }}</strong>
@@ -19,8 +19,8 @@
     <div v-if="!data.compact" class="node-columns">
       <div v-for="column in visibleColumns" :key="column.name" class="node-column">
         <span class="column-left">
-          <v-icon v-if="column.isPrimaryKey" size="13" color="#20f2b6">mdi-key-variant</v-icon>
-          <v-icon v-else-if="column.isForeignKey" size="13" color="#67e8f9">mdi-link-variant</v-icon>
+          <KeyRound v-if="column.isPrimaryKey" class="size-3 text-primary" aria-label="Clé primaire" />
+          <Link2 v-else-if="column.isForeignKey" class="size-3 text-sky-500" aria-label="Clé étrangère" />
           <span>{{ column.name }}</span>
         </span>
         <small>{{ column.type }}</small>
@@ -34,6 +34,7 @@
 </template>
 
 <script setup lang="ts">
+import { ChartLine, KeyRound, Link2, Table2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { Handle, Position } from '@vue-flow/core';
 import type { TableNodeData } from '../../stores/datasetExplorer.store';

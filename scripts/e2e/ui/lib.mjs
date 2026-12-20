@@ -41,3 +41,31 @@ export function finish(errors = []) {
   console.log(`\n${passed}/${passed + failed} vérifications`);
   if (failed) process.exitCode = 1;
 }
+
+/** Crée une source PostgreSQL sur la base de test « connecteurs » (compte lecteur_cx) et renvoie son id. */
+export async function createTestSource(page, token, name) {
+  const headers = { authorization: `Bearer ${token}` };
+  const existing = await (await page.request.get(`${BASE}/api/v1/datasources`, { headers })).json();
+  for (const item of existing.items || existing) {
+    if (/^UI /.test(item.name)) await page.request.delete(`${BASE}/api/v1/datasources/${item.id}`, { headers });
+  }
+  const response = await page.request.post(`${BASE}/api/v1/datasources`, {
+    headers,
+    data: {
+      name,
+      type: 'postgresql',
+      credentials: { username: 'lecteur_cx', password: 'lecteur_cx' },
+      connectionConfig: {
+        host: process.env.E2E_PG_HOST || '127.0.0.1',
+        port: Number(process.env.E2E_PG_PORT || 15432),
+        database: 'connecteurs',
+        schema: 'public'
+      }
+    }
+  });
+  const created = await response.json();
+  return {
+    id: created.id,
+    remove: () => page.request.delete(`${BASE}/api/v1/datasources/${created.id}`, { headers })
+  };
+}

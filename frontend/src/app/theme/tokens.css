@@ -447,3 +447,43 @@ body::before {
     transform: scale(1.04);
   }
 }
+
+/*
+ * Pont V3 : les variables --askme-* de la 2.2 pointent vers le thème shadcn (tailwind.css), en clair comme en sombre.
+ * Les écrans pas encore migrés prennent ainsi la nouvelle palette. À retirer avec ces écrans (lot V3-7).
+ */
+:root,
+html[data-askme-theme] body,
+.v-application,
+.v-theme--light,
+.v-theme--askmeDark {
+  --askme-bg: var(--background);
+  --askme-bg-2: var(--muted);
+  --askme-panel: var(--card);
+  --askme-panel-strong: var(--card);
+  --askme-panel-soft: var(--muted);
+  --askme-border: var(--border);
+  --askme-border-strong: color-mix(in oklch, var(--primary) 45%, var(--border));
+  --askme-primary: var(--primary);
+  --askme-secondary: var(--primary);
+  --askme-blue: var(--chart-2);
+  --askme-ink: var(--foreground);
+  --askme-muted: var(--muted-foreground);
+  --askme-faint: color-mix(in oklch, var(--muted-foreground) 70%, transparent);
+  --askme-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  --askme-glow: none;
+  --askme-app-bg: var(--background);
+  --askme-body-bg: var(--background);
+  --askme-header-bg: var(--background);
+  --askme-sidebar-bg: var(--sidebar);
+  --askme-surface-gradient: var(--card);
+  --askme-panel-gradient: var(--card);
+  --askme-subtle-surface: var(--muted);
+  --askme-hover-surface: var(--accent);
+  --askme-active-surface: var(--accent);
+  --askme-active-ink: var(--accent-foreground);
+  --askme-code-bg: var(--muted);
+  --askme-code-ink: var(--foreground);
+  --askme-grid-line: transparent;
+  --askme-grid-line-2: transparent;
+}

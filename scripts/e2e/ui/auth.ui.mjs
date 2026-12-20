@@ -18,7 +18,7 @@ await password.fill(ADMIN.password);
 await page.getByRole('button', { name: 'Se connecter' }).click();
 const reached = await page.waitForURL('**/workspace', { timeout: 10000 }).then(() => true, () => false);
 check('bon mot de passe : redirection vers /workspace', reached, page.url());
-check('barre latérale visible après connexion', await page.getByRole('link', { name: 'Data Sources' }).isVisible());
+check('barre latérale visible après connexion', await page.getByRole('link', { name: 'Sources de données' }).isVisible());
 
 await page.evaluate(() => localStorage.clear());
 await page.goto(`${BASE}/datasources`);

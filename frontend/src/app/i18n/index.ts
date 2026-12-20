@@ -20,10 +20,10 @@ const messages = {
       notAuthenticated: 'Non authentifie'
     },
     pages: {
-      workspace: 'Workspace',
+      workspace: 'Espace de travail',
       datasources: 'Sources de données',
-      datasets: 'Dataset explorer',
-      semantic: 'Semantic layer',
+      datasets: 'Explorateur de données',
+      semantic: 'Couche sémantique',
       dashboards: 'Tableau de bord',
       playground: 'Query playground'
     },
@@ -43,10 +43,10 @@ const messages = {
       llm: 'Modèles IA',
       copilotReady: 'Copilot pret',
       semanticOnline: 'Semantic analytics en ligne',
-      workspace: 'Workspace',
-      dataSources: 'Data Sources',
-      datasetExplorer: 'Dataset Explorer',
-      semanticLayer: 'Semantic Layer',
+      workspace: 'Espace de travail',
+      dataSources: 'Sources de données',
+      datasetExplorer: 'Explorateur de données',
+      semanticLayer: 'Couche sémantique',
       dashboards: 'Tableau de bord',
       playground: 'Playground',
       logout: 'Deconnexion'
