@@ -1,0 +1,192 @@
+# Plan V3 : orchestration par graphe d'agents et refonte du frontend
+
+Branche : `v3`, créée depuis `main` au commit `46bd0a4` (fin des lots 4 et 5). La version 2.2 reste intacte sur `main`.
+Rédigé le 20/12/2026. Les chiffres viennent de mesures sur le dépôt, sauf mention contraire.
+
+## 1. Objectifs
+
+1. **Backend** : remplacer le pipeline Text-to-SQL monolithique par un graphe explicite d'étapes (agents), dont on peut
+   suivre, reprendre et mesurer chaque étape, avec la même qualité ou mieux.
+2. **Frontend** : passer de Vuetify à [shadcn-vue](https://www.shadcn-vue.com/) (Tailwind CSS et Reka UI).
+3. Sans régression : les tests actuels restent la référence (§6).
+
+## 2. Analyse du dépôt chat_sql
+
+Dépôt lu : <https://github.com/SubhamParajuli/chat_sql> (dernier commit `6650384`, 22/11/2026). Environ 1 800 lignes de
+Python : FastAPI, Streamlit, LangGraph, Groq (modèle Qwen), Chroma et sqlglot, sur SQLite uniquement.
+
+### 2.1 Le graphe LangGraph (`core/workflow.py`)
+
+```
+START → generate_sql → execute_sql ─┬─ erreur réessayable et moins de 3 échecs → generate_sql
+                                    └─ sinon → summarize → END
+```
+
+| Élément | Rôle |
+|---|---|
+| `AgentState` (TypedDict) | État partagé : messages, SQL et paramètres, résultat, `error_count`, tables retrouvées, tentatives |
+| `generate_sql` | Retrouve le schéma utile (Chroma), puis appelle le LLM. Après un échec, le prompt contient le SQL précédent et l'erreur ([CORRECTION REQUIRED]). Réponse JSON `{sql, params}` |
+| `execute_sql` | Contrôle sqlglot (une seule instruction SELECT, liste de tables autorisées, nombre de `?`, LIMIT plafonné), puis exécution SQLite en lecture seule (`mode=ro`) |
+| `should_retry_or_summarize` | Arête conditionnelle : erreur SQL, refus du contrôle ou nombre de paramètres incorrect, avec moins de 3 échecs → nouvelle génération |
+| `summarize` | Réponse en langue naturelle, appuyée sur le résultat seul. Si la synthèse LLM échoue, le résultat SQL est conservé |
+| Checkpointer `AsyncSqliteSaver` | L'état est sauvegardé par `thread_id` : la conversation reprend là où elle s'est arrêtée |
+| Évaluation (`evaluation/`) | 30 questions, dont 29 évaluables. Précision des résultats annoncée à 0,931, rappel des tables à 1,0, mais **précision des tables à 0,233** (`evaluation_report.json`, non remesuré ici) |
+
+### 2.2 Points forts à reprendre
+
+- **Le flux est un graphe déclaré**, pas une suite d'appels imbriqués : chaque étape est une fonction de l'état, et
+  chaque branchement est une arête nommée.
+- **L'état est persisté à chaque étape**, par conversation (checkpointer).
+- **La boucle de correction est une arête** du graphe, avec un plafond explicite.
+- **L'évaluation mesure aussi la recherche du schéma** (rappel et précision des tables), et pas seulement le résultat final.
+
+### 2.3 Limites (à ne pas reprendre)
+
+- Aucune authentification ni autorisation. L'API accepte n'importe quel fichier SQLite téléversé (le README le signale).
+- Le refus des modifications repose sur des mots-clés dans la question (`delete`, `drop`…) dans `summarize`.
+  AskMe le fait par la garde SQL et par la transaction en lecture seule.
+- La liste blanche couvre **toutes** les tables de la base, pas celles du périmètre retrouvé.
+- Pas de couche sémantique : le contexte se limite aux noms de tables et de colonnes.
+- Le schéma est retrouvé avec une précision faible : environ 4 tables sur 5 envoyées au LLM sont inutiles.
+- Un seul moteur (SQLite), des journaux par `print`, et Python : une seconde pile technique à côté de NestJS.
+
+## 3. Comparaison avec AskMe 2.2
+
+AskMe possède **déjà** la plupart des fonctions de chat_sql, souvent plus complètes. La différence tient à
+l'architecture, pas aux fonctions.
+
+| Fonction | chat_sql | AskMe 2.2 |
+|---|---|---|
+| Recherche du contexte | Chroma, tables seules | pgvector sur la couche sémantique (tables, colonnes, KPI, synonymes, relations) |
+| Garde-fous du périmètre | Mots-clés de modification | Classification de l'intention et contrôle du périmètre métier, avant le LLM |
+| Génération | Un fournisseur (Groq) | Plusieurs fournisseurs avec repli, plus un plan déterministe « intention métier » |
+| Validation | sqlglot, SQLite | Garde AskMe-SQL (AST), puis validation à blanc sur le moteur cible (`dryRun`), pour 8 moteurs |
+| Correction | Boucle de 3 essais | Boucle de corrections avec retour de la validation et de la base (`maxRepairs`), pour chaque fournisseur |
+| Exécution | SQLite `mode=ro` | Connecteurs : transaction en lecture seule, délai et traduction de dialecte |
+| Après l'exécution | Résumé LLM | Narration vérifiée, prévision statistique, type de graphique, masquage des colonnes sensibles |
+| Mémoire | Checkpointer par `thread_id` | Mémoire conversationnelle et résolution des questions de suite |
+| Suivi | `print` | Événements de supervision (fournisseur, jetons, latence) |
+| **Structure** | **Graphe déclaré (environ 250 lignes)** | **`text-to-sql-generator.service.ts` : 4 510 lignes, 150 méthodes, flux implicite** |
+
+Le flux d'AskMe est codé dans `generateQueryInternal`, puis `buildLlmSemanticQueryPlan` et `executeQueryInternal` :
+- des `return` anticipés à chaque étape ;
+- un état transmis par une dizaine de paramètres et de variables locales ;
+- une boucle de correction imbriquée dans une boucle de fournisseurs.
+
+Conséquences :
+1. On ne peut pas suivre ni rejouer une étape isolée, ni reprendre une question interrompue.
+2. Les étapes ne peuvent pas être diffusées à l'interface au fur et à mesure.
+3. Ajouter une étape (validation humaine, nouvel agent) oblige à toucher le cœur du service.
+4. Les évaluations ne mesurent que le résultat final.
+
+## 4. Choix pour la V3
+
+### 4.1 Orchestration
+
+| Option | Pour | Contre |
+|---|---|---|
+| **A. LangGraph.js dans la gateway** (`@langchain/langgraph` 1.8.1, checkpointer `@langchain/langgraph-checkpoint-postgres` 1.2.0) | Même langage (TypeScript). Checkpointer PostgreSQL : pas de nouvelle base. Diffusion des étapes et interruption (validation humaine) fournies | Dépendance supplémentaire, avec `@langchain/core`. Les appels aux modèles restent ceux d'AskMe : LangGraph ne les impose pas |
+| B. Service Python LangGraph à côté | Identique au dépôt étudié | Seconde pile. Il faudrait réécrire en Python la garde, la couche sémantique et les connecteurs, ou les appeler à distance |
+| C. Graphe maison (environ 150 lignes) | Aucune dépendance | Checkpoint, diffusion et interruption à écrire et à maintenir |
+
+**Recommandation : A, en deux temps.**
+1. Découper d'abord le monolithe en nœuds (des fonctions pures de l'état), **sans nouvelle dépendance**. Ce découpage
+   est utile même sans LangGraph.
+2. Brancher ensuite ces nœuds dans un `StateGraph`, derrière un interrupteur `ORCHESTRATOR=graph|legacy`.
+
+Si l'option A pose un problème (taille, versions), les mêmes nœuds passent sur l'option C sans être réécrits.
+
+Versions vérifiées sur npm le 20/12/2026 : `@langchain/core` 1.5.6 demande Node 20 ou plus. La gateway est déjà en
+`node:22-alpine`.
+
+### 4.2 Graphe cible
+
+```
+START → contexte ─┬─ réponse depuis la mémoire ─────────────────────────────────→ END
+                  └→ périmètre ─┬─ hors périmètre ──────────────────────────────→ END
+                                └→ recherche (pgvector) → plan ─┬─ aucun plan ──→ END (cannot_answer)
+                                                                └→ validation → validation à blanc
+                                    ┌── échec, correction possible ──── plan (avec l'erreur)
+                                    ├── échec, autre fournisseur ────── plan (fournisseur suivant)
+                                    └── succès → [interruption : l'utilisateur lance l'exécution]
+                                                 → exécution → prévision (si demandée) → narration
+                                                 → visualisation → historique et supervision → END
+```
+
+| Nœud | Code actuel repris |
+|---|---|
+| `contexte` | `resolveConversationSessionId`, `conversationContextResolver.resolveFollowUp` |
+| `périmètre` | `classifyQuestionIntent`, `validateQuestionScope` |
+| `recherche` | `searchSemanticVectorIndex` |
+| `plan` | `buildSemanticQueryPlan` (déterministe) ou `requestLlmSqlCandidate` (LLM) |
+| `validation`, `validation à blanc` | `validateSemanticSql`, `queryExecution.dryRun` |
+| `exécution` | `executeQueryInternal`, `renderSql` et connecteurs |
+| `prévision`, `narration`, `visualisation` | `StatisticalForecastService`, `buildVerifiedNarrative`, `resolveResultChartType` |
+
+L'**interruption avant exécution** correspond à l'API actuelle en deux temps (`/query/generate` puis `/query/execute`).
+Le contrat des routes ne change pas. Le checkpointer PostgreSQL pourra remplacer une partie de la mémoire
+conversationnelle (à décider au lot V3-2, après mesure).
+
+### 4.3 Frontend
+
+État mesuré :
+- Vue 3.5, Vuetify 3.7 et `@mdi/font` ;
+- 35 composants `.vue`, soit 15 775 lignes ;
+- composants Vuetify les plus utilisés : `v-btn` (162), `v-icon` (91), `v-chip` (62), `v-text-field` et `v-alert` (50 chacun), `v-card` (39), `v-select` (26), `v-dialog` (14) ;
+- autres bibliothèques : ag-Grid, ApexCharts, Vue Flow, vue-grid-layout, Pinia, vue-i18n.
+
+Cible : `shadcn-vue` 2.9 (CLI `shadcn-vue`), Reka UI 2.12, Tailwind CSS 4.3 (`@tailwindcss/vite`), icônes Lucide et
+notifications `vue-sonner`. Les composants sont **copiés dans le dépôt** (`src/components/ui`) : ils deviennent du
+code AskMe, modifiable.
+
+| Brique actuelle | V3 | Décision |
+|---|---|---|
+| Vuetify (boutons, champs, dialogues, onglets, alertes) | shadcn-vue | Remplacé |
+| `@mdi/font` | Lucide | Remplacé |
+| Formulaires (`v-form`, règles) | VeeValidate et zod (pages Form de shadcn-vue) | Remplacé |
+| ag-Grid | Data Table (TanStack Table 9) | **Conservé d'abord** : ag-Grid gère les gros volumes. Décision après mesure |
+| ApexCharts | Chart (Unovis) | **Conservé d'abord** : les tableaux de bord en dépendent. Décision plus tard |
+| Vue Flow, vue-grid-layout, Pinia, vue-i18n, axios | — | Conservés |
+
+Stratégie : migration **écran par écran** sur la branche `v3`. On commence par la structure (thème, barre latérale,
+mise en page), puis les écrans dans cet ordre : auth, sources, jeux de données, couche sémantique, chat et playground,
+tableaux de bord, supervision, administration. Vuetify est retiré à la fin.
+
+Les styles de base de Tailwind (preflight) et ceux de Vuetify entrent en conflit. Pendant la transition, Tailwind est
+donc chargé dans une couche CSS (`@layer`) et chaque écran migré est vérifié à l'œil.
+
+## 5. Lots V3
+
+| Lot | Contenu | Critère d'acceptation (mesuré) |
+|---|---|---|
+| **V3-0 Référence** | Mesures de départ sur `v3` : évaluations, contrats, e2e, latence p50/p95 de `/query/generate` sur les 51 cas, taille du bundle frontend | Chiffres consignés dans ce document |
+| **V3-1 Découpage en nœuds** | `generateQueryInternal` et `executeQueryInternal` découpés en nœuds typés (`state → Partial<state>`), sans dépendance nouvelle | Évaluations 47/51, contrats 15/15, Jest et e2e identiques à V3-0 |
+| **V3-2 Graphe LangGraph.js** | `StateGraph`, arêtes conditionnelles, checkpointer PostgreSQL, interruption avant exécution, `ORCHESTRATOR=graph\|legacy` | Mêmes chiffres en mode `graph`. Latence p95 au plus +10 % de V3-0 |
+| **V3-3 Suivi des étapes** | Diffusion des étapes (SSE) vers l'interface ; trace par nœud dans la supervision (durée, fournisseur, corrections) | Chaque question a une trace complète ; e2e dédié |
+| **V3-4 Évaluations enrichies** | Par question : rappel et précision des tables retrouvées, nombre de corrections, réussite de la validation à blanc (idée reprise de chat_sql) | Rapport d'évaluation avec ces colonnes |
+| **V3-5 Socle frontend** | Tailwind 4, `shadcn-vue init`, alias `@`, thème (clair et sombre), barre latérale et mise en page | vue-tsc et vite build OK ; écran d'accueil migré |
+| **V3-6 Migration des écrans** | Écrans migrés un par un (ordre §4.3) ; affichage des étapes de V3-3 dans le chat | Chaque écran migré : vue-tsc OK, parcours e2e de l'écran au vert |
+| **V3-7 Retrait de Vuetify** | Suppression de Vuetify, `@mdi/font` et `sass` si inutile ; contrôle d'accessibilité (clavier, contrastes) | Plus aucun `<v-` ; taille du bundle comparée à V3-0 |
+
+Ordre conseillé : V3-0 → V3-1 → V3-2, puis V3-5. Les lots backend et frontend sont indépendants jusqu'à V3-6.
+
+## 6. Risques et prérequis
+
+- **Défauts connus de la 2.2, à corriger avant V3-1** pour ne pas les recopier dans les nœuds :
+  - le validateur sémantique refuse `BETWEEN`, `IN` et `AND (` ;
+  - metadata-service ne voit pas les clés étrangères PostgreSQL avec un compte lecteur ;
+  - `semantic-evals.spec.ts` échoue.
+- La référence actuelle des évaluations est 47/51. Le graphe ne doit pas la faire baisser, sinon c'est une régression,
+  même si la structure est meilleure.
+- La version de LangGraph.js évolue vite (1.x). Il faut figer les versions dans le lockfile et isoler l'API LangGraph
+  dans un seul fichier.
+- Pendant V3-6, l'application mêle deux styles. On ne fusionne pas `v3` dans `main` avant la fin de V3-7.
+
+## 7. Perspectives (hors V3)
+
+Reportés depuis le plan des connecteurs (`optionCSV_XLSX.md` §11) :
+- **Lot 6, import universel** : fichiers SQLite (`sql.js`) et MongoDB aplati.
+- **Lot 7, documentation** : `README.md`, `ARCHITECTURE.md`, `.env.example` et chapitres du rapport. Les guides
+  `docs/connecteurs/*.md` sont déjà faits.
+
+À valider sur un vrai service : Snowflake, BigQuery, les préréglages PostgreSQL cloud, Redshift et YugabyteDB.
