@@ -39,7 +39,7 @@ import {
 } from './conversation/conversation-memory.service';
 import type { ChatSessionDetail, ChatSessionSummary } from './copilot/copilot.types';
 
-type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+type DatasourceType = 'postgresql' | 'mongodb';
 type UserRole = 'Admin' | 'Analyst' | 'Viewer';
 type SemanticType =
   | 'identifier'

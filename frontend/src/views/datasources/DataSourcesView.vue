@@ -183,7 +183,7 @@ const steps = computed<StepDefinition[]>(() => {
       label: 'Connexion',
       caption: 'Ajouter et tester la source',
       title: 'Connecter la source de donnees',
-      description: 'Cree une connexion PostgreSQL, MongoDB, CSV ou Excel puis selectionne-la pour continuer.',
+      description: 'Cree une connexion PostgreSQL ou MongoDB puis selectionne-la pour continuer.',
       icon: 'mdi-database-plus',
       cta: 'Tester ou ajouter la source',
       ctaIcon: 'mdi-database-plus',

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
 import { Pool } from 'pg';
 
-type DatasourceType = 'postgresql' | 'mongodb' | 'csv' | 'excel';
+type DatasourceType = 'postgresql' | 'mongodb';
 
 interface ProfilePayload {
   type: DatasourceType;
@@ -30,8 +30,6 @@ export class AppService {
   async listTables(payload: ProfilePayload) {
     if (payload.type === 'postgresql') return this.listPostgresTables(payload);
     if (payload.type === 'mongodb') return this.listMongoCollections(payload);
-    if (payload.type === 'csv') return { tables: ['csv_uploaded_dataset'] };
-    if (payload.type === 'excel') return { tables: ['excel_uploaded_sheet'] };
     throw new BadRequestException('Unsupported datasource type.');
   }
 
@@ -39,14 +37,6 @@ export class AppService {
     if (!payload.tableName) throw new BadRequestException('tableName is required.');
     if (payload.type === 'postgresql') return this.getPostgresColumns(payload);
     if (payload.type === 'mongodb') return this.getMongoColumns(payload);
-    if (payload.type === 'csv' || payload.type === 'excel') {
-      return {
-        columns: [
-          { name: 'column_1', dataType: 'text', isNullable: true },
-          { name: 'column_2', dataType: 'text', isNullable: true }
-        ]
-      };
-    }
     throw new BadRequestException('Unsupported datasource type.');
   }
 
@@ -54,14 +44,6 @@ export class AppService {
     if (!payload.tableName) throw new BadRequestException('tableName is required.');
     if (payload.type === 'postgresql') return this.getPostgresPreview(payload);
     if (payload.type === 'mongodb') return this.getMongoPreview(payload);
-    if (payload.type === 'csv' || payload.type === 'excel') {
-      return {
-        rows: [
-          { column_1: 'sample', column_2: 1 },
-          { column_1: 'sample2', column_2: 2 }
-        ]
-      };
-    }
     throw new BadRequestException('Unsupported datasource type.');
   }
 
@@ -69,13 +51,6 @@ export class AppService {
     if (!payload.tableName) throw new BadRequestException('tableName is required.');
     if (payload.type === 'postgresql') return this.getPostgresStats(payload);
     if (payload.type === 'mongodb') return this.getMongoStats(payload);
-    if (payload.type === 'csv' || payload.type === 'excel') {
-      return {
-        rowCount: 2,
-        columnCount: 2,
-        summary: 'Local file profiling placeholder.'
-      };
-    }
     throw new BadRequestException('Unsupported datasource type.');
   }
 

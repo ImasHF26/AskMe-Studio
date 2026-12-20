@@ -14,7 +14,7 @@ const INTERNAL_HOSTS = new Set([
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
 /**
- * Vérifie une config de source (ignore les sources sans hôte : CSV, Excel, URI Mongo).
+ * Vérifie une config de source (ignore les sources sans hôte : URI Mongo).
  * `credentials` sert à reconnaître le compte de la plateforme.
  */
 export async function assertAllowedDatasourceConfig(

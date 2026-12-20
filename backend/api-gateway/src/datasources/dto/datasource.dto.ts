@@ -10,11 +10,11 @@ export class CreateDatasourceDto {
 
   @ApiProperty({
     example: 'postgresql',
-    enum: ['postgresql', 'mongodb', 'csv', 'excel'],
+    enum: ['postgresql', 'mongodb'],
     description: 'Type de source supportée'
   })
-  @IsEnum(['postgresql', 'mongodb', 'csv', 'excel'], {
-    message: 'Type non supporté (postgresql, mongodb, csv, excel)'
+  @IsEnum(['postgresql', 'mongodb'], {
+    message: 'Type non supporté (postgresql, mongodb)'
   })
   type!: DatasourceType;
 
@@ -44,11 +44,11 @@ export class UpdateDatasourceDto {
 
   @ApiPropertyOptional({
     example: 'postgresql',
-    enum: ['postgresql', 'mongodb', 'csv', 'excel'],
+    enum: ['postgresql', 'mongodb'],
     description: 'Type de source'
   })
   @IsOptional()
-  @IsEnum(['postgresql', 'mongodb', 'csv', 'excel'])
+  @IsEnum(['postgresql', 'mongodb'])
   type?: DatasourceType;
 
   @ApiPropertyOptional({

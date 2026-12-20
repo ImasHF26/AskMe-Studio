@@ -258,7 +258,7 @@ const editingId = ref<string | null>(null);
 const deleteConfirmOpen = ref(false);
 const sourceToDelete = ref<any>(null);
 const deleting = ref(false);
-const types: DatasourceType[] = ['postgresql', 'mongodb', 'csv', 'excel'];
+const types: DatasourceType[] = ['postgresql', 'mongodb'];
 const testWarehouseConfig = {
   name: 'Datamart Vente',
   host: 'postgres-dwh',
@@ -370,10 +370,6 @@ const buildPayload = (fallbackName = 'Datasource Test') => {
   if (parsedPort !== undefined) connectionConfig.port = parsedPort;
   if (database.value.trim()) connectionConfig.database = database.value.trim();
   if (type.value === 'postgresql' && schema.value.trim()) connectionConfig.schema = schema.value.trim();
-
-  if ((type.value === 'csv' || type.value === 'excel') && name.value.trim()) {
-    connectionConfig.fileName = name.value.trim();
-  }
 
   return {
     name: name.value.trim() || fallbackName,
