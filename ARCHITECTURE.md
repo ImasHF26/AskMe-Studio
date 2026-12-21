@@ -4,7 +4,8 @@
 > AskMe la traduit en SQL sûr à partir d'une **couche sémantique**, l'exécute en lecture seule,
 > puis restitue le résultat (tableau, graphique, narration, prévision) et permet d'en faire des dashboards.
 
-Ce document décrit l'architecture **telle qu'elle est dans le code** (version 2.2, 18 décembre 2026).
+Ce document décrit l'architecture **telle qu'elle est dans le code** (version 3, 21 décembre 2026).
+La version 2.2 reste disponible sur la branche `v2.2` ; le plan et les mesures de la V3 sont dans [`docs/planV3.md`](docs/planV3.md).
 
 Équipe : **HFIDH Sami, NAOUADIR Moussa, KRIBICHE Ayoube** — Master IGOV-TAM (S3), Faculté des Sciences de Rabat — encadrante : **Pr. Kawtar IMGHARENE**.
 Les diagrammes sont en Mermaid (affichés directement par GitHub, GitLab et VS Code).
@@ -21,13 +22,14 @@ Les diagrammes sont en Mermaid (affichés directement par GitHub, GitLab et VS C
 6. [Pipeline Text-to-SQL](#6-pipeline-text-to-sql)
 7. [Couche sémantique et recherche hybride](#7-couche-sémantique-et-recherche-hybride)
 8. [Registre des modèles IA](#8-registre-des-modèles-ia)
-9. [Microservices](#9-microservices)
-10. [Données et persistance](#10-données-et-persistance)
-11. [Sécurité](#11-sécurité)
-12. [Observabilité](#12-observabilité)
-13. [Tests et qualité](#13-tests-et-qualité)
-14. [Configuration](#14-configuration)
-15. [Limites connues et pistes](#15-limites-connues-et-pistes)
+9. [Sources et connecteurs](#9-sources-et-connecteurs)
+10. [Microservices](#10-microservices)
+11. [Données et persistance](#11-données-et-persistance)
+12. [Sécurité](#12-sécurité)
+13. [Observabilité](#13-observabilité)
+14. [Tests et qualité](#14-tests-et-qualité)
+15. [Configuration](#15-configuration)
+16. [Limites connues et pistes](#16-limites-connues-et-pistes)
 
 ---
 
@@ -36,28 +38,32 @@ Les diagrammes sont en Mermaid (affichés directement par GitHub, GitLab et VS C
 ```mermaid
 flowchart LR
     U[Utilisateur<br/>navigateur] --> F[Frontend<br/>Vue 3 + shadcn-vue<br/>:15173]
-    F -->|REST /api/v1 + JWT| G[API Gateway<br/>NestJS :8080]
+    F -->|REST + SSE /api/v1, JWT| G[API Gateway<br/>NestJS :8080]
 
     G --> PG[(PostgreSQL 16<br/>+ pgvector)]
     G --> R[(Redis<br/>mémoire de conversation)]
-    G --> MS[metadata-service<br/>profilage des sources]
+    G --> MS[metadata-service<br/>profilage PostgreSQL et MongoDB]
     G --> DS[dashboard-service<br/>dashboards & widgets]
-    G --> DSS[datasource-service<br/>test de connexion]
+    G --> DSS[datasource-service<br/>test PostgreSQL et MongoDB]
 
-    G -->|SQL lecture seule| SRC[(Sources clientes<br/>PostgreSQL, MongoDB…)]
+    G -->|connecteurs, lecture seule| SRC[(Sources SQL<br/>PostgreSQL et variantes, MySQL, MariaDB,<br/>SQL Server, Oracle, ClickHouse,<br/>Snowflake, BigQuery)]
+    G -->|import puis lecture seule| FILES[(Base askme_files<br/>fichiers CSV / XLSX)]
     MS --> SRC
+    MS -->|profilage seulement| MGS[(MongoDB)]
 
     G --> LLM{{Registre IA}}
     LLM --> OL[Ollama local<br/>sqlcoder:7b · bge-m3]
-    LLM --> CLOUD[Groq · OpenRouter ·<br/>Ollama Cloud · autres API OpenAI]
+    LLM --> CLOUD[API compatibles OpenAI<br/>Groq, OpenRouter, ExperientialLabs… ·<br/>Ollama Cloud]
 ```
 
 **Principes structurants**
 
 | Principe | Mise en œuvre |
 |---|---|
-| Le LLM ne touche jamais directement les données | Il propose du SQL ; AskMe le valide (couche sémantique + garde SQL), le teste (`EXPLAIN`), puis l'exécute en transaction `READ ONLY`. |
+| Le LLM ne touche jamais directement les données | Il propose du SQL ; AskMe le valide (couche sémantique + garde SQL), le teste à blanc sur la source, le traduit dans son dialecte, puis l'exécute en lecture seule. |
 | La couche sémantique est la source de vérité métier | Tables, colonnes, KPI, synonymes et relations décrits une fois ; le SQL généré doit s'y conformer. |
+| Un pipeline explicite | Chaque question suit des graphes d'étapes nommées (§6) : on peut suivre, mesurer et afficher chaque étape. |
+| Aucun domaine métier imposé | Le contrôle du SQL face à la question s'appuie sur la couche sémantique de la source, pas sur un vocabulaire métier. Les profils de secteur ne servent qu'à proposer cette couche (§7). |
 | Repli systématique | Sans LLM disponible, un planificateur déterministe répond (confiance plafonnée) ou refuse avec une explication. |
 | Passerelle unique | Le frontend ne parle qu'à l'API Gateway, qui porte l'authentification, les rôles et l'orchestration. |
 
@@ -93,18 +99,24 @@ flowchart TB
 |---|---|---|---|
 | `frontend` | `frontend/` | 15173 → 5173 | Interface web ; le proxy Vite envoie `/api/v1` au service `api-gateway` (accès possible depuis l'hôte d'une VM) |
 | `api-gateway` | `backend/api-gateway` | 8080 → 8080 | API, auth, Text-to-SQL, couche sémantique, registre IA |
-| `metadata-service` | `backend/services/metadata-service` | interne | Profilage des sources (tables, colonnes, statistiques, aperçu) |
+| `metadata-service` | `backend/services/metadata-service` | interne | Profilage de PostgreSQL et MongoDB (tables, colonnes, statistiques, aperçu) |
 | `dashboard-service` | `backend/services/dashboard-service` | interne | Stockage des dashboards et widgets |
-| `datasource-service` | `backend/services/datasource-service` | interne | Test de connexion aux sources |
-| `postgres` | `pgvector/pgvector:pg16` | 15432 → 5432 | Base applicative + vecteurs |
+| `datasource-service` | `backend/services/datasource-service` | interne | Test de connexion à PostgreSQL et MongoDB |
+| `postgres` | `pgvector/pgvector:pg16` | 15432 → 5432 | Base applicative, vecteurs et base `askme_files` des fichiers importés |
 | `redis` | `redis:7-alpine` | 63179 | Mémoire courte des conversations |
-| `mongodb` | `mongo:7` | 17017 → 27017 | Source de données de démonstration (type MongoDB) ; collection `query_history` prévue pour l'historique détaillé (v2.2, non branché) |
+| `mongodb` | `mongo:7` | 17017 → 27017 | Source de données de démonstration (type MongoDB) ; collection `query_history` prévue pour l'historique détaillé (non branché) |
 | `ollama` | `ollama/ollama` | 11435 → 11434 | Modèles locaux (volume `ollama-data`, limite 8 Go) |
 | `ollama-init` | `ollama/ollama` | — | `ollama pull` de `OLLAMA_LOCAL_EMBEDDING` et `OLLAMA_LOCAL_SQL_MODEL` au lancement |
 
 **Ordre de démarrage** : `postgres` et `ollama` doivent être *healthy* avant la gateway. La gateway n'attend **pas**
 la fin du téléchargement des modèles : tant qu'ils manquent, le registre bascule sur les autres fournisseurs et la
 recherche reste lexicale.
+
+**Démarrage du frontend** : le conteneur lance le serveur de développement Vite. Le premier chargement peut prendre
+environ 30 s ; `index.html` affiche un écran d'attente pendant ce temps. Le code de la gateway est copié dans son image :
+après une modification, `docker compose up -d --build --no-deps api-gateway`.
+
+`docker-compose.connectors.yml` ne sert qu'aux tests : il démarre MySQL, MariaDB, SQL Server, Oracle, ClickHouse et CockroachDB.
 
 **RAM indicative** : 12–14 Go pour la stack complète (≈ 6 Go pour sqlcoder:7b + bge-m3).
 
@@ -113,24 +125,26 @@ recherche reste lexicale.
 ## 3. Arborescence du dépôt
 
 ```text
-askme-studio-main-v2/
+askme-studio/
 ├── frontend/                    Vue 3 + shadcn-vue + Pinia + ApexCharts
 │   └── src/
 │       ├── app/router/          Routes + gardes (authentification, adminOnly)
 │       ├── views/               Pages (workspace, datasources, semantic, dashboards, admin…)
-│       ├── components/          Chat IA, éditeur sémantique, studio de dashboards…
+│       ├── components/          chat, dashboard, datasources, semantic… ; ui/ (shadcn-vue), compat/ (composants Ui*)
+│       ├── lib/                 Graphiques, épinglage, utilitaires
 │       ├── stores/              Pinia : auth, copilot, datasource, semantic, dashboard, dataset…
 │       ├── services/api/        Client HTTP (JWT, rafraîchissement du jeton)
 │       └── types/               Types partagés de l'interface
 ├── backend/
 │   ├── api-gateway/             Cœur applicatif NestJS (voir §5)
-│   ├── services/                Microservices NestJS (voir §9)
+│   ├── services/                Microservices NestJS (voir §10)
 │   └── libs/common/             Contrat de requête + générateur SQL partagés
 ├── evals/                       Jeux d'évaluation Text-to-SQL (sémantique, contrat)
-├── scripts/                     Évaluations + scénarios E2E (scripts/e2e)
-├── docs/                        Documentation détaillée (sécurité, couche sémantique, API…)
+├── scripts/                     Évaluations, bench/ (comparaison de modèles), e2e/ (API) et e2e/ui/ (navigateur)
+├── docs/                        Documentation détaillée, planV3.md, connecteurs/ (un guide par moteur)
 ├── docker-compose.yml           Stack complète
 ├── docker-compose.lite.yml      Stack légère
+├── docker-compose.connectors.yml  Bases de test des connecteurs
 └── .env.example                 Toutes les variables documentées
 ```
 
@@ -153,15 +167,24 @@ Monorepo **pnpm** (`pnpm-workspace.yaml`). CI : `.github/workflows/ci.yml` (type
 | `/admin/users` | Utilisateurs et rôles | Admin |
 | `/admin/llm` | Fournisseurs et modèles IA | Admin |
 
+**Interface** : composants shadcn-vue copiés dans `src/components/ui` (Reka UI, Tailwind CSS 4), icônes Lucide,
+notifications `vue-sonner`, thèmes clair et sombre, traductions français / anglais / arabe. ApexCharts, ag-Grid, Vue Flow et
+vue-grid-layout sont conservés. Une partie des écrans passe par la couche `components/compat` (composants `Ui*`), qui garde
+une API proche de Vuetify au-dessus de shadcn-vue ; Vuetify lui-même est retiré.
+
 **Stores Pinia principaux**
 
 - `auth.store` : jetons d'accès et de rafraîchissement, profil, déconnexion (révocation + purge du cache de chat).
+  Si l'API n'est pas encore prête, la session est gardée et l'appel est retenté ; seul un refus du serveur déconnecte.
 - `copilot.store` : questions/réponses, sessions de conversation, **liste déroulante des modèles** alimentée par
   `GET /api/v1/copilot/providers`, confiance affichée = min(génération, exécution).
 - `semantic.store`, `datasource.store`, `dashboard.store`, `dataset*.store` : données de chaque écran.
 
 L'**inspecteur** du chat affiche le SQL, la confiance, l'**origine** de la réponse (`llm`, `heuristic`, `memory`),
-le modèle utilisé et les éléments sémantiques retrouvés.
+le modèle utilisé, les éléments sémantiques retrouvés et les **étapes du pipeline** avec leur durée. Ces étapes s'affichent
+aussi en direct pendant la réponse.
+
+Un graphique du chat peut être **agrandi**, **épinglé** ou **ajouté à un tableau de bord** (`PinChartActions.vue`, `lib/pinned-chart.ts`).
 
 ---
 
@@ -173,13 +196,15 @@ backend/api-gateway/src/
 ├── app.module.ts            Garde JWT globale (APP_GUARD) + modules
 ├── auth/                    Inscription, connexion, refresh rotatif, rôles, anti-bruteforce
 ├── users/                   Administration des comptes (Admin)
-├── datasources/             Sources clientes, chiffrement des identifiants, politique d'hôtes
+├── datasources/             Sources clientes, chiffrement des identifiants, politique d'hôtes, file-import/ (CSV, XLSX)
+├── connectors/              Catalogue des moteurs, engines/ (pilotes), dialect/ (traduction du SQL) — voir §9
 ├── semantic-layer/          Génération / édition de la couche sémantique, vecteurs, enrichissement MCP
-├── copilot/                 Text-to-SQL, garde SQL, exécution, prévision, SQL approuvé, cache sémantique (v2.2, non branché)
+├── copilot/                 Text-to-SQL, garde SQL, exécution, prévision, graphiques, SQL approuvé, cache sémantique (non branché)
+│   └── pipeline/            Graphes d'étapes et moteurs d'exécution — voir §6
 ├── conversation/            Contexte et mémoire de conversation (Redis + repli mémoire)
 ├── llm/                     Registre des fournisseurs et modèles IA
 ├── monitoring/              Événements IA, coûts, performances (Admin)
-├── history/                 Historique détaillé dans MongoDB (v2.2, non branché)
+├── history/                 Historique détaillé dans MongoDB (non branché)
 ├── text-to-sql/, dashboards/  Contrôleurs REST
 ├── config/                  Paramètres IA, recherche sémantique, validation de l'environnement
 └── common/                  Base de données, chiffrement, utilitaires
@@ -191,10 +216,10 @@ backend/api-gateway/src/
 |---|---|
 | Auth | `POST auth/register`, `auth/login`, `auth/refresh`, `auth/logout` · `GET auth/me` |
 | Utilisateurs (Admin) | `GET/POST users` · `PATCH/DELETE users/:id` · `POST users/:id/reset-password` |
-| Sources | `GET/POST datasources` · `GET/PUT/DELETE datasources/:id` · `POST datasources/test`, `datasources/schemas` |
+| Sources | `GET/POST datasources` · `GET/PUT/DELETE datasources/:id` · `GET datasources/engines` (catalogue) · `POST datasources/test`, `datasources/schemas` · import : `POST datasources/files`, `datasources/:id/files`, `GET datasources/:id/imports` |
 | Explorateur | `GET datasets/:id/tables`, `…/columns`, `…/preview`, `…/profile` |
 | Couche sémantique | `GET semantic/:id` · `POST semantic/:id/generate`, `…/kpis`, `…/synonyms` · `PUT …/tables/:t`, `…/columns/:c` |
-| Copilot | `POST copilot/query/generate`, `copilot/query/execute` · `GET copilot/providers` · sessions `GET/POST/DELETE copilot/sessions` · `GET query/history` |
+| Copilot | `POST copilot/query/generate`, `copilot/query/execute`, et leurs variantes en flux `…/stream` (SSE) · `GET copilot/providers` · sessions `GET/POST/DELETE copilot/sessions` · `GET query/history` |
 | Dashboards | `GET/POST dashboards` · `GET/PUT/DELETE dashboards/:id` · widgets `POST/PUT/DELETE` |
 | Modèles IA | `GET llm/models` · Admin : `llm/admin/providers` (CRUD, `test`, `remote-models`), `llm/admin/models` (CRUD, `default`) |
 | Monitoring (Admin) | `GET monitoring/overview`, `history`, `performance`, `cost-metrics`, `llm-analytics`, `query-analytics`, `feedback` |
@@ -205,37 +230,73 @@ Documentation interactive : **Swagger** sur `http://localhost:8080/api/docs` hor
 
 ## 6. Pipeline Text-to-SQL
 
+### Trois graphes d'étapes
+
+Le pipeline est décrit par trois graphes (`copilot/pipeline/*.graph.ts`). Un nœud lit l'état et renvoie les champs qu'il
+change ; une arête désigne le nœud suivant. Une étape qui produit déjà la réponse (mémoire, hors périmètre, refus) termine
+`generate` ; dans `execute`, elle mène directement à `persist`, qui écrit l'historique.
+
+```mermaid
+flowchart TB
+    subgraph generate
+        c1[context] --> c2[classify] --> c3[retrieve] --> c4[plan] --> c5[validate] --> c6[finalize]
+    end
+    subgraph llm_plan
+        l1[init] --> l2[generate] --> l3[check]
+        l3 -->|erreur, correction possible| l2
+        l2 -->|échec| l4[next_provider]
+        l3 -->|échec| l4
+        l4 --> l2
+    end
+    subgraph execute
+        e1[guard] --> e2[classify] --> e3[retrieve] --> e4[authorize] --> e5[run] --> e6[forecast] --> e7[narrate] --> e8[persist]
+    end
+    c4 -.->|appel du LLM| l1
+    c6 -.->|SQL approuvé, puis appel execute| e1
+```
+
+| Moteur (`ORCHESTRATOR`) | Fonctionnement | Durée de `generate`, sans LLM (p50 / p95) |
+|---|---|---|
+| `builtin` (défaut) | Moteur intégré, `pipeline/graph.ts` | 0,5–1,1 ms / 13–17 ms |
+| `langgraph` | Les mêmes graphes exécutés par LangGraph.js (`langgraph-runner.ts`) | 5,1–6,8 ms / 30–41 ms |
+
+Les deux moteurs obtiennent 51/51 aux évaluations. LangGraph n'apporte que les points de sauvegarde :
+`PIPELINE_CHECKPOINTS=postgres` enregistre chaque étape de `generate` (schéma `langgraph`). Le graphe `execute` n'est jamais
+sauvegardé, car son état contient les lignes de résultat. Aucun état ne contient d'identifiants de source ni de clé d'API.
+
+### Déroulement d'une question
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor U as Utilisateur
     participant FE as Frontend
-    participant GW as Gateway (copilot)
+    participant GW as Gateway (pipeline)
     participant SEM as Couche sémantique
     participant REG as Registre IA
     participant SRC as Source (lecture seule)
 
     U->>FE: « Évolution du CA par année et prévision 2026 »
-    FE->>GW: POST /copilot/query/generate (question, source, modèle choisi)
-    GW->>GW: Contexte de conversation (relances, « et par pays ? »)
-    GW->>GW: Classement d'intention + contrôle de périmètre
-    GW->>SEM: Recherche hybride (dense + lexicale + MMR)
+    FE->>GW: POST /copilot/query/generate/stream (question, source, modèle choisi)
+    GW-->>FE: événements « step » au fil des étapes
+    GW->>GW: context, classify : relance éventuelle, intention, périmètre
+    GW->>SEM: retrieve : recherche hybride (dense + lexicale + MMR)
     SEM-->>GW: Tables, colonnes, KPI, synonymes pertinents
-    GW->>REG: Prompt borné à la couche sémantique
-    REG-->>GW: SQL candidat (bascule si 429 / panne)
-    GW->>GW: Garde SQL + conformité sémantique
-    GW->>SRC: EXPLAIN (dry-run)
-    alt erreur SQL
-        GW->>REG: Correction (TEXT_TO_SQL_MAX_REPAIRS)
+    loop plan (llm_plan) : par modèle, puis par correction
+        GW->>REG: Prompt borné à la couche sémantique
+        REG-->>GW: SQL candidat (bascule si 429 / panne)
+        GW->>GW: Garde SQL, couche sémantique, conformité à la question
+        GW->>SRC: Validation à blanc dans le dialecte de la source
     end
     alt aucun SQL fiable
         GW->>GW: Planificateur déterministe (confiance ≤ 0,5) ou refus expliqué
     end
-    GW->>GW: Enregistrement du SQL approuvé (sha256)
+    GW->>GW: validate, finalize : SQL approuvé (sha256)
     GW-->>FE: SQL, confiance, origine, provenance
-    FE->>GW: POST /copilot/query/execute
-    GW->>SRC: BEGIN READ ONLY · statement_timeout · ROLLBACK
-    GW->>GW: Prévision statistique (si demandée) + narration
+    FE->>GW: POST /copilot/query/execute/stream
+    GW->>GW: guard … authorize : SQL approuvé et revalidé
+    GW->>SRC: run : SQL traduit, lecture seule, délai maximal
+    GW->>GW: forecast (si demandée), choix du graphique, narrate
     GW-->>FE: Lignes, graphique, narration, prévision
 ```
 
@@ -243,14 +304,17 @@ sequenceDiagram
 
 | Étape | Fichier (`src/copilot/` sauf mention) | Détail |
 |---|---|---|
+| Graphes et moteurs | `pipeline/` | Nœuds, arêtes, choix du moteur, points de sauvegarde. |
 | Contexte de conversation | `conversation/` | Résout les relances ; mémoire par `userId:sessionId` (Redis, repli mémoire). |
 | Intention et périmètre | `text-to-sql-generator.service.ts` | Mots entiers, mots vides exclus, synonymes temporels ; refus clair hors périmètre. |
-| Génération LLM | `text-to-sql-generator.service.ts` → `llm/` | Prompt borné, boucle de correction sur erreur SQL (codes 42/22). |
-| Planificateur de secours | `text-to-sql-generator.service.ts`, `libs/common/sql-builder.ts` | Schéma en étoile : jointure calendrier, vraies colonnes date seulement, séries les plus récentes. |
+| Génération LLM | `text-to-sql-generator.service.ts` → `llm/` | Prompt borné, boucle de correction sur erreur SQL, limitée en nombre (`TEXT_TO_SQL_MAX_REPAIRS`) et en temps (`TEXT_TO_SQL_BUDGET_MS`). |
+| Conformité à la question | `question-dimensions.ts` | Refuse un SQL qui oublie une dimension demandée, avec le seul vocabulaire de la couche sémantique. |
+| Planificateur déterministe (repli) | `text-to-sql-generator.service.ts`, `libs/common/sql-builder.ts` | Schéma en étoile : jointure calendrier, vraies colonnes date seulement, séries les plus récentes. |
 | Garde SQL | `sql-security-guard.service.ts` | `SELECT` uniquement, fonctions dangereuses refusées (y compris entre guillemets), alias normalisés. |
 | SQL approuvé | `approved-query.service.ts` | Un Analyst n'exécute que du SQL généré par AskMe pour lui et cette source ; l'Admin peut écrire le sien. |
-| Exécution | `query-execution.service.ts` | Transaction `READ ONLY`, délai max, pool par source (clé incluant le mot de passe, éviction après 10 min). |
+| Exécution | `query-execution.service.ts` | Passe par le connecteur du moteur (§9) : traduction, lecture seule, délai maximal, pool par source fermé après 10 min d'inactivité. |
 | Prévision | `statistical-forecast.service.ts` | Calcul statistique côté AskMe sur l'historique renvoyé (le LLM ne prédit pas). |
+| Choix du graphique | `chart-advisor.ts` | D'après le résultat réel (dimensions, mesures, nombre de catégories, temps), puis la question. Au-delà de 7 séries, carte de chaleur ; parts et empilements réservés aux mesures additives. |
 | Narration | `text-to-sql-generator.service.ts` | Modèle « narration » du registre, colonnes sensibles masquées ; sinon texte déterministe. |
 
 ---
@@ -260,7 +324,7 @@ sequenceDiagram
 **Contenu** (une couche par utilisateur et par source) : tables (fait/dimension), colonnes typées (mesure, dimension,
 temps, identifiant…), **KPI** (formule validée à la création), **synonymes** métier, **relations** (jointures).
 
-**Génération** : profilage via `metadata-service`, heuristiques par secteur (`BUSINESS_SECTOR_PROFILES`), puis
+**Génération** : profilage de la source (§9), heuristiques par secteur (`BUSINESS_SECTOR_PROFILES`), puis
 enrichissement IA facultatif (modèle « semantic » du registre ; aucun échantillon de données personnelles n'est envoyé).
 
 **Indexation et recherche**
@@ -269,7 +333,7 @@ enrichissement IA facultatif (modèle « semantic » du registre ; aucun échant
 flowchart LR
     S[Couche sémantique sauvegardée] --> E[Entrées texte<br/>tables, colonnes, KPI, synonymes]
     E --> H[Vecteur lexical 384 d<br/>hachage SHA-256 + trigrammes]
-    E -->|/api/embed par lots| D[Vecteur dense bge-m3<br/>1024 d]
+    E -->|modèle d'embedding du registre| D[Vecteur dense<br/>dimension du modèle]
     H & D --> PG[(app_semantic_search_entries<br/>pgvector)]
     Q[Question] --> QD[embedding de la question]
     PG --> SC["score = 0,7 × dense + 0,3 × lexical"]
@@ -307,22 +371,51 @@ flowchart TB
 |---|---|
 | Stockage | Tables `app_llm_providers` (URL, protocole, priorité, délai, **clé chiffrée**) et `app_llm_models` (usages, défaut par usage, prix, dimensions). |
 | Amorçage | Au premier démarrage, depuis le `.env` (`GROQ_*`, `OPENROUTER_*`, `OLLAMA_LOCAL_*`, `OLLAMA_*CLOUD*`, `EXPERIENTIALLABS_*`). Ensuite, la base fait foi. |
-| Ordre d'essai | Modèle choisi dans la liste → modèle par défaut ★ → autres par priorité ; fournisseurs désactivés ignorés. Depuis la v2.2, `ollama_local` passe en dernier pour le SQL en mode « Auto » (lent sans GPU), sauf s'il est choisi explicitement. |
+| Ordre d'essai | Modèle choisi dans la liste → modèle par défaut ★ → autres par priorité ; fournisseurs désactivés ignorés. `ollama_local` passe en dernier pour le SQL en mode « Auto » (lent sans GPU), sauf s'il est choisi explicitement. |
 | Résilience | 429 avec `Retry-After` court : une nouvelle tentative. Sinon (429, 5xx, réseau) : pause du fournisseur et passage immédiat au suivant. Une erreur 4xx de requête ne pénalise pas le fournisseur. Embeddings : 15 s maximum par lot. |
 | Administration | Page **Admin → Modèles IA** : ajout, test, synchronisation (`/models` ou `/api/tags`), usages, défauts, prix. |
+| Choix des modèles | `scripts/bench/models.bench.cjs` compare les modèles du registre par usage (SQL, narration, couche sémantique, embeddings) sur quatre domaines synthétiques. |
 | Exposition publique | `GET /copilot/providers` et `GET /llm/models` : identifiants, libellés, statut ; jamais d'URL ni de clé. |
 | Monitoring | Les prix saisis alimentent le calcul des coûts (sinon `LLM_PRICING_JSON`). |
 
 ---
 
-## 9. Microservices
+## 9. Sources et connecteurs
+
+Le LLM et le planificateur écrivent toujours le même sous-ensemble de SQL, proche de PostgreSQL (« AskMe-SQL »). La garde SQL
+contrôle ce texte ; `connectors/dialect/render.ts` le traduit ensuite dans le dialecte de la source avec `node-sql-parser`.
+Une construction que le traducteur ne sait pas rendre est refusée.
+
+| Moteur | Lecture seule | Validation à blanc | Vérification |
+|---|---|---|---|
+| PostgreSQL | Transaction `READ ONLY` | `EXPLAIN` | e2e sur serveur réel |
+| MySQL, MariaDB | Transaction `READ ONLY` | `EXPLAIN` | e2e sur serveur réel |
+| SQL Server | Compte qui peut écrire refusé au test, puis `ROLLBACK` | `sp_describe_first_result_set` | e2e sur serveur réel |
+| Oracle 12c+ | Transaction `READ ONLY` | `SELECT … WHERE 1 = 0` | e2e sur serveur réel |
+| ClickHouse | `readonly = 2` sur chaque requête | `EXPLAIN` | e2e sur serveur réel |
+| Snowflake | Rôle qui peut écrire refusé au test, puis `ROLLBACK` | `EXPLAIN` | tests unitaires seulement |
+| BigQuery | Droits du compte de service (non vérifiés par AskMe), plafond d'octets facturés | `dryRun` | tests unitaires seulement |
+
+- **Préréglages PostgreSQL** : Supabase, Neon, Aurora/RDS, Azure, Cloud SQL, TimescaleDB, CockroachDB, Redshift, YugabyteDB. Seul
+  CockroachDB a été vérifié de bout en bout ; Redshift et YugabyteDB sont signalés comme non vérifiés dans le catalogue.
+- **CSV / XLSX** : chaque fichier devient des tables PostgreSQL dans la base `askme_files` (`FILES_DB_NAME`), avec un schéma et un
+  compte lecteur par source. Limites : `FILE_UPLOAD_MAX_MB` (50 Mo par défaut), 1 000 000 lignes, 200 colonnes, 20 feuilles.
+- **MongoDB** : profilage seulement, pas d'interrogation depuis le chat.
+- **Profilage** : fait par le connecteur dans la gateway, sauf PostgreSQL et MongoDB, confiés à `metadata-service`.
+
+`connectors/catalog.ts` décrit les moteurs et leurs champs de connexion ; l'interface construit son formulaire à partir de ce catalogue
+(`GET /datasources/engines`). Guides par moteur : [`docs/connecteurs/`](docs/connecteurs/).
+
+---
+
+## 10. Microservices
 
 | Service | Statut | Responsabilité |
 |---|---|---|
 | `metadata-service` | **actif** | Liste des tables, colonnes, statistiques et aperçus (PostgreSQL et MongoDB). |
 | `dashboard-service` | **actif** | CRUD des dashboards et widgets (PostgreSQL). Les erreurs 4xx sont relayées telles quelles par la gateway. |
-| `datasource-service` | **actif** | Test de connexion aux sources. |
-| `ai-copilot-service`, `analytics-service`, `auth-service`, `narrative-service`, `query-executor-service`, `semantic-layer-service` | **squelettes** | Non déployés dans Docker : ces fonctions vivent aujourd'hui dans l'API Gateway. Ils réservent le découpage futur. |
+| `datasource-service` | **actif** | Test de connexion à PostgreSQL et MongoDB ; les autres moteurs sont testés par leur connecteur dans la gateway. |
+| `ai-copilot-service`, `analytics-service`, `auth-service`, `narrative-service`, `query-executor-service`, `semantic-layer-service` | **squelettes** | Non démarrés par défaut (profils Docker `stubs` et `full`) : ces fonctions vivent aujourd'hui dans l'API Gateway. Ils réservent le découpage futur. |
 
 La gateway appelle les services actifs par HTTP (`METADATA_SERVICE_URL`, `DASHBOARD_SERVICE_URL`,
 `DATASOURCE_SERVICE_URL`). Une panne d'un service se traduit par une erreur 503 explicite.
@@ -332,30 +425,33 @@ granularité temporelle, formules KPI) et le **générateur SQL** déterministe 
 
 ---
 
-## 10. Données et persistance
+## 11. Données et persistance
 
 **PostgreSQL applicatif** (tables créées au démarrage, `CREATE TABLE IF NOT EXISTS`) :
 
 | Domaine | Tables |
 |---|---|
 | Comptes | `app_users` (rôle, `is_active`, `tokens_valid_after`), `app_refresh_tokens` |
-| Sources | `app_datasources` (identifiants chiffrés) |
+| Sources | `app_datasources` (identifiants chiffrés), `app_file_imports` (historique des imports) |
 | Couche sémantique | `app_semantic_tables`, `app_semantic_columns`, `app_semantic_kpis`, `app_semantic_synonyms`, `app_semantic_relationships`, `app_semantic_search_entries` (vecteurs) |
 | Copilot | `app_chat_sessions`, `app_query_history`, `app_approved_queries` |
 | Dashboards | `app_dashboards`, `app_dashboard_widgets` |
 | IA | `app_llm_providers`, `app_llm_models`, `ai_monitoring_events` |
-| En préparation (v2.2) | `app_semantic_query_cache` : question, SQL et embedding 1 024 d, pour réutiliser le SQL d'une question très proche (similarité ≥ 0,92) |
+| Points de sauvegarde (facultatif) | schéma `langgraph`, avec `ORCHESTRATOR=langgraph` et `PIPELINE_CHECKPOINTS=postgres` |
+| En préparation (non branché) | `app_semantic_query_cache` : question, SQL et embedding 1 024 d, pour réutiliser le SQL d'une question très proche (similarité ≥ 0,92) |
+
+**Base `askme_files`** (même serveur PostgreSQL) : un schéma et un compte lecteur par source importée.
 
 Schéma de référence : `docs/database-schema.sql`.
 
 **Redis** : mémoire courte des conversations (repli en mémoire si Redis est indisponible).
-**MongoDB** (v2.2, non branché) : collection `query_history` (question, SQL, modèle, tokens, coût, statut), via `MONGODB_URL`.
-**Sources clientes** : jamais modifiées ; accès recommandé via un rôle PostgreSQL en lecture seule
-(exemple : `scripts/e2e/seed-ventes.sql`).
+**MongoDB** (non branché) : collection `query_history` (question, SQL, modèle, tokens, coût, statut), via `MONGODB_URL`.
+**Sources clientes** : jamais modifiées ; accès recommandé via un compte en lecture seule
+(création décrite pour chaque moteur dans `docs/connecteurs/`).
 
 ---
 
-## 11. Sécurité
+## 12. Sécurité
 
 | Menace | Contre-mesure |
 |---|---|
@@ -363,8 +459,9 @@ Schéma de référence : `docs/database-schema.sql`.
 | Vol de session | Refresh token à usage unique (`jti`), révocation à la déconnexion ; changement de rôle, désactivation ou réinitialisation → sessions invalidées (`tokens_valid_after`). |
 | Force brute | 5 tentatives / 15 min par IP + email (HTTP 429). |
 | Élévation de privilèges | Rôles via `@Roles()` ; l'Admin ne peut pas se rétrograder, se désactiver ou supprimer le dernier Admin actif. |
-| Injection / écriture via SQL | Garde SQL (`SELECT` uniquement, fonctions interdites), registre de SQL approuvé, transaction `READ ONLY`, `statement_timeout`. |
+| Injection / écriture via SQL | Garde SQL (`SELECT` uniquement, fonctions interdites), registre de SQL approuvé, lecture seule imposée selon le moteur (§9), délai maximal. |
 | Fuite d'identifiants | Identifiants des sources et clés API chiffrés (`DATASOURCE_SECRET`) ; jamais renvoyés par l'API. |
+| Secrets dans les points de sauvegarde | Identifiants et clés d'API gardés hors de l'état des graphes (test `pipeline-secrets.spec.ts`). |
 | SSRF via les sources | Politique d'hôtes : services internes refusés, boucle locale refusée en production, base applicative interdite comme source. |
 | Fuite de données personnelles vers les LLM | Colonnes sensibles masquées dans la narration ; pas d'échantillons PII envoyés à l'enrichissement. |
 | Validation des entrées | `ValidationPipe` (`whitelist`) ; identifiant de modèle vérifié par expression régulière. |
@@ -374,30 +471,35 @@ une fois si vide). Détails : `docs/security-architecture.md`.
 
 ---
 
-## 12. Observabilité
+## 13. Observabilité
 
 - Chaque appel IA est journalisé dans `ai_monitoring_events` : fournisseur, modèle, jetons, latence, coût estimé,
-  statut, origine de la réponse.
+  statut, origine de la réponse, et liste des étapes du pipeline avec leur durée, en cas de succès comme d'échec.
 - Page **Monitoring** (Admin) : vue d'ensemble, performances, coûts, analyse des LLM et des requêtes, retours utilisateurs.
 - `GET /health` sur chaque service ; la gateway indique la persistance et la disponibilité de pgvector.
 
 ---
 
-## 13. Tests et qualité
+## 14. Tests et qualité
 
 | Niveau | Contenu | Commande |
 |---|---|---|
-| Unitaires (Jest) | 16 suites, 125 tests : auth, sécurité, planificateur, registre IA (avec un vrai serveur HTTP local)… | `pnpm --filter @askme/api-gateway test` |
-| Évaluations Text-to-SQL | 51 cas sémantiques (47 réussis), 15 cas de contrat | `node scripts/run-api-gateway-evals.cjs` |
-| Bout en bout | `scripts/e2e/` : sécurité 21, utilisateurs 17, dashboards 5, conversations 3, modèles IA 25 | voir `scripts/e2e/README.md` |
+| Unitaires (Jest) | Gateway : 32 suites, 262/262 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers, registre IA…). Frontend : 15/15 | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
+| Évaluations Text-to-SQL | 51/51 cas sémantiques (sans LLM réel), 15/15 cas de contrat ; rappel et précision des tables par question | `pnpm --filter @askme/api-gateway run test:evals`, `pnpm test:contracts` |
+| Bout en bout | `scripts/e2e/` : connecteurs 195/195 sur sept moteurs, fichiers 33/33, pipeline 11/11. Aussi : sécurité, utilisateurs, dashboards, conversations, modèles IA | voir `scripts/e2e/README.md` |
+| Navigateur | `scripts/e2e/ui/` : connexion 10/10, sources 19/19, explorateur 11/11, chat 24/24, couche sémantique 9/9, dashboards 9/9, administration 9/9, API pas prête 7/7 | voir `scripts/e2e/README.md` |
+| Accessibilité | axe-core, clavier et mobile : 20/20 en clair, 20/20 en sombre | `scripts/e2e/ui/a11y.ui.mjs` |
 | Typage et build | `tsc`, `vue-tsc`, `vite build` | `pnpm typecheck`, `pnpm build` |
+
+Résultats du 21 décembre 2026. Les scénarios de bout en bout créent et suppriment des données : renseigner `ASKME_API_URL` avec
+une instance de test, car l'adresse par défaut est l'application locale.
 
 Le scénario « modèles IA » utilise `scripts/e2e/fake-llm-server.mjs`, qui imite Ollama et une API OpenAI : il prouve le
 câblage (registre, bascule, embeddings 1024 d dans pgvector), pas la qualité des vrais modèles.
 
 ---
 
-## 14. Configuration
+## 15. Configuration
 
 Toutes les variables sont décrites dans `.env.example`. Les plus importantes :
 
@@ -408,21 +510,28 @@ Toutes les variables sont décrites dans `.env.example`. Les plus importantes :
 | `TEXT_TO_SQL_PROVIDER` | Modèle SQL par défaut à l'amorçage (`auto`, `static`, nom de fournisseur). |
 | `OLLAMA_LOCAL_SQL_MODEL`, `OLLAMA_LOCAL_EMBEDDING` | Modèles téléchargés par `ollama-init` (sqlcoder:7b, bge-m3). |
 | `SEMANTIC_HYBRID_DENSE_WEIGHT`, `EMBEDDING_BATCH_SIZE`, `SEMANTIC_DENSE_WAIT_MS` | Recherche hybride. |
-| `TEXT_TO_SQL_MAX_REPAIRS`, `LLM_RATE_LIMIT_MAX_WAIT_MS` | Corrections SQL ; attente maximale sur 429. |
+| `ORCHESTRATOR`, `PIPELINE_CHECKPOINTS` | Moteur des graphes ; points de sauvegarde (LangGraph seulement). |
+| `TEXT_TO_SQL_MAX_REPAIRS`, `TEXT_TO_SQL_BUDGET_MS`, `LLM_RATE_LIMIT_MAX_WAIT_MS` | Nombre de corrections SQL ; temps total de génération ; attente maximale sur 429. |
+| `FILES_DB_NAME`, `FILE_UPLOAD_MAX_MB` | Base des fichiers importés ; taille maximale d'un fichier. |
 | `QUERY_TIMEOUT_MS`, `QUERY_MAX_ROWS` | Bornes d'exécution. |
 
 Après le premier démarrage, les fournisseurs et modèles IA se gèrent dans **Admin → Modèles IA**, plus dans le `.env`.
 
 ---
 
-## 15. Limites connues et pistes
+## 16. Limites connues et pistes
 
 | Limite | Piste |
 |---|---|
 | sqlcoder:7b est lent sur CPU et surtout entraîné en anglais. | Garder un modèle cloud par défaut, sqlcoder en secours ; comparer via le monitoring. |
 | Le filtre de périmètre est lexical : une question sans aucun mot métier connu est refusée avant la recherche dense. | Faire participer le score dense à la décision de périmètre. |
 | Recherche dense exacte, sans index HNSW dédié. | Suffisant pour quelques milliers d'entrées par source ; index par dimension au-delà. |
-| 4 évaluations historiques en échec (jointures dimensionnelles, borne de série, magasin physique/en ligne). | Enrichir le planificateur et la couche sémantique de test. |
+| Snowflake, BigQuery et les préréglages PostgreSQL cloud n'ont pas été testés sur un vrai service. | Les valider avec un compte réel avant de les annoncer comme pris en charge. |
+| Les évaluations tournent sans LLM réel : elles mesurent le planificateur et les contrôles, pas la qualité des modèles. | Compléter avec `scripts/bench` à chaque changement de modèle. |
+| La recherche sémantique retrouve en moyenne 79 % des tables attendues (7 cas mesurés), alors que le LLM ne voit que celles-ci. | Améliorer le rappel (synonymes, KPI) et le suivre dans les évaluations. |
+| `text-to-sql-generator.service.ts` reste très long malgré le découpage en graphes. | Déplacer la logique des nœuds dans des services dédiés. |
+| En arabe, plusieurs textes du chat restent en français. | Compléter les traductions. |
+| Pas d'interrogation de MongoDB ni de fichiers SQLite. | Import aplati dans PostgreSQL, comme les fichiers CSV. |
 | Plusieurs microservices sont des squelettes. | Extraire progressivement copilot, exécution et narration de la gateway si la charge l'exige. |
-| Cache sémantique et historique MongoDB (v2.2) déclarés mais jamais appelés ; `MongoHistoryService` instancié deux fois. | Garder une seule déclaration ; isoler le cache par utilisateur et par source, ne réutiliser que du SQL approuvé, mémoriser le modèle d'embedding ; ajouter des tests. |
-| Le frontend attend jusqu'à 90 s (modèle local lent). | Afficher la progression ; privilégier un modèle cloud par défaut. |
+| Cache sémantique et historique MongoDB déclarés mais jamais appelés ; `MongoHistoryService` instancié deux fois. | Garder une seule déclaration ; isoler le cache par utilisateur et par source, ne réutiliser que du SQL approuvé, mémoriser le modèle d'embedding ; ajouter des tests. |
+| Le frontend attend jusqu'à 90 s (modèle local lent). | Les étapes s'affichent en direct ; privilégier un modèle cloud par défaut. |
