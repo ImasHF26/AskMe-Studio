@@ -61,6 +61,23 @@ export const HEAT_RAMP = {
 };
 export const OTHER_COLOR = '#94a3b8';
 
+/** Clé de la couleur unique d'un graphique qui n'a qu'une série. */
+export const MAIN_COLOR = '*';
+
+/** Ce que l'on peut colorer : chaque série ou chaque part, par son nom, pour que la couleur la suive si les données changent. */
+export function colorKeys({ kind, categories, series }: ShapedChart): string[] {
+  if (kind === 'table' || kind === 'kpi') return [];
+  if (kind === 'pie') return categories;
+  if (['heatmap', 'gauge', 'funnel', 'scatter'].includes(kind) || series.length < 2) return [MAIN_COLOR];
+  return series.filter((item) => !item.other).map((item) => item.name);
+}
+
+/** Couleur choisie, sinon celle d'origine. La configuration d'un widget est modifiable à la main : elle est vérifiée. */
+export const colorOf = (colors: Record<string, unknown> | undefined, name: string, fallback: string) => {
+  const color = colors?.[name];
+  return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : fallback;
+};
+
 const MAX_SERIES = 7;
 const MAX_CATEGORIES = 24;
 const MAX_AXES = 12; // branches d'un radar, étapes d'un entonnoir

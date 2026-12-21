@@ -77,6 +77,45 @@ const kpiText = await kpi.locator('.kpi-widget').innerText();
 check("KPI : valeur sans temps d'exécution", kpiText.includes('60') && !/\d+ ms/.test(kpiText), kpiText);
 if (process.env.SHOTS) await page.locator('.vue-grid-item', { has: kpi }).screenshot({ path: `${process.env.SHOTS}/dash-kpi.png` });
 
+// Couleurs : choisies dans l'inspecteur, gardées après rechargement ; une couleur par part pour un anneau.
+const barWidget = page.locator('.studio-widget', { has: page.getByText('Test 0', { exact: true }) });
+await barWidget.locator('.widget-head').click();
+const swatches = page.locator('.right-sidebar .color-picker input');
+await swatches.first().waitFor({ timeout: 5000 });
+check('couleurs : une seule pour des barres simples', (await swatches.count()) === 1, `${await swatches.count()}`);
+await swatches.first().fill('#ff0000');
+await page.waitForTimeout(800);
+await page.reload();
+await barWidget.locator('.apexcharts-bar-area').first().waitFor({ timeout: 15000 });
+const fill = await barWidget.locator('.apexcharts-bar-area').first().getAttribute('fill');
+check('couleurs : couleur choisie gardée après rechargement', /255,\s*0,\s*0|#ff0000/i.test(fill), fill);
+await page.locator('.studio-widget', { has: page.getByText('Test 2', { exact: true }) }).locator('.widget-head').click();
+await page.waitForTimeout(400);
+check('couleurs : une par part pour un anneau', (await swatches.count()) === 4, `${await swatches.count()}`);
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dash-colors.png` });
+
+// Fenêtre « Modifier » plus haute que l'écran : elle défile jusqu'à ses boutons, et le JSON a sa propre barre.
+await page.setViewportSize({ width: 1400, height: 700 });
+await barWidget.getByTitle('Modifier').click();
+await editor.waitFor({ timeout: 5000 });
+await editor.locator('summary', { hasText: 'Configuration avancée JSON' }).click();
+const json = editor.getByLabel('Widget config');
+await json.waitFor({ timeout: 5000 });
+const saveButton = editor.getByRole('button', { name: 'Save', exact: true });
+await editor.hover();
+await page.mouse.wheel(0, 3000);
+await page.waitForTimeout(400);
+const [saveBox, editorBox] = [await saveButton.boundingBox(), await editor.boundingBox()];
+check("éditeur : défile jusqu'aux boutons", saveBox.y + saveBox.height <= editorBox.y + editorBox.height + 1, `${Math.round(saveBox.y + saveBox.height)} / ${Math.round(editorBox.y + editorBox.height)} px`);
+check('éditeur : le JSON défile', await json.evaluate((node) => node.scrollHeight > node.clientHeight + 20 && getComputedStyle(node).overflowY !== 'hidden'));
+check('éditeur : la couleur choisie est dans le JSON', (await json.inputValue()).includes('#ff0000'));
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dash-editor.png` });
+await editor.locator('.color-picker').getByRole('button').click();
+check("éditeur : retour aux couleurs d'origine", !(await json.inputValue()).includes('#ff0000'));
+await page.keyboard.press('Escape');
+await editor.waitFor({ state: 'hidden', timeout: 5000 });
+await page.setViewportSize({ width: 1400, height: 860 });
+
 // Hiérarchie année → trimestre → mois : un clic dans la courbe, ou sur le nom de la période, détaille.
 const months = [2023, 2024].flatMap((annee) => Array.from({ length: 12 }, (_, i) => ({ annee, trimestre: Math.floor(i / 3) + 1, mois: i + 1, ventes: 10 + i })));
 const drillId = (await (await page.request.post(`${BASE}/api/v1/dashboards/${dashboardId}/widgets`, {

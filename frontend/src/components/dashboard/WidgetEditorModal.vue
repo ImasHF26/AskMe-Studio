@@ -91,6 +91,16 @@
         </UiCol>
       </UiRow>
 
+      <WidgetColorPicker
+        v-if="type === 'chart'"
+        class="mb-3"
+        :columns="parsedConfig.columns"
+        :rows="parsedConfig.rows"
+        :chart-type="chartType"
+        :model-value="parsedConfig.colors"
+        @update:model-value="setColors"
+      />
+
       <UiExpansionPanels variant="accordion" class="mb-3">
         <UiExpansionPanel>
           <UiExpansionPanelTitle>Configuration avancée JSON</UiExpansionPanelTitle>
@@ -101,6 +111,7 @@
               variant="outlined"
               density="comfortable"
               rows="8"
+              max-rows="16"
               class="config-json"
             />
             <UiAlert v-if="configError" type="warning" variant="tonal" density="compact">{{ configError }}</UiAlert>
@@ -117,8 +128,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import { chartTypes } from '../../lib/chart';
+import { computed, ref, watch } from 'vue';
+import WidgetColorPicker from './WidgetColorPicker.vue';
+import { chartTypes, type Row } from '../../lib/chart';
 import type { DashboardChartType, DashboardWidget, DashboardWidgetType } from '../../types';
 
 const props = defineProps<{
@@ -156,6 +168,25 @@ const kpiCaption = ref('');
 const kpiColor = ref('sky');
 const configJson = ref('{}');
 const configError = ref('');
+
+// Le JSON reste la seule source : les couleurs choisies y sont écrites, celles tapées à la main sont lues.
+const parsedConfig = computed(() => {
+  let config: { columns?: unknown; rows?: unknown; colors?: Record<string, string> } = {};
+  try {
+    config = JSON.parse(configJson.value || '{}') ?? {};
+  } catch {
+    // JSON en cours de saisie
+  }
+  return {
+    columns: Array.isArray(config.columns) ? config.columns.map(String) : [],
+    rows: Array.isArray(config.rows) ? (config.rows as Row[]) : [],
+    colors: config.colors
+  };
+});
+
+const setColors = (colors?: Record<string, string>) => {
+  configJson.value = JSON.stringify({ ...JSON.parse(configJson.value || '{}'), colors }, null, 2);
+};
 
 const widgetTypeItems = [
   { title: 'Chart', value: 'chart' },

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chartFits, shapeChart } from '../src/lib/chart.ts';
+import { chartFits, colorKeys, colorOf, MAIN_COLOR, shapeChart } from '../src/lib/chart.ts';
 
 const brands = [
   { brand: 'A', category: 'Bikes', total: 10 },
@@ -171,4 +171,16 @@ test('jauge d’une variation : signée, vérifiée avec les deux valeurs quand 
   // Un écart absolu n'est pas un pourcentage.
   assert.equal(gauge({ ventes_2024: 20, ventes_2025: 24, variation: 4 })[0], 'kpi');
   assert.equal(gauge({ variation: 4 })[0], 'kpi');
+});
+
+test('couleurs au choix : une par série ou par part, une seule sinon', () => {
+  const keys = (columns: string[], rows: Array<Record<string, string | number>>, type: Parameters<typeof shapeChart>[2]) => colorKeys(shapeChart(columns, rows, type));
+  assert.deepEqual(keys(['ville', 'total'], cities([5, 20]), 'bar'), [MAIN_COLOR]);
+  assert.deepEqual(keys(['ville', 'total'], cities([5, 20]), 'pie'), ['v1', 'v0']);
+  assert.deepEqual(keys(['brand', 'category', 'total'], brands, 'stacked_bar'), ['Bikes', 'Parts']);
+  assert.deepEqual(keys(['brand', 'category', 'total'], brands, 'heatmap'), [MAIN_COLOR]);
+  assert.deepEqual(keys(['taux'], [{ taux: 82 }], 'gauge'), [MAIN_COLOR]);
+  assert.deepEqual(keys(['ville', 'total'], cities([5, 20]), 'table'), []);
+  // La configuration d'un widget est modifiable à la main : seule une vraie couleur est utilisée.
+  assert.deepEqual([colorOf({ a: '#FF0000' }, 'a', 'x'), colorOf({ a: 'url(//x)' }, 'a', 'x'), colorOf(undefined, 'a', 'x'), colorOf({}, 'constructor', 'x')], ['#FF0000', 'x', 'x', 'x']);
 });

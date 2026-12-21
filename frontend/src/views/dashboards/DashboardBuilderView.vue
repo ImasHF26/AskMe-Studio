@@ -239,6 +239,14 @@
               </UiBtn>
             </UiBtnToggle>
           </div>
+          <WidgetColorPicker
+            v-if="selectedWidget.type === 'chart'"
+            :columns="(selectedWidget.config.columns as string[]) ?? []"
+            :rows="(selectedWidget.config.rows as Row[]) ?? []"
+            :chart-type="inspectorChartType"
+            :model-value="selectedWidget.config.colors as Record<string, string> | undefined"
+            @update:model-value="applyColors"
+          />
           <UiBtn block color="primary" prepend-icon="mdi-creation" @click="openAskMeForWidget(selectedWidget)">
             Alimenter avec AskMe
           </UiBtn>
@@ -315,12 +323,13 @@ import { useRoute, useRouter } from 'vue-router';
 import { apiClient } from '../../services/api/client';
 import DashboardCanvas from '../../components/dashboard/DashboardCanvas.vue';
 import DashboardStudioComposer from '../../components/dashboard/DashboardStudioComposer.vue';
+import WidgetColorPicker from '../../components/dashboard/WidgetColorPicker.vue';
 import WidgetEditorModal from '../../components/dashboard/WidgetEditorModal.vue';
 import { useDashboardStore } from '../../stores/dashboard.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
 import type { DashboardChartType, DashboardWidget, DashboardWidgetPosition, DashboardWidgetType, QueryExecuteResponse } from '../../types';
 import { getAskMeSessionId } from '../../utils/askmeSession';
-import { chartTypes } from '../../lib/chart';
+import { chartTypes, type Row } from '../../lib/chart';
 
 // Référence au composant DashboardCanvas pour accéder à getDropPosition()
 const canvasRef = ref<InstanceType<typeof DashboardCanvas> | null>(null);
@@ -627,6 +636,7 @@ const saveStudioWidget = async (payload: {
     chartType: feedTargetWidget.value?.type === 'kpi' ? 'table' : payload.chartType,
     config: {
       ...withDashboardDatasource(payload.config),
+      ...(feedTargetWidget.value?.config.colors ? { colors: feedTargetWidget.value.config.colors } : {}),
       ...(feedTargetWidget.value?.type === 'kpi'
         ? {
             color: String(feedTargetWidget.value.config.color || feedTargetWidget.value.config.kpiColor || 'sky'),
@@ -645,6 +655,11 @@ const saveStudioWidget = async (payload: {
   }
   askMeDialogOpen.value = false;
   feedTargetWidget.value = null;
+};
+
+const applyColors = async (colors?: Record<string, string>) => {
+  if (!selectedWidget.value) return;
+  await dashboard.updateWidget(selectedWidget.value.id, { config: { ...selectedWidget.value.config, colors } });
 };
 
 const applyInspectorChanges = async () => {

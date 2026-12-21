@@ -126,7 +126,7 @@
 
     <!-- La fenêtre sort de la bulle ou du widget : une position fixe y resterait prisonnière (backdrop-filter, transform). -->
     <UiDialog v-if="!expanded" v-model="enlarged" max-width="min(1600px, 96vw)" title="Graphique agrandi">
-      <ChartWidget :columns="columns" :rows="rows" :chart-type="chartType" :reason="reason" fill expanded @close="enlarged = false" />
+      <ChartWidget :columns="columns" :rows="rows" :chart-type="chartType" :reason="reason" :colors="colors" fill expanded @close="enlarged = false" />
     </UiDialog>
   </UiSheet>
 </template>
@@ -135,7 +135,7 @@
 import ApexCharts, { type ApexOptions } from 'apexcharts';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { themeMode } from '../../composables/useAppTheme';
-import { chartTypeTitle, HEAT_RAMP, isAdditive, OTHER_COLOR, PALETTE, shapeChart, timeRole, type ChartType, type Row } from '../../lib/chart';
+import { chartTypeTitle, colorOf, HEAT_RAMP, isAdditive, MAIN_COLOR, OTHER_COLOR, PALETTE, shapeChart, timeRole, type ChartType, type Row } from '../../lib/chart';
 
 const props = defineProps<{
   columns: string[];
@@ -143,6 +143,8 @@ const props = defineProps<{
   chartType: ChartType;
   /** Justification du choix du graphique, donnée par le serveur. */
   reason?: string;
+  /** Couleurs choisies, par nom de série ou de part (clés de colorKeys). */
+  colors?: Record<string, unknown>;
   /** Le graphique occupe toute la hauteur de son conteneur (widget de tableau de bord, fenêtre agrandie). */
   fill?: boolean;
   /** Affichage dans la fenêtre agrandie. */
@@ -218,7 +220,13 @@ const plotHeight = computed(() => {
   return Math.max(chartHeight.value, shaped.value.categories.length * perCategory + 90);
 });
 
-const mainColor = computed(() => PALETTE[isDark.value ? 'dark' : 'light'][0]);
+const mainColor = computed(() => colorOf(props.colors, MAIN_COLOR, PALETTE[isDark.value ? 'dark' : 'light'][0]));
+
+/** Texte posé sur une couleur : foncé si elle est claire. */
+const inkOn = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? '#111827' : '#ffffff';
+};
 
 /** Tiret unique le long de l'arc (0 à 100) : départ à gauche, ou au centre pour une variation. */
 const gaugeArc = computed(() => {
@@ -270,7 +278,11 @@ const drillDownTime = (dataPointIndex: number) => {
 
 /** Une seule teinte par paliers ; en thème sombre, la valeur forte est la plus claire, pour ressortir sur le fond. */
 const heatRanges = () => {
-  const ramp = HEAT_RAMP[isDark.value ? 'dark' : 'light'];
+  const chosen = colorOf(props.colors, MAIN_COLOR, '');
+  const surface = isDark.value ? '#191919' : '#ffffff';
+  const ramp = chosen
+    ? [15, 32, 49, 66, 83, 100].map((share) => `color-mix(in srgb, ${chosen} ${share}%, ${surface})`)
+    : HEAT_RAMP[isDark.value ? 'dark' : 'light'];
   const values = shaped.value.series.flatMap((item) => item.data).filter((value): value is number => value !== null);
   const low = Math.min(...values);
   const step = (Math.max(...values) - low) / ramp.length || 1;
@@ -321,20 +333,23 @@ const buildOptions = (): ApexOptions => {
     grid: { borderColor: 'rgba(148, 163, 184, 0.18)', padding: { right: 24 } },
     legend: { show: multiple || isPie, position: 'bottom', labels: { colors: ink } },
     colors: distributed
-      ? shaped.value.forecast.map((forecast) => (forecast ? palette[1] : palette[0]))
-      : series.map((item, index) => (item.other ? OTHER_COLOR : palette[index % palette.length])),
+      ? shaped.value.forecast.map((forecast) => (forecast ? palette[1] : mainColor.value))
+      : multiple
+        ? series.map((item, index) => (item.other ? OTHER_COLOR : colorOf(props.colors, item.name, palette[index % palette.length])))
+        : [mainColor.value],
     tooltip: { theme: isDark.value ? 'dark' : 'light', style: { fontSize: '12px' }, y: { formatter: fullNumber } }
   };
 
   if (isPie) {
+    const slices = categories.map((name, index) => colorOf(props.colors, name, palette[index % palette.length]));
     return {
       ...common,
       chart: { ...common.chart, type: 'donut' },
-      colors: palette,
+      colors: slices,
       labels: categories,
       stroke: { width: 2, colors: [surface] },
       // Sous 5 %, l'étiquette déborderait de sa part : la légende et l'infobulle la donnent.
-      dataLabels: { enabled: true, formatter: (percent: number) => (percent < 5 ? '' : `${Math.round(percent)} %`), dropShadow: { enabled: false } },
+      dataLabels: { enabled: true, style: { colors: slices.map(inkOn) }, formatter: (percent: number) => (percent < 5 ? '' : `${Math.round(percent)} %`), dropShadow: { enabled: false } },
       plotOptions: {
         pie: {
           donut: {
@@ -360,7 +375,7 @@ const buildOptions = (): ApexOptions => {
     return {
       ...common,
       chart: { ...common.chart, type: 'scatter' },
-      colors: [palette[0]],
+      colors: [mainColor.value],
       markers: { size: 6, strokeColors: surface, strokeWidth: 2 },
       series: [{ name: readable(yTitle), data: points.map(({ x, y }) => ({ x, y })) }],
       tooltip: {
@@ -517,7 +532,7 @@ watch(
   }
 );
 
-watch([() => JSON.stringify(shaped.value), isDark], () => void renderChart());
+watch([() => JSON.stringify([shaped.value, props.colors]), isDark], () => void renderChart());
 
 onBeforeUnmount(() => {
   observer.disconnect();

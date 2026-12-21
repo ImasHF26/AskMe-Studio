@@ -150,6 +150,7 @@
               :columns="resolveColumns(widget)"
               :rows="resolveRows(widget)"
               :chart-type="widget.type === 'table' ? 'table' : widget.chartType"
+              :colors="getRecord(widget.config, 'colors') ?? undefined"
             />
 
             <footer class="widget-foot">

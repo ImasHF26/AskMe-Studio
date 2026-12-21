@@ -1,7 +1,7 @@
 <template>
   <Dialog :open="Boolean(modelValue)" @update:open="emit('update:modelValue', $event)">
     <DialogContent
-      :class="['max-h-[90svh] gap-0 overflow-hidden p-0', scrollable && 'flex flex-col']"
+      class="flex max-h-[90svh] flex-col gap-0 overflow-hidden p-0"
       :style="{ maxWidth: `min(${width}, calc(100vw - 2rem))` }"
       :show-close-button="false"
       :aria-describedby="undefined"
