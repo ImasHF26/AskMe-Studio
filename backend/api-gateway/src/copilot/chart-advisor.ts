@@ -49,6 +49,26 @@ function roles(columns: string[], rows: Row[]) {
   return { time, dims, measures };
 }
 
+/**
+ * « magasin » = 1, 2, 3… est une dimension malgré ses chiffres : tant que les autres colonnes n'identifient pas chaque
+ * ligne, la colonne d'entiers qui les distingue (d'abord celle que la question cite, surtout après « par ») sort des mesures.
+ */
+function promoteNumericKey({ time, dims, measures }: ReturnType<typeof roles>, question: string, rows: Row[]) {
+  const unique = (columns: string[]) => new Set(rows.map((row) => JSON.stringify(columns.map((column) => row[column])))).size === rows.length;
+  if (measures.length < 2 || unique([...time, ...dims])) return;
+  const text = ` ${comparable(question)} `;
+  const cited = (column: string) => {
+    const name = ` ${comparable(column)} `;
+    return Number(text.includes(name)) + Number(/ (par|by|per|selon)$/.test(text.split(name)[0]) && text.includes(name));
+  };
+  const key = [...measures]
+    .sort((a, b) => cited(b) - cited(a))
+    .find((column) => rows.every((row) => !isEmpty(row[column]) && Number.isInteger(Number(row[column]))) && unique([...time, ...dims, column]));
+  if (!key) return;
+  measures.splice(measures.indexOf(key), 1);
+  dims.push(key);
+}
+
 function requestedType(question: string): ChartType | undefined {
   const q = plain(question);
   if (/\b(empile\w*|stacked)\b/.test(q)) return /100 ?%|\bnormalis/.test(q) ? 'stacked_bar_100' : 'stacked_bar';
@@ -67,9 +87,12 @@ export function recommendChart(question: string, columns: string[], rows: Row[])
   const as = (type: ChartType, reason: string, ordered: string[] = columns): ChartRecommendation => ({ type, reason, columns: ordered });
   if (!rows.length || !columns.length) return as('table', 'Aucune ligne à représenter.');
 
-  const { time, dims, measures } = roles(columns, rows);
+  const found = roles(columns, rows);
   const asked = requestedType(question);
   const q = plain(question);
+  const relation = asked === 'scatter' || /\b(correlation|relation|lien|en fonction|impact|influence)\b/.test(q);
+  if (!relation) promoteNumericKey(found, question, rows);
+  const { time, dims, measures } = found;
   if (!measures.length) return as('table', 'Aucune valeur numérique : un tableau se lit mieux qu’un graphique.');
   if (asked === 'table') return as('table', 'Tableau demandé.');
 
@@ -143,7 +166,6 @@ export function recommendChart(question: string, columns: string[], rows: Row[])
   const count = distinct(dims[0]);
   const ordered = [dims[0], ...measures];
   if (measures.length > 1) {
-    const relation = asked === 'scatter' || /\b(correlation|relation|lien|en fonction|impact|influence)\b/.test(q);
     if (measures.length === 2 && ((relation && rows.length >= 5) || rows.length > 20)) {
       return as('scatter', 'Relation entre deux mesures : chaque élément est un point.', ordered);
     }

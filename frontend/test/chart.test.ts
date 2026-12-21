@@ -80,3 +80,15 @@ test('la prévision reste signalée point par point', () => {
   assert.deepEqual(chart.forecast, [false, true]);
   assert.deepEqual(chart.categories, ['2025-01', '2025-02 (Prévision)']);
 });
+
+test('un numéro qui distingue les lignes est une dimension', () => {
+  const alone = shapeChart(['magasin', 'panier_moyen'], [{ magasin: 6, panier_moyen: 49.5 }, { magasin: 1, panier_moyen: 36.2 }], 'bar');
+  assert.deepEqual([alone.kind, alone.categories, alone.xTitle], ['bar', ['6', '1'], 'magasin']);
+  const rows = ['2026-01', '2026-02', '2026-03'].flatMap((mois) => [1, 2].map((magasin) => ({ mois, magasin, total: 10 * magasin })));
+  const monthly = shapeChart(['mois', 'magasin', 'total'], rows, 'line');
+  assert.equal(monthly.kind, 'line');
+  assert.deepEqual(monthly.series.map((s) => s.name).sort(), ['1', '2']);
+  // Détail par année : les mois masqués identifient encore les lignes, les deux mesures restent des mesures.
+  const drill = [1, 2].map((mois) => ({ annee: 2025, mois, ventes: 10 * mois, retours: mois }));
+  assert.deepEqual(shapeChart(['annee', 'ventes', 'retours'], drill, 'bar').series.map((s) => s.name), ['ventes', 'retours']);
+});

@@ -74,4 +74,18 @@ describe('Choix du graphique à partir du résultat', () => {
   it('une seule ligne avec une dimension : un chiffre clé, pas une barre isolée', () => {
     expect(type('coût des entrées par les urgences', ['mode', 'cout'], [{ mode: 'Urgences', cout: 7 }])).toBe('kpi');
   });
+
+  it('un numéro (magasin 1, 2, 3…) qui distingue les lignes est une dimension, pas une mesure', () => {
+    const shops = [6, 1, 2, 4, 3, 5].map((magasin, i) => ({ magasin, panier_moyen: 4977.2 - 500 * i }));
+    expect(recommendChart('quel est le panier moyen par magasin', ['magasin', 'panier_moyen'], shops)).toMatchObject({ type: 'bar', columns: ['magasin', 'panier_moyen'] });
+    // Mesure entière placée avant : la dimension est celle que la question cite.
+    const inverted = [1, 2, 3].map((magasin) => ({ ventes: 100 * magasin, magasin }));
+    expect(recommendChart('ventes par magasin', ['ventes', 'magasin'], inverted)).toMatchObject({ type: 'bar', columns: ['magasin', 'ventes'] });
+    const monthly = ['2026-01', '2026-02', '2026-03'].flatMap((mois) => [1, 2].map((magasin) => ({ mois, magasin, total: 10.5 * magasin })));
+    expect(recommendChart('évolution par mois et par magasin', ['mois', 'magasin', 'total'], monthly)).toMatchObject({ type: 'line', columns: ['mois', 'magasin', 'total'] });
+    // La relation demandée entre deux mesures reste un nuage de points.
+    expect(type('nuage de points quantité et montant', ['quantite', 'montant'], [1, 2, 3, 4, 5].map((quantite) => ({ quantite, montant: 9.5 * quantite })))).toBe('scatter');
+    // Deux mesures entières par catégorie : la catégorie identifie déjà chaque ligne.
+    expect(type('ventes et retours par marque', ['marque', 'ventes', 'retours'], list(4).map((marque, i) => ({ marque, ventes: 20 + i, retours: 10 + i })))).toBe('grouped_bar');
+  });
 });

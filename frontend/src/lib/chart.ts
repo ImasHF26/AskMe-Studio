@@ -113,6 +113,16 @@ function measuresOf(columns: string[], rows: Row[], wanted: ChartType) {
   });
   if (wanted === 'kpi' || wanted === 'scatter') return candidates;
   const named = candidates.filter((column) => !/(^|[^a-z])(id|sk|code|cle|zip|ref)$/i.test(column));
+  // Même règle que le serveur : si les autres colonnes n'identifient pas chaque ligne, la première colonne d'entiers qui
+  // les distingue est une dimension. Toutes les colonnes de temps comptent, même celles que le détail par période masque.
+  if (named.length > 1 && named.length < columns.length) {
+    const others = Object.keys(rows[0]).filter((column) => !named.includes(column));
+    const unique = (cols: string[]) => new Set(rows.map((row) => JSON.stringify(cols.map((column) => row[column])))).size === rows.length;
+    const numericKey = unique(others)
+      ? undefined
+      : named.find((column) => rows.every((row) => !isEmpty(row[column]) && Number.isInteger(Number(row[column]))) && unique([...others, column]));
+    if (numericKey) return named.filter((column) => column !== numericKey);
+  }
   // La première colonne sert d'axe quand aucune autre ne peut le faire (tranches numériques, numéros).
   return named.length === columns.length ? named.slice(1) : named;
 }
