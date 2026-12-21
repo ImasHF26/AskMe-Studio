@@ -237,6 +237,8 @@ const buildOptions = (): ApexOptions => {
   const isLine = kind === 'line';
   const isPie = kind === 'pie';
   const multiple = series.length > 1;
+  // Petit widget : la légende des paliers et le total au centre de l'anneau écraseraient le tracé ; l'infobulle les remplace.
+  const small = size.width < 360;
   const distributed = hasForecast.value && !multiple && kind === 'bar';
 
   const common: ApexOptions = {
@@ -278,7 +280,7 @@ const buildOptions = (): ApexOptions => {
           donut: {
             size: '62%',
             labels: {
-              show: true,
+              show: !small,
               value: { color: ink, formatter: fullNumber },
               total: {
                 show: true,
@@ -324,7 +326,7 @@ const buildOptions = (): ApexOptions => {
       ...common,
       chart: { ...common.chart, type: 'heatmap' },
       colors: [palette[0]],
-      legend: { ...common.legend, show: true },
+      legend: { ...common.legend, show: !small },
       stroke: { width: 2, colors: [surface] },
       plotOptions: { heatmap: { radius: 2, enableShades: false, colorScale: { ranges: heatRanges() } } },
       // ApexCharts dessine la première série en bas : on inverse pour lire la plus importante en haut.

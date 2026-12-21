@@ -74,6 +74,8 @@
         </UiChip>
       </div>
 
+      <UiAlert v-if="chartNotice" type="info" variant="tonal" density="compact">{{ chartNotice }}</UiAlert>
+
       <UiTabs v-model="activeTab" class="studio-tabs" color="primary">
         <UiTab value="visual">Aperçu graphique</UiTab>
         <UiTab value="table">Aperçu tabulaire</UiTab>
@@ -153,7 +155,7 @@ import type {
   QueryGenerateResponse
 } from '../../types';
 import ChartWidget from './ChartWidget.vue';
-import { chartTypes, chartTypeTitle } from '../../lib/chart';
+import { chartFits, chartTypes, chartTypeTitle } from '../../lib/chart';
 
 interface StudioPreview {
   generated: QueryGenerateResponse;
@@ -166,6 +168,8 @@ const props = defineProps<{
   datasourceLabel: string;
   saving?: boolean;
   widgetCount: number;
+  /** Type choisi dans la palette : gardé si le résultat s'y prête, sinon le type recommandé. */
+  preferredChartType?: DashboardChartType;
 }>();
 
 const emit = defineEmits<{
@@ -190,6 +194,7 @@ const activeTab = ref('visual');
 const generating = ref(false);
 const error = ref('');
 const configError = ref('');
+const chartNotice = ref('');
 const configJson = ref('');
 const preview = ref<StudioPreview | null>(null);
 
@@ -268,9 +273,14 @@ const generatePreview = async () => {
         warnings: Array.from(new Set([...(generated.data.warnings || []), ...(executed.data.warnings || [])]))
       }
     };
-    chartType.value = executed.data.chartType;
+    const wanted = props.preferredChartType;
+    const fits = !wanted || chartFits(executed.data.columns, executed.data.rows, wanted);
+    chartType.value = wanted && fits ? wanted : executed.data.chartType;
+    chartNotice.value = fits
+      ? ''
+      : `Ces données ne se prêtent pas au type « ${chartTypeTitle(wanted)} ». AskMe propose « ${chartTypeTitle(executed.data.chartType)} ».`;
     title.value = title.value.trim() || buildDefaultTitle(prompt.value);
-    activeTab.value = executed.data.chartType === 'table' ? 'table' : 'visual';
+    activeTab.value = chartType.value === 'table' ? 'table' : 'visual';
     syncConfigJson();
   } catch (requestError) {
     error.value = 'Impossible de générer l’aperçu du widget. Vérifiez la datasource et la couche sémantique.';

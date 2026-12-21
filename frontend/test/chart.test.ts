@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shapeChart } from '../src/lib/chart.ts';
+import { chartFits, shapeChart } from '../src/lib/chart.ts';
 
 const brands = [
   { brand: 'A', category: 'Bikes', total: 10 },
@@ -97,4 +97,14 @@ test('une catégorie vide garde une étiquette, dans le chat (null) comme dans u
   for (const empty of [null, '']) {
     assert.deepEqual(shapeChart(['canal', 'n'], [{ canal: 'web', n: 9 }, { canal: empty, n: 1 }], 'bar').categories, ['web', 'N/A']);
   }
+});
+
+test('type choisi dans la palette : gardé si le résultat le permet, refusé sinon', () => {
+  const columns = ['brand', 'category', 'total'];
+  assert.ok(chartFits(columns, brands, 'heatmap'));
+  assert.ok(chartFits(columns, brands, 'bar'));
+  assert.ok(chartFits(columns, brands, 'table'));
+  assert.ok(!chartFits(columns, brands, 'pie'));
+  assert.ok(!chartFits(columns, brands, 'scatter'));
+  assert.ok(!chartFits(['brand', 'total'], [{ brand: 'A', total: 1 }, { brand: 'B', total: 2 }], 'stacked_bar'));
 });

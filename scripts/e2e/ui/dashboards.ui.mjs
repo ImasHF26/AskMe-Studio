@@ -95,6 +95,32 @@ await confirm.click();
 check('copilot de widget : widget alimenté', await page.locator('.studio-widget').getByText('montant des ventes par canal').first().waitFor({ timeout: 10000 }).then(() => true, () => false));
 check('copilot de widget : fenêtre refermée', await need.waitFor({ state: 'hidden', timeout: 5000 }).then(() => true, () => false));
 
+// Palette : le type choisi survit à l'alimentation, sauf si les données ne s'y prêtent pas.
+const palette = page.locator('.palette-item');
+check('palette : douze éléments', (await palette.count()) === 12, `${await palette.count()}`);
+for (const [asset, question, expected] of [
+  ['Carte de chaleur', 'montant des ventes par canal et par région', 'Carte de chaleur'],
+  ['Anneau', 'montant des ventes par canal', 'Anneau'],
+  ['Nuage de points', 'montant des ventes par canal', null]
+]) {
+  await palette.filter({ hasText: asset }).click();
+  const empty = page.locator('.studio-widget', { hasText: `${asset} vide` });
+  await empty.getByRole('button', { name: 'Alimenter avec AskMe' }).last().click();
+  await need.fill(question);
+  await page.getByRole('button', { name: 'Générer l’aperçu' }).click();
+  await confirm.waitFor({ timeout: 30000 });
+  const notice = await page.getByText('Ces données ne se prêtent pas').count();
+  const title = await page.locator('.studio-composer .chart-header strong').first().innerText();
+  check(`palette : ${asset} ${expected ? 'gardé' : 'remplacé, avec explication'}`, expected ? title === expected && !notice : title !== asset && notice === 1, `${title}, avis ${notice}`);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/palette-${asset.split(' ')[0]}.png` });
+  await confirm.click();
+  await need.waitFor({ state: 'hidden', timeout: 5000 });
+}
+await page.waitForTimeout(800);
+const cell = await page.locator('.studio-widget .apexcharts-heatmap-rect').first().boundingBox();
+check('carte de chaleur lisible dans un petit widget', cell.height > 12, `${Math.round(cell.height)} px par ligne`);
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/palette.png` });
+
 await page.goto(`${BASE}/dashboards`);
 await row.waitFor({ timeout: 10000 });
 await row.click();

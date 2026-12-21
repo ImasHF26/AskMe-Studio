@@ -265,10 +265,10 @@ Last verified results (21/12/2026):
 | Check | Result |
 |---|---|
 | Type checking (gateway, frontend) | 0 errors |
-| Unit tests | gateway 262/262, frontend 15/15 |
+| Unit tests | gateway 262/262, frontend 16/16 |
 | Semantic evaluations / query contracts | 51/51 (without a real LLM) / 15/15 |
 | API end-to-end | connectors 195/195 on seven engines, files 33/33, pipeline 11/11 |
-| Browser flows | sign-in 10/10, sources 19/19, datasets 11/11, chat 24/24, semantic layer 9/9, dashboards 18/18, administration 9/9, API not ready 7/7 |
+| Browser flows | sign-in 10/10, sources 19/19, datasets 11/11, chat 24/24, semantic layer 9/9, dashboards 23/23, administration 9/9, API not ready 7/7 |
 | Accessibility (axe-core, keyboard, mobile) | 20/20 in light mode, 20/20 in dark mode |
 
 How to run the end-to-end scenarios: [`scripts/e2e/README.md`](scripts/e2e/README.md). They create and delete data: always set

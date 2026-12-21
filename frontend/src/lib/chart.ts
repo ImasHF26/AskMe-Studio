@@ -27,9 +27,9 @@ export interface ShapedChart {
 
 export const chartTypes: Array<{ value: ChartType; title: string; icon: string }> = [
   { value: 'bar', title: 'Barres', icon: 'mdi-chart-bar' },
-  { value: 'grouped_bar', title: 'Barres groupées', icon: 'mdi-chart-bar' },
-  { value: 'stacked_bar', title: 'Barres empilées', icon: 'mdi-chart-bar' },
-  { value: 'stacked_bar_100', title: 'Barres empilées à 100 %', icon: 'mdi-chart-bar' },
+  { value: 'grouped_bar', title: 'Barres groupées', icon: 'mdi-chart-bar-grouped' },
+  { value: 'stacked_bar', title: 'Barres empilées', icon: 'mdi-chart-bar-stacked' },
+  { value: 'stacked_bar_100', title: 'Barres empilées à 100 %', icon: 'mdi-chart-bar-stacked-100' },
   { value: 'line', title: 'Courbe', icon: 'mdi-chart-line' },
   { value: 'area', title: 'Aires empilées', icon: 'mdi-chart-areaspline' },
   { value: 'pie', title: 'Anneau', icon: 'mdi-chart-donut' },
@@ -143,6 +143,12 @@ function resolveKind(wanted: ChartType, dims: number, time: number, measures: nu
     return drawn === 'pie' ? 'stacked_bar' : drawn;
   }
   return ['line', 'area', 'pie'].includes(drawn) ? drawn : 'bar';
+}
+
+/** Le type demandé peut-il dessiner ce résultat ? Des barres simples deviennent groupées sans changer de lecture. */
+export function chartFits(columns: string[], rows: Row[], wanted: ChartType): boolean {
+  const { kind } = shapeChart(columns, rows, wanted);
+  return kind === wanted || (wanted === 'bar' && kind === 'grouped_bar');
 }
 
 export function shapeChart(allColumns: string[], rows: Row[], wanted: ChartType): ShapedChart {

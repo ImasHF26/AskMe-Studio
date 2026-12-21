@@ -292,6 +292,7 @@
             :datasource-label="currentDashboardDatasourceLabel"
             :saving="dashboard.saving"
             :widget-count="dashboard.current?.widgets.length || 0"
+            :preferred-chart-type="feedTargetWidget?.type === 'chart' || feedTargetWidget?.type === 'table' ? feedTargetWidget.chartType : undefined"
             @save="saveStudioWidget"
           />
         </UiCardText>
@@ -324,7 +325,7 @@ import { chartTypes } from '../../lib/chart';
 // Référence au composant DashboardCanvas pour accéder à getDropPosition()
 const canvasRef = ref<InstanceType<typeof DashboardCanvas> | null>(null);
 
-type PaletteKey = 'kpi' | 'bar' | 'line' | 'pie' | 'table' | 'text';
+type PaletteKey = DashboardChartType | 'text';
 
 const route = useRoute();
 const router = useRouter();
@@ -353,6 +354,10 @@ const positionDraft = reactive<DashboardWidgetPosition>({
 const builderMode = ref<'edit' | 'read'>('edit');
 const isReadMode = computed(() => builderMode.value === 'read');
 
+const chartAsset = (value: DashboardChartType) => {
+  const { title, icon } = chartTypes.find((item) => item.value === value)!;
+  return { title, icon, chartType: value, type: 'chart' as const };
+};
 const paletteItems: Array<{
   key: PaletteKey;
   title: string;
@@ -362,9 +367,15 @@ const paletteItems: Array<{
   type: DashboardWidgetType;
 }> = [
   { key: 'kpi', title: 'KPI', description: 'Indicateur synthétique', icon: 'mdi-counter', chartType: 'table', type: 'kpi' },
-  { key: 'bar', title: 'Bar chart', description: 'Comparaison par catégorie', icon: 'mdi-chart-bar', chartType: 'bar', type: 'chart' },
-  { key: 'line', title: 'Line chart', description: 'Évolution temporelle', icon: 'mdi-chart-line', chartType: 'line', type: 'chart' },
-  { key: 'pie', title: 'Donut / Pie', description: 'Répartition et parts', icon: 'mdi-chart-donut', chartType: 'pie', type: 'chart' },
+  { key: 'bar', ...chartAsset('bar'), description: 'Comparaison par catégorie' },
+  { key: 'grouped_bar', ...chartAsset('grouped_bar'), description: 'Comparaison entre séries' },
+  { key: 'stacked_bar', ...chartAsset('stacked_bar'), description: 'Total et composition' },
+  { key: 'stacked_bar_100', ...chartAsset('stacked_bar_100'), description: 'Parts par catégorie' },
+  { key: 'line', ...chartAsset('line'), description: 'Évolution temporelle' },
+  { key: 'area', ...chartAsset('area'), description: 'Évolution et composition' },
+  { key: 'pie', ...chartAsset('pie'), description: 'Répartition et parts' },
+  { key: 'scatter', ...chartAsset('scatter'), description: 'Relation entre deux mesures' },
+  { key: 'heatmap', ...chartAsset('heatmap'), description: 'Intensité sur deux dimensions' },
   { key: 'table', title: 'Tableau', description: 'Liste détaillée', icon: 'mdi-table', chartType: 'table', type: 'table' },
   { key: 'text', title: 'Narratif', description: 'Insight ou commentaire', icon: 'mdi-text-box-outline', chartType: 'table', type: 'text' }
 ];
@@ -510,15 +521,13 @@ const addEmptyWidget = async (key: PaletteKey, preferredPosition?: DashboardWidg
 };
 
 const getDefaultWidgetSize = (key: PaletteKey): Pick<DashboardWidgetPosition, 'w' | 'h'> => {
-  const sizes: Record<PaletteKey, Pick<DashboardWidgetPosition, 'w' | 'h'>> = {
+  const sizes: Partial<Record<PaletteKey, Pick<DashboardWidgetPosition, 'w' | 'h'>>> = {
     kpi: { w: 3, h: 3 },
-    bar: { w: 6, h: 5 },
-    line: { w: 6, h: 5 },
     pie: { w: 4, h: 5 },
     table: { w: 12, h: 6 },
     text: { w: 4, h: 3 }
   };
-  return sizes[key];
+  return sizes[key] ?? { w: 6, h: 5 };
 };
 
 const nextWidgetPosition = (key: PaletteKey, preferredPosition?: DashboardWidgetPosition): DashboardWidgetPosition => {
@@ -909,7 +918,7 @@ const refreshWidget = async (widget: DashboardWidget) => {
 }
 
 .builder-sidebar.collapsed {
-  overflow: hidden;
+  overflow: hidden auto;
   padding: 8px 6px;
 }
 
