@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { corsOptions } from './config/cors';
 import { validateEnvironment } from './config/env.validator';
 
 const envFilePath = resolve(__dirname, '../../../.env');
@@ -66,20 +67,7 @@ async function bootstrap() {
         'http://127.0.0.2:15173'
       ];
 
-  app.enableCors({
-    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-      // Les appels sans Origin (p. ex. curl ou appels serveur-à-serveur) ne
-      // sont pas soumis au contrôle CORS du navigateur.
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error('Origin not allowed by CORS policy.'));
-      }
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-session-id', 'x-requested-with']
-  });
+  app.enableCors(corsOptions(allowedOrigins));
 
   const port = process.env.PORT || 8080;
   await app.listen(port, '0.0.0.0');
