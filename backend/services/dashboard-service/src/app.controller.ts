@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common';
-import { AppService } from './app.service';
+import { AppService, type ChartType } from './app.service';
 
 interface CreateDashboardBody {
   userId: string;
@@ -28,7 +28,7 @@ interface CreateWidgetBody {
     h: number;
   };
   query?: string;
-  chartType?: 'line' | 'bar' | 'pie' | 'table';
+  chartType?: ChartType;
   config?: Record<string, unknown>;
 }
 
@@ -43,7 +43,7 @@ interface UpdateWidgetBody {
     h: number;
   };
   query?: string;
-  chartType?: 'line' | 'bar' | 'pie' | 'table';
+  chartType?: ChartType;
   config?: Record<string, unknown>;
 }
 

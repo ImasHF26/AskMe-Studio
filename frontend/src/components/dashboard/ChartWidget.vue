@@ -10,13 +10,21 @@
     <div class="chart-header">
       <div>
         <span class="eyebrow">AskMe Visual</span>
-        <strong>{{ chartTypeLabel }}</strong>
+        <strong>{{ chartTypeTitle(shaped.kind) }}</strong>
       </div>
       <div class="flex items-center gap-2">
         <UiChip v-if="hasForecast" size="x-small" color="purple" variant="flat" prepend-icon="mdi-chart-timeline-variant">
           Prévision
         </UiChip>
         <UiChip size="x-small" color="primary" variant="tonal">{{ rows.length }} lignes</UiChip>
+        <UiBtn
+          v-if="shaped.kind !== 'table'"
+          :icon="showTable ? 'mdi-chart-bar' : 'mdi-table'"
+          size="x-small"
+          variant="text"
+          :title="showTable ? 'Afficher le graphique' : 'Afficher les données'"
+          @click="toggleTable"
+        />
         <UiBtn
           :icon="isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'"
           size="x-small"
@@ -27,7 +35,9 @@
       </div>
     </div>
 
-    <div v-if="hasTimeHierarchy && chartType !== 'table'" class="time-drill-controls">
+    <p v-if="reason && !isTable" class="chart-reason">{{ reason }}</p>
+
+    <div v-if="hasTimeHierarchy && !isTable" class="time-drill-controls">
       <span>Hiérarchie temporelle :</span>
       <UiBtn size="x-small" variant="text" :disabled="activeTimeLevel === 'year'" @click="rollUpTime('year')">
         Année
@@ -40,7 +50,7 @@
       </template>
       <template v-if="drillPath.quarter">
         <UiIcon icon="mdi-chevron-right" size="14" />
-        <span>{{ quarterLabel(drillPath.quarter) }}</span>
+        <span>T{{ drillPath.quarter.slice(-1) }}</span>
       </template>
       <span class="drill-hint">Cliquez une année ou un trimestre pour détailler.</span>
     </div>
@@ -65,11 +75,18 @@
         </table>
       </div>
 
+      <dl v-else-if="shaped.kind === 'kpi'" class="kpi-grid">
+        <div v-for="item in shaped.kpis" :key="item.label">
+          <dt>{{ readable(item.label) }}</dt>
+          <dd>{{ fullNumber(item.value) }}</dd>
+        </div>
+      </dl>
+
       <div
         v-else
         ref="chartEl"
         class="apex-chart"
-        :style="{ height: `${chartHeight}px`, minHeight: '260px' }"
+        :style="{ height: `${plotHeight}px`, minHeight: '260px' }"
       />
     </div>
   </UiSheet>
@@ -78,60 +95,88 @@
 <script setup lang="ts">
 import ApexCharts, { type ApexOptions } from 'apexcharts';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-
-type ChartType = 'line' | 'bar' | 'pie' | 'table';
+import { themeMode } from '../../composables/useAppTheme';
+import { chartTypeTitle, HEAT_RAMP, isAdditive, OTHER_COLOR, PALETTE, shapeChart, timeRole, type ChartType, type Row } from '../../lib/chart';
 
 const props = defineProps<{
   columns: string[];
-  rows: Array<Record<string, string | number | null>>;
+  rows: Row[];
   chartType: ChartType;
+  /** Justification du choix du graphique, donnée par le serveur. */
+  reason?: string;
 }>();
 
+const isDark = computed(() => themeMode.value === 'dark');
 const chartEl = ref<HTMLElement | null>(null);
 const chartInstanceId = `chart_${Math.random().toString(36).slice(2, 9)}`;
 let chart: ApexCharts | null = null;
 const chartHeight = ref(320);
 const isFullscreen = ref(false);
+const showTable = ref(false);
 const drillPath = ref<{ year: string | null; quarter: string | null }>({ year: null, quarter: null });
 
-const DEFAULT_PALETTE = ['#005A9C', '#B2182B', '#006D2C', '#6A3D9A', '#8C510A', '#006D77', '#333333'];
-const MONTH_NAMES = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
+const full = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const compactNumber = (value: unknown) => (Number.isFinite(Number(value)) ? compact.format(Number(value)) : String(value ?? ''));
+const fullNumber = (value: unknown) => (value === null || value === undefined ? '—' : full.format(Number(value)));
+const readable = (column: string) => column.replace(/_/g, ' ');
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
 const chartColumns = computed(() => {
   if (props.columns.length) return props.columns;
   return props.rows[0] ? Object.keys(props.rows[0]) : [];
 });
 
-const normalizeColumnName = (column: string) =>
-  column
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
+const timeColumns = computed(() => ({
+  year: chartColumns.value.find((column) => timeRole(column) === 'year'),
+  quarter: chartColumns.value.find((column) => timeRole(column) === 'quarter'),
+  month: chartColumns.value.find((column) => timeRole(column) === 'month')
+}));
 
-const timeHierarchyColumns = computed(() => {
-  const findColumn = (role: 'year' | 'quarter' | 'month') =>
-    chartColumns.value.find((column) => {
-      const key = normalizeColumnName(column);
-      if (role === 'year') return ['year', 'annee', 'an', 'fiscalyear', 'anneefiscale'].includes(key);
-      if (role === 'quarter') return ['quarter', 'trimestre', 'qtr', 'fiscalquarter', 'trimestrefiscal'].includes(key);
-      return ['month', 'mois', 'monthname', 'nommois', 'monthnumber', 'numerodumois'].includes(key);
-    });
-
-  return {
-    year: findColumn('year'),
-    quarter: findColumn('quarter'),
-    month: findColumn('month')
-  };
+// Le détail année → trimestre → mois additionne les lignes : il n'a pas de sens pour une moyenne ou un taux.
+const hasTimeHierarchy = computed(() => {
+  const { year, quarter, month } = timeColumns.value;
+  return Boolean(year && quarter && month) && chartColumns.value.every((column) => timeRole(column) || isAdditive(column));
 });
-
-const hasTimeHierarchy = computed(
-  () => Boolean(timeHierarchyColumns.value.year && timeHierarchyColumns.value.quarter && timeHierarchyColumns.value.month)
-);
 
 const activeTimeLevel = computed<'year' | 'quarter' | 'month'>(() =>
   !drillPath.value.year ? 'year' : !drillPath.value.quarter ? 'quarter' : 'month'
 );
+
+const shaped = computed(() => {
+  if (!hasTimeHierarchy.value) return shapeChart(chartColumns.value, props.rows, props.chartType);
+  const { year, quarter } = timeColumns.value;
+  const level = timeColumns.value[activeTimeLevel.value];
+  const rows = props.rows.filter(
+    (row) =>
+      (!drillPath.value.year || String(row[year!] ?? '') === drillPath.value.year) &&
+      (!drillPath.value.quarter || String(row[quarter!] ?? '') === drillPath.value.quarter)
+  );
+  return shapeChart(chartColumns.value.filter((column) => !timeRole(column) || column === level), rows, props.chartType);
+});
+
+const isTable = computed(() => showTable.value || shaped.value.kind === 'table');
+const hasForecast = computed(() => shaped.value.forecast.includes(true));
+
+const isBarKind = computed(() => ['bar', 'grouped_bar', 'stacked_bar', 'stacked_bar_100'].includes(shaped.value.kind));
+const isStacked = computed(() => ['stacked_bar', 'stacked_bar_100'].includes(shaped.value.kind));
+
+/** Beaucoup de catégories ou de longs libellés : à l'horizontale, le texte se lit sans pencher la tête. */
+const isHorizontal = computed(() => {
+  const { categories, temporal } = shaped.value;
+  return isBarKind.value && !temporal && (categories.length > 8 || (categories.length > 3 && categories.some((label) => label.length > 14)));
+});
+
+const plotHeight = computed(() => {
+  if (!isHorizontal.value) return chartHeight.value;
+  const perCategory = shaped.value.kind === 'grouped_bar' ? Math.max(26, 12 * shaped.value.series.length + 8) : 26;
+  return Math.max(chartHeight.value, shaped.value.categories.length * perCategory + 90);
+});
+
+const toggleTable = () => {
+  showTable.value = !showTable.value;
+  void renderChart();
+};
 
 const toggleFullscreen = () => {
   isFullscreen.value = !isFullscreen.value;
@@ -153,542 +198,195 @@ const handleWindowResize = () => {
   }
 };
 
-const chartTypeLabel = computed(() => {
-  const labels: Record<ChartType, string> = {
-    line: 'Courbe chronologique',
-    bar: 'Comparaison',
-    pie: 'Répartition',
-    table: 'Tableau'
-  };
-  return labels[effectiveChartType.value] || labels.table;
-});
-
-const labelColumn = computed(() => {
-  if (hasTimeHierarchy.value) return timeHierarchyColumns.value[activeTimeLevel.value] || chartColumns.value[0] || 'label';
-  if (chartColumns.value.length <= 1) return chartColumns.value[0] || 'label';
-  return chartColumns.value[0];
-});
-
-const isTemporalColumn = (column: string) => {
-  const key = normalizeColumnName(column);
-  return (
-    ['year', 'annee', 'an', 'quarter', 'trimestre', 'month', 'mois', 'date', 'period', 'periode'].includes(key) ||
-    /^(date|datetime|timestamp)|(?:date|datetime|timestamp)$/.test(key)
-  );
-};
-
-const valueColumn = computed<string | undefined>(() => {
-  if (chartColumns.value.length <= 1) return undefined;
-  const hierarchyColumns = hasTimeHierarchy.value
-    ? Object.values(timeHierarchyColumns.value).filter((column): column is string => Boolean(column))
-    : [];
-  const otherCols = chartColumns.value.filter(
-    (column) =>
-      column !== labelColumn.value &&
-      column !== 'Type' &&
-      column !== 'type' &&
-      !hierarchyColumns.includes(column) &&
-      !isTemporalColumn(column)
-  );
-
-  // Prefer metric-named numeric columns
-  const metricKeywords = [
-    'nombre',
-    'count',
-    'total',
-    'ca',
-    'montant',
-    'amount',
-    'chiffre',
-    'vente',
-    'sales',
-    'revenue',
-    'quantite',
-    'quantity',
-    'profit',
-    'marge',
-    'valeur',
-    'sum',
-    'avg'
-  ];
-  const preferred = otherCols.find((col) => {
-    const lower = col.toLowerCase();
-    const isMetricNamed = metricKeywords.some((k) => lower.includes(k));
-    const hasNum = props.rows.some((row) => {
-      const v = row[col];
-      return typeof v === 'number' || (typeof v === 'string' && !isNaN(Number(v)) && v.trim() !== '');
-    });
-    return isMetricNamed && hasNum;
-  });
-  if (preferred) return preferred;
-
-  // Otherwise, first non-label column that has numbers
-  const anyNumeric = otherCols.find((col) =>
-    props.rows.some((row) => {
-      const v = row[col];
-      return typeof v === 'number' || (typeof v === 'string' && !isNaN(Number(v)) && v.trim() !== '');
-    })
-  );
-  if (anyNumeric) return anyNumeric;
-
-  return undefined;
-});
-
-const dimensionColumns = computed(() => {
-  const hierarchyColumns = hasTimeHierarchy.value
-    ? Object.values(timeHierarchyColumns.value).filter((column): column is string => Boolean(column))
-    : [];
-  return chartColumns.value.filter(
-    (column) =>
-      column !== valueColumn.value &&
-      column !== 'Type' &&
-      column !== 'type' &&
-      !hierarchyColumns.includes(column)
-  );
-});
-
-const isMultiSeriesChart = computed(
-  () =>
-    props.chartType !== 'table' &&
-    Boolean(valueColumn.value) &&
-    ((!hasTimeHierarchy.value && dimensionColumns.value.length === 2) ||
-      (hasTimeHierarchy.value && dimensionColumns.value.length === 1))
-);
-
-const isTable = computed(
-  () =>
-    props.chartType === 'table' ||
-    !valueColumn.value ||
-    (!hasTimeHierarchy.value && dimensionColumns.value.length === 0) ||
-    dimensionColumns.value.length > 2
-);
-
-const effectiveChartType = computed<ChartType>(() => {
-  if (isTable.value) return 'table';
-  if (isMultiSeriesChart.value) {
-    const hasTemporalSeries = hasTimeHierarchy.value || dimensionColumns.value.some(isTemporalColumn);
-    return props.chartType === 'line' && hasTemporalSeries ? 'line' : 'bar';
-  }
-  return props.chartType;
-});
-
-const parseNumericValue = (val: unknown): number => {
-  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
-  if (val === null || val === undefined || val === '') return 0;
-  const num = Number(String(val).replace(/[^0-9.-]/g, ''));
-  return Number.isFinite(num) ? num : 0;
-};
-
-const formatRowLabel = (row: Record<string, any>, fallbackKey: string): string => {
-  if (row.periode !== undefined && row.periode !== null) return String(row.periode);
-  if (row.period !== undefined && row.period !== null) return String(row.period);
-
-  const monthKeys = ['mois', 'month', 'nom_mois', 'month_name'];
-  const yearKeys = ['annee', 'year', 'an'];
-
-  const foundMonthKey = Object.keys(row).find((k) => monthKeys.includes(k.toLowerCase()));
-  const foundYearKey = Object.keys(row).find((k) => yearKeys.includes(k.toLowerCase()));
-
-  if (foundMonthKey && foundYearKey) {
-    const rawMonth = row[foundMonthKey];
-    const rawYear = row[foundYearKey];
-    const monthNames = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
-    const monthNum = Number(rawMonth);
-    if (Number.isInteger(monthNum) && monthNum >= 1 && monthNum <= 12) {
-      return `${monthNames[monthNum - 1]} ${rawYear}`;
-    }
-    return `${rawMonth} ${rawYear}`;
-  }
-
-  if (foundMonthKey && !foundYearKey) {
-    const rawMonth = row[foundMonthKey];
-    const monthNames = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
-    const monthNum = Number(rawMonth);
-    if (Number.isInteger(monthNum) && monthNum >= 1 && monthNum <= 12) {
-      return monthNames[monthNum - 1];
-    }
-  }
-
-  return String(row[fallbackKey] ?? 'N/A');
-};
-
-interface ChartRow {
-  label: string;
-  value: number;
-  isForecast: boolean;
-  yearValue?: string;
-  quarterValue?: string;
-}
-
-const formatMonth = (value: unknown) => {
-  const monthNumber = Number(value);
-  return Number.isInteger(monthNumber) && monthNumber >= 1 && monthNumber <= 12
-    ? MONTH_NAMES[monthNumber - 1]
-    : String(value ?? 'N/A');
-};
-
-const quarterLabel = (value: unknown) => {
-  const raw = String(value ?? '');
-  const number = raw.match(/\d+/)?.[0];
-  return number ? `T${number}` : raw;
-};
-
-const timeBucketForRow = (row: Record<string, string | number | null>) => {
-  const hierarchy = timeHierarchyColumns.value;
-  if (!hierarchy.year || !hierarchy.quarter || !hierarchy.month) return undefined;
-  const yearValue = String(row[hierarchy.year] ?? '');
-  const quarterValue = String(row[hierarchy.quarter] ?? '');
-  if (drillPath.value.year && yearValue !== drillPath.value.year) return undefined;
-  if (drillPath.value.quarter && quarterValue !== drillPath.value.quarter) return undefined;
-
-  const rawValue =
-    activeTimeLevel.value === 'year'
-      ? yearValue
-      : activeTimeLevel.value === 'quarter'
-        ? quarterValue
-        : String(row[hierarchy.month] ?? '');
-  const yearNumber = Number(yearValue.match(/\d+/)?.[0] || 0);
-  const quarterNumber = Number(quarterValue.match(/\d+/)?.[0] || 0);
-  return {
-    key: activeTimeLevel.value === 'month' ? `${yearValue}|${quarterValue}|${rawValue}` : rawValue,
-    label:
-      activeTimeLevel.value === 'quarter'
-        ? quarterLabel(rawValue)
-        : activeTimeLevel.value === 'month'
-          ? formatMonth(rawValue)
-          : rawValue,
-    sortValue:
-      activeTimeLevel.value === 'year'
-        ? yearNumber
-        : activeTimeLevel.value === 'quarter'
-          ? yearNumber * 10 + quarterNumber
-          : yearNumber * 100 + quarterNumber * 10 + monthSortValue(rawValue),
-    yearValue,
-    quarterValue
-  };
-};
-
-const monthSortValue = (value: string) => {
-  const numericMonth = Number(value);
-  if (Number.isInteger(numericMonth) && numericMonth >= 1 && numericMonth <= 12) return numericMonth;
-  const normalizedMonth = normalizeColumnName(value);
-  const index = MONTH_NAMES.findIndex((month) => normalizeColumnName(month) === normalizedMonth);
-  return index < 0 ? 0 : index + 1;
-};
-
-const aggregateTimeRows = (): ChartRow[] => {
-  const aggregates = new Map<string, ChartRow>();
-  for (const row of props.rows) {
-    const bucket = timeBucketForRow(row);
-    if (!bucket) continue;
-    const existing = aggregates.get(bucket.key);
-    if (existing) {
-      existing.value += parseNumericValue(row[valueColumn.value || '']);
-    } else {
-      aggregates.set(bucket.key, {
-        label: bucket.label,
-        value: parseNumericValue(row[valueColumn.value || '']),
-        isForecast: false,
-        yearValue: bucket.yearValue,
-        quarterValue: bucket.quarterValue
-      });
-    }
-  }
-  return Array.from(aggregates.values());
-};
-
-const chartRows = computed<ChartRow[]>(() =>
-  hasTimeHierarchy.value
-    ? aggregateTimeRows()
-    : props.rows.map((row) => ({
-        label: formatRowLabel(row, labelColumn.value),
-        value: parseNumericValue(row[valueColumn.value || '']),
-        isForecast:
-          String(row[labelColumn.value] ?? '').includes('Prévision') ||
-          String(row.Type ?? '').includes('Prévision') ||
-          String(row.type ?? '').includes('Prévision')
-      }))
-);
-
-const hasForecast = computed(() => chartRows.value.some((row) => row.isForecast));
-
-const multiSeriesData = computed(() => {
-  const dimensionValues = dimensionColumns.value;
-  const temporalDimension =
-    !hasTimeHierarchy.value && effectiveChartType.value === 'line'
-      ? dimensionValues.find(isTemporalColumn)
-      : undefined;
-  const categoryColumn = hasTimeHierarchy.value
-    ? undefined
-    : temporalDimension || dimensionValues[0];
-  const seriesColumn = hasTimeHierarchy.value
-    ? dimensionValues[0]
-    : dimensionValues.find((column) => column !== categoryColumn);
-  if (!categoryColumn || !seriesColumn) {
-    if (!hasTimeHierarchy.value || !seriesColumn) {
-      return { categories: [] as string[], series: [] as Array<{ name: string; data: Array<number | null> }> };
-    }
-  }
-
-  const valuesByPair = new Map<string, number>();
-  const totalsBySeries = new Map<string, number>();
-  const totalsByCategory = new Map<string, number>();
-  const sortByCategory = new Map<string, number>();
-  const categoryOrder: string[] = [];
-  const seenCategories = new Set<string>();
-  for (const row of props.rows) {
-    const bucket = hasTimeHierarchy.value ? timeBucketForRow(row) : undefined;
-    if (hasTimeHierarchy.value && !bucket) continue;
-    const category = bucket?.label || String(row[categoryColumn || ''] ?? 'N/A');
-    const seriesName = String(row[seriesColumn || ''] ?? 'N/A');
-    const value = parseNumericValue(row[valueColumn.value || '']);
-    const pair = JSON.stringify([category, seriesName]);
-    if (!seenCategories.has(category)) {
-      seenCategories.add(category);
-      categoryOrder.push(category);
-    }
-    if (bucket) {
-      sortByCategory.set(category, bucket.sortValue);
-    } else if (temporalDimension) {
-      const rawValue = String(row[temporalDimension] ?? '');
-      const numericValue = Number(rawValue);
-      const parsedDate = Date.parse(rawValue);
-      sortByCategory.set(category, Number.isFinite(numericValue) ? numericValue : parsedDate);
-    }
-    valuesByPair.set(pair, (valuesByPair.get(pair) || 0) + value);
-    totalsBySeries.set(seriesName, (totalsBySeries.get(seriesName) || 0) + value);
-    totalsByCategory.set(category, (totalsByCategory.get(category) || 0) + value);
-  }
-
-  const topSeries = Array.from(totalsBySeries.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6)
-    .map(([name]) => name);
-  const otherSeriesNames = new Set(Array.from(totalsBySeries.keys()).filter((name) => !topSeries.includes(name)));
-  const seriesNames = otherSeriesNames.size ? [...topSeries, 'Autres'] : topSeries;
-  const orderedCategories = hasTimeHierarchy.value || temporalDimension
-    ? categoryOrder.sort((a, b) => {
-        const aSort = sortByCategory.get(a);
-        const bSort = sortByCategory.get(b);
-        return aSort !== undefined && bSort !== undefined && Number.isFinite(aSort) && Number.isFinite(bSort)
-          ? aSort - bSort
-          : a.localeCompare(b);
-      })
-    : Array.from(totalsByCategory.entries())
-        .sort((a, b) => b[1] - a[1])
-        .map(([name]) => name);
-  const otherCategoryLabel = 'Autres catégories';
-  const categories = hasTimeHierarchy.value || temporalDimension ? orderedCategories : orderedCategories.slice(0, 24);
-  const otherCategoryNames = new Set(orderedCategories.filter((name) => !categories.includes(name)));
-  if (otherCategoryNames.size) categories.push(otherCategoryLabel);
-  return {
-    categories,
-    series: seriesNames.map((name) => ({
-      name,
-      data: categories.map((category) => {
-        const categoryNames = category === otherCategoryLabel ? Array.from(otherCategoryNames) : [category];
-        const seriesValues = name === 'Autres' ? Array.from(otherSeriesNames) : [name];
-        const total = categoryNames.reduce(
-          (categoryTotal, categoryName) =>
-            categoryTotal +
-            seriesValues.reduce(
-              (seriesTotal, seriesName) =>
-                seriesTotal + (valuesByPair.get(JSON.stringify([categoryName, seriesName])) || 0),
-              0
-            ),
-          0
-        );
-        return categoryNames.length === 1 && seriesValues.length === 1
-          ? valuesByPair.get(JSON.stringify([categoryNames[0], seriesValues[0]])) ?? null
-          : total;
-      })
-    }))
-  };
-});
-
 const rollUpTime = (level: 'year' | 'quarter') => {
   if (level === 'year') drillPath.value = { year: null, quarter: null };
   else drillPath.value = { year: drillPath.value.year, quarter: null };
 };
 
 const drillDownTime = (dataPointIndex: number) => {
-  const label = isMultiSeriesChart.value
-    ? multiSeriesData.value.categories[dataPointIndex]
-    : chartRows.value[dataPointIndex]?.label;
-  const row = chartRows.value.find((candidate) => candidate.label === label);
-  if (!row) return;
-  if (activeTimeLevel.value === 'year' && row.yearValue) {
-    drillPath.value = { year: row.yearValue, quarter: null };
-  } else if (activeTimeLevel.value === 'quarter' && row.quarterValue) {
-    drillPath.value = { ...drillPath.value, quarter: row.quarterValue };
-  }
+  const value = shaped.value.keys[dataPointIndex]?.[0];
+  if (!value) return;
+  if (activeTimeLevel.value === 'year') drillPath.value = { year: value, quarter: null };
+  else if (activeTimeLevel.value === 'quarter') drillPath.value = { ...drillPath.value, quarter: value };
+};
+
+/** Une seule teinte par paliers ; en thème sombre, la valeur forte est la plus claire, pour ressortir sur le fond. */
+const heatRanges = () => {
+  const ramp = HEAT_RAMP[isDark.value ? 'dark' : 'light'];
+  const values = shaped.value.series.flatMap((item) => item.data).filter((value): value is number => value !== null);
+  const low = Math.min(...values);
+  const step = (Math.max(...values) - low) / ramp.length || 1;
+  return ramp.map((color, index) => {
+    const [from, to] = [low + index * step, low + (index + 1) * step];
+    return { from, to, color, name: `${compactNumber(from)} – ${compactNumber(to)}` };
+  });
 };
 
 const buildOptions = (): ApexOptions => {
-  const categories = isMultiSeriesChart.value ? multiSeriesData.value.categories : chartRows.value.map((row) => row.label);
-  const values = chartRows.value.map((row) => row.value);
-  const isBar = effectiveChartType.value === 'bar';
-  const isLine = effectiveChartType.value === 'line';
-  const isPie = effectiveChartType.value === 'pie';
-
-  // Determine colors based on forecast or default palette
-  let colors: string[];
-  if (isMultiSeriesChart.value) {
-    colors = DEFAULT_PALETTE;
-  } else if (hasForecast.value) {
-    colors = chartRows.value.map((r) => (r.isForecast ? '#6A3D9A' : DEFAULT_PALETTE[0]));
-  } else if (isPie) {
-    colors = DEFAULT_PALETTE;
-  } else {
-    colors = [DEFAULT_PALETTE[0]];
-  }
+  const { kind, categories, series, points, xTitle, yTitle } = shaped.value;
+  const palette = isDark.value ? PALETTE.dark : PALETTE.light;
+  const surface = isDark.value ? '#191919' : '#ffffff';
+  const ink = isDark.value ? '#a1a1aa' : '#52606d';
+  const text = { colors: ink, fontSize: '11px' };
+  const title = (label: string) => ({ text: readable(label), style: { color: ink, fontSize: '11px', fontWeight: 500 } });
+  const isLine = kind === 'line';
+  const isPie = kind === 'pie';
+  const multiple = series.length > 1;
+  const distributed = hasForecast.value && !multiple && kind === 'bar';
 
   const common: ApexOptions = {
     chart: {
       id: chartInstanceId,
       background: 'transparent',
-      foreColor: '#64748b',
-      height: chartHeight.value,
+      foreColor: ink,
+      height: plotHeight.value,
       width: '100%',
       redrawOnParentResize: false,
       redrawOnWindowResize: false,
       toolbar: { show: false },
-      animations: {
-        enabled: true,
-        easing: 'easeinout',
-        speed: 400
-      },
+      zoom: { enabled: false },
+      animations: { enabled: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, speed: 250 },
       ...(hasTimeHierarchy.value
-        ? {
-            events: {
-              dataPointSelection: (_event, _chartContext, config) => drillDownTime(config.dataPointIndex)
-            }
-          }
+        ? { events: { dataPointSelection: (_event, _chartContext, config) => drillDownTime(config.dataPointIndex) } }
         : {})
     },
-    dataLabels: { enabled: isPie || isFullscreen.value },
-    grid: {
-      borderColor: 'rgba(148, 163, 184, 0.15)',
-      strokeDashArray: 4
-    },
-    legend: {
-      show: isMultiSeriesChart.value || isPie,
-      labels: { colors: '#64748b' }
-    },
-    stroke: {
-      curve: 'smooth',
-      width: isBar ? 0 : 3
-    },
-    markers: {
-      size: hasTimeHierarchy.value && isLine ? 5 : 0,
-      hover: { size: 7 }
-    },
-    colors,
-    tooltip: {
-      theme: 'dark',
-      shared: isMultiSeriesChart.value,
-      intersect: !isMultiSeriesChart.value,
-      style: { fontSize: '12px' }
-    }
+    dataLabels: { enabled: false },
+    grid: { borderColor: 'rgba(148, 163, 184, 0.18)', padding: { right: 24 } },
+    legend: { show: multiple || isPie, position: 'bottom', labels: { colors: ink } },
+    colors: distributed
+      ? shaped.value.forecast.map((forecast) => (forecast ? palette[1] : palette[0]))
+      : series.map((item, index) => (item.other ? OTHER_COLOR : palette[index % palette.length])),
+    tooltip: { theme: isDark.value ? 'dark' : 'light', style: { fontSize: '12px' }, y: { formatter: fullNumber } }
   };
 
   if (isPie) {
     return {
       ...common,
       chart: { ...common.chart, type: 'donut' },
+      colors: palette,
       labels: categories,
+      stroke: { width: 2, colors: [surface] },
+      // Sous 5 %, l'étiquette déborderait de sa part : la légende et l'infobulle la donnent.
+      dataLabels: { enabled: true, formatter: (percent: number) => (percent < 5 ? '' : `${Math.round(percent)} %`), dropShadow: { enabled: false } },
       plotOptions: {
         pie: {
           donut: {
-            size: '64%',
+            size: '62%',
             labels: {
               show: true,
+              value: { color: ink, formatter: fullNumber },
               total: {
                 show: true,
                 label: 'Total',
-                color: '#64748b'
+                color: ink,
+                formatter: () => compactNumber(series[0].data.reduce<number>((sum, value) => sum + (value ?? 0), 0))
               }
             }
           }
         }
       },
-      series: values
+      series: series[0].data.map((value) => value ?? 0)
     };
   }
 
-  const xyType = isLine ? 'line' : 'bar';
+  if (kind === 'scatter') {
+    return {
+      ...common,
+      chart: { ...common.chart, type: 'scatter' },
+      colors: [palette[0]],
+      markers: { size: 6, strokeColors: surface, strokeWidth: 2 },
+      series: [{ name: readable(yTitle), data: points.map(({ x, y }) => ({ x, y })) }],
+      tooltip: {
+        ...common.tooltip,
+        x: {
+          formatter: (value: number, context?: { dataPointIndex?: number }) =>
+            escapeHtml(`${points[context?.dataPointIndex ?? -1]?.label || ''} — ${readable(xTitle)} : ${fullNumber(value)}`)
+        }
+      },
+      xaxis: { type: 'numeric', title: title(xTitle), labels: { formatter: compactNumber, style: text }, axisBorder: { show: false } },
+      yaxis: { title: title(yTitle), labels: { formatter: compactNumber, style: text } }
+    };
+  }
+
+  const values = { formatter: kind === 'stacked_bar_100' ? (value: unknown) => `${Math.round(Number(value))} %` : compactNumber, style: text };
+  const labels = { rotate: -35, trim: !shaped.value.temporal, hideOverlappingLabels: true, style: text };
+  // ApexCharts échoue sur un titre « undefined » : la clé est absente s'il n'y a rien à nommer.
+  const measureTitle = yTitle ? { title: title(kind === 'stacked_bar_100' ? `Part de ${yTitle}` : yTitle) } : {};
+  const named = series.map((item) => ({ name: readable(item.name), data: item.data }));
+
+  if (kind === 'heatmap') {
+    return {
+      ...common,
+      chart: { ...common.chart, type: 'heatmap' },
+      colors: [palette[0]],
+      legend: { ...common.legend, show: true },
+      stroke: { width: 2, colors: [surface] },
+      plotOptions: { heatmap: { radius: 2, enableShades: false, colorScale: { ranges: heatRanges() } } },
+      // ApexCharts dessine la première série en bas : on inverse pour lire la plus importante en haut.
+      series: named.reverse(),
+      xaxis: { categories, labels, axisBorder: { show: false }, axisTicks: { show: false } },
+      yaxis: { labels: { style: text } }
+    };
+  }
+
+  const apexType = isLine ? 'line' : kind === 'area' ? 'area' : 'bar';
   return {
     ...common,
-    chart: { ...common.chart, type: xyType },
-    fill: {
-      opacity: xyType === 'bar' ? 0.95 : 0.22,
-      type: xyType === 'bar' ? 'solid' : 'gradient',
-      gradient: {
-        shade: 'dark',
-        opacityFrom: 0.72,
-        opacityTo: 0.08,
-        stops: [0, 90, 100]
-      }
+    chart: {
+      ...common.chart,
+      type: apexType,
+      stacked: isStacked.value || (kind === 'area' && multiple),
+      ...(kind === 'stacked_bar_100' ? { stackType: '100%' as const } : {})
     },
+    fill: { type: 'solid', opacity: 1 },
+    stroke: apexType === 'bar'
+      ? { show: true, width: isStacked.value ? 1 : 2, colors: [isStacked.value ? surface : 'transparent'] }
+      : { curve: 'straight', width: 2, ...(kind === 'area' && multiple ? { colors: [surface] } : {}) },
+    markers: { size: isLine && categories.length <= 24 ? 4 : 0, strokeColors: surface, hover: { size: 7 } },
+    legend: { ...common.legend, show: multiple },
+    tooltip: { ...common.tooltip, shared: multiple, intersect: !multiple && apexType === 'bar' },
     plotOptions: {
       bar: {
         borderRadius: 4,
-        distributed: hasForecast.value && !isMultiSeriesChart.value,
-        horizontal: isMultiSeriesChart.value && categories.length > 10,
-        columnWidth: categories.length > 8 ? '58%' : '44%'
+        borderRadiusApplication: 'end',
+        borderRadiusWhenStacked: 'last',
+        distributed,
+        horizontal: isHorizontal.value,
+        columnWidth: categories.length > 8 ? '70%' : '50%',
+        barHeight: '72%'
       }
     },
-    series: isMultiSeriesChart.value
-      ? multiSeriesData.value.series
-      : [
-          {
-            name: valueColumn.value || 'Valeur',
-            data: values
-          }
-        ],
+    series: named,
     xaxis: {
       categories,
-      labels: {
-        rotate: -20,
-        trim: true,
-        style: { colors: '#64748b', fontSize: '11px' }
-      },
+      labels: isHorizontal.value ? values : labels,
+      ...(isHorizontal.value ? measureTitle : {}),
       axisBorder: { show: false },
       axisTicks: { show: false }
     },
-    yaxis: {
-      labels: {
-        style: { colors: '#64748b', fontSize: '11px' }
-      }
-    }
+    yaxis: isHorizontal.value
+      ? { labels: { style: text, maxWidth: 200 } }
+      : { labels: values, ...measureTitle }
   };
 };
 
 const renderChart = async () => {
   await nextTick();
-  if (!chartEl.value || isTable.value || !chartRows.value.length) {
-    if (chart) {
-      chart.destroy();
-      chart = null;
-    }
-    return;
-  }
-
   // Always destroy cleanly before rendering to eliminate ApexCharts SVG wipe-out bugs
   if (chart) {
     chart.destroy();
     chart = null;
   }
+  if (!chartEl.value || isTable.value || shaped.value.kind === 'kpi') return;
   chartEl.value.innerHTML = '';
 
-  const options = buildOptions();
-  const nextChart = new ApexCharts(chartEl.value, options);
+  const nextChart = new ApexCharts(chartEl.value, buildOptions());
   try {
     await nextChart.render();
     chart = nextChart;
   } catch (err) {
     chart = null;
-    chartEl.value.innerHTML = '';
+    if (chartEl.value) chartEl.value.innerHTML = '';
     console.warn('[ChartWidget] Erreur lors du rendu ApexCharts :', err);
   }
 };
@@ -702,19 +400,13 @@ onMounted(async () => {
 });
 
 watch(
-  [() => props.chartType, () => chartColumns.value.join('|'), () => JSON.stringify(props.rows)],
-  async () => {
-    await nextTick();
-    void renderChart();
-  }
-);
-
-watch(
   () => chartColumns.value.join('|'),
   () => {
     drillPath.value = { year: null, quarter: null };
   }
 );
+
+watch([() => JSON.stringify(shaped.value), isDark], () => void renderChart());
 
 onBeforeUnmount(() => {
   if (typeof window !== 'undefined') {
@@ -771,7 +463,7 @@ onBeforeUnmount(() => {
   margin-bottom: 16px;
 }
 
-.chart-header div {
+.chart-header > div:first-child {
   display: grid;
   gap: 3px;
 }
@@ -804,6 +496,33 @@ onBeforeUnmount(() => {
   opacity: 0.8;
 }
 
+.chart-reason {
+  margin: -8px 0 12px;
+  color: var(--askme-muted);
+  font-size: 12px;
+}
+
+.kpi-grid {
+  display: grid;
+  width: 100%;
+  align-content: center;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 24px;
+}
+
+.kpi-grid dt {
+  color: var(--askme-muted);
+  font-size: 13px;
+}
+
+.kpi-grid dd {
+  margin: 4px 0 0;
+  color: var(--askme-ink);
+  font-size: 34px;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
 .empty-state {
   display: grid;
   min-height: 100%;
@@ -817,6 +536,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 260px;
   width: 100%;
+  overflow-y: auto;
 }
 
 .chart-body-fullscreen {

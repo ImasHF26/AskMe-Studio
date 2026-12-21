@@ -9,7 +9,7 @@ import type { Pool, PoolClient } from 'pg';
 import { DatabaseService } from '../common/database/database.service';
 import { DatasourceManagerService, type DatasourceType } from '../datasources/datasource-manager.service';
 import { profileWithConnector } from '../connectors';
-import { LlmRegistryService, type LlmCandidate } from '../llm/llm-registry.service';
+import { LlmRegistryService, parseModelJson, type LlmCandidate } from '../llm/llm-registry.service';
 import { SemanticVectorService } from './semantic-vector.service';
 import { newId } from '../common/utils/id.utils';
 import type { AuthUser, UserRole } from '../auth/auth.service';
@@ -936,7 +936,7 @@ export class SemanticModelingService {
     datasourceId: string,
     metadata: MetadataTable[],
     semanticLanguage: SemanticLayerLanguage = 'en',
-    businessSector: SemanticBusinessSector = 'sales_distribution'
+    businessSector: SemanticBusinessSector = 'general'
   ): SemanticProposalResponse {
     const warnings: string[] = [];
     const rowCounts = metadata.map((table) => table.rowCount).filter((count) => count > 0).sort((a, b) => a - b);
@@ -1065,7 +1065,10 @@ export class SemanticModelingService {
     }
     const distinctRatio = column.profile.distinctRatio;
     const numeric = this.isNumericType(column.dataType);
-    const dateLike = this.isDateType(column.dataType) || this.hasAny(name, ['date', 'time', 'year', 'month', 'day']);
+    // Un nombre n'est une date que si son nom se termine par une unité de temps au singulier (« birth_year », pas « duration_days »).
+    const dateLike =
+      this.isDateType(column.dataType) ||
+      (numeric ? /(^|_)(date|year|month|day|quarter|week|jour|semaine)$/.test(name) : this.hasAny(name, ['date', 'time', 'year', 'month', 'day']));
     const textLike = this.isTextType(column.dataType);
     const keyLike = column.isForeignKey || Boolean(column.references) || this.isLikelyKeyColumn(name);
 
@@ -1118,6 +1121,10 @@ export class SemanticModelingService {
       return { semanticType: 'dimension', confidence: distinctRatio <= 0.3 ? 0.84 : 0.7, warnings };
     }
 
+    if (numeric && !/(^|_)(code|numero|num|number|zip|postal|phone|tel|siret|version|rang|rank|level)(_|$)/.test(name)) {
+      return { semanticType: 'measure', confidence: 0.6, warnings };
+    }
+
     return { semanticType: 'unknown', confidence: 0.45, warnings };
   }
 
@@ -1164,7 +1171,7 @@ export class SemanticModelingService {
     columns: SemanticColumnProposal[],
     warnings: string[],
     semanticLanguage: SemanticLayerLanguage = 'en',
-    businessSector: SemanticBusinessSector = 'sales_distribution'
+    businessSector: SemanticBusinessSector = 'general'
   ): SemanticKpiProposal[] {
     const proposals: SemanticKpiProposal[] = [];
     const seen = new Set<string>();
@@ -1174,7 +1181,7 @@ export class SemanticModelingService {
         item.semanticType === 'measure' &&
         (factTableNames.size ? factTableNames.has(item.tableTechnicalName) : true) &&
         !this.isLikelyKeyColumn(item.technicalName)
-    );
+    ).sort((a, b) => Number(/total|net/i.test(b.technicalName)) - Number(/total|net/i.test(a.technicalName)));
 
     for (const kpi of this.generateDomainKPIs(businessSector, columns)) {
       const key = `${kpi.name}:${kpi.sqlFormula}`.toLowerCase();
@@ -1187,7 +1194,9 @@ export class SemanticModelingService {
       if (this.isDomainKpiCoveredColumn(businessSector, column.technicalName)) continue;
       const lower = column.technicalName.toLowerCase();
       const metricName = this.toLocalizedBusinessName(column.technicalName, semanticLanguage, 'measure');
-      const metricAlias = this.findBusinessMetricAlias(column, businessSector);
+      const alias = this.findBusinessMetricAlias(column, businessSector);
+      // Un nom d'indicateur ne désigne qu'une seule formule : la première colonne trouvée le garde.
+      const metricAlias = alias && !proposals.some((kpi) => kpi.name === alias.totalName) ? alias : undefined;
       const isRate = /^taux_/i.test(lower);
       const isUnitPrice = /prix_?unitaire/i.test(lower);
       const isCurrency =
@@ -1369,7 +1378,7 @@ export class SemanticModelingService {
     columns: SemanticColumnProposal[],
     kpis: SemanticKpiProposal[],
     semanticLanguage: SemanticLayerLanguage = 'en',
-    businessSector: SemanticBusinessSector = 'sales_distribution'
+    businessSector: SemanticBusinessSector = 'general'
   ): SemanticSynonymProposal[] {
     const profile = this.getBusinessSectorProfile(businessSector);
     const dictionary: Record<string, string[]> = {
@@ -1501,7 +1510,9 @@ export class SemanticModelingService {
       for (const [needle, terms] of Object.entries(dictionary)) {
         if (!lower.includes(needle)) continue;
         if (!existingValues.has(column.technicalName)) continue;
-        for (const term of this.prioritizeSynonymTerms(terms, semanticLanguage)) {
+        // Un montant n'est une vente que dans un contexte commercial.
+        const neutral = businessSector === 'sales_distribution' ? terms : terms.filter((term) => !/vente|sales|chiffre d|^ca$|recette|revenu|commande/i.test(term));
+        for (const term of this.prioritizeSynonymTerms(neutral, semanticLanguage)) {
           addSynonym(term, column.technicalName, 0.78);
         }
       }
@@ -1690,7 +1701,7 @@ export class SemanticModelingService {
     proposal: SemanticProposalResponse,
     metadata: MetadataTable[],
     semanticLanguage: SemanticLayerLanguage = 'en',
-    businessSector: SemanticBusinessSector = 'sales_distribution'
+    businessSector: SemanticBusinessSector = 'general'
   ): Promise<SemanticProposalResponse> {
     const registry = this.llmRegistry ?? new LlmRegistryService();
     const llmCandidates = await registry.candidates('semantic');
@@ -1908,10 +1919,11 @@ export class SemanticModelingService {
           system: this.semanticArchitectSystemPrompt(),
           user: JSON.stringify({ step, ...payload }),
           temperature: 0,
-          maxTokens: 1200,
+          maxTokens: 8192,
+          timeoutMs: 60_000,
           jsonMode: true
         });
-        return JSON.parse(result.content || '{}') as Record<string, unknown>;
+        return parseModelJson(result.content);
       } catch (error) {
         errors.push(`${candidate.provider.name}/${candidate.model.model} : ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -2413,13 +2425,14 @@ export class SemanticModelingService {
       if (column.isForeignKey || column.references) {
         return { semanticType: 'identifier' as SemanticType, businessRole: 'foreign_key', confidence: 0.92 };
       }
-      if (this.hasAny(name, ['email', 'telephone', 'phone', 'mobile', 'cin', 'ice'])) {
+      // Mots entiers : « price », « service » ou « vaccin » contiennent « ice » et « cin ».
+      if (/\b(e ?mail|telephone|phone|mobile|cin|ice)\b/.test(name)) {
         return { semanticType: 'dimension' as SemanticType, businessRole: 'sensitive', confidence: 0.92 };
       }
       if (this.hasAny(rawName, ['rupture_stock', 'retard_livraison'])) {
         return { semanticType: 'dimension' as SemanticType, businessRole: 'business_flag', confidence: 0.9 };
       }
-      if (/^date(?:_|$)/i.test(rawName) || this.hasAny(name, ['mois', 'trimestre', 'annee', 'semaine annee'])) {
+      if (/^date(?:_|$)/i.test(rawName) || (this.hasAny(name, ['mois', 'trimestre', 'annee', 'semaine annee']) && !/^(nb|nombre|duree)\b/.test(name))) {
         return { semanticType: 'date' as SemanticType, businessRole: 'time_dimension', confidence: 0.95 };
       }
       if (this.hasAny(name, ['pays', 'region', 'province', 'ville'])) {
@@ -2594,16 +2607,16 @@ export class SemanticModelingService {
   }
 
   private normalizeBusinessSector(value: unknown): SemanticBusinessSector {
-    const normalized = String(value || process.env.DEFAULT_SEMANTIC_BUSINESS_SECTOR || 'sales_distribution')
+    const normalized = String(value || process.env.DEFAULT_SEMANTIC_BUSINESS_SECTOR || 'general')
       .trim()
       .toLowerCase();
     return Object.prototype.hasOwnProperty.call(BUSINESS_SECTOR_PROFILES, normalized)
       ? (normalized as SemanticBusinessSector)
-      : 'sales_distribution';
+      : 'general';
   }
 
   private getBusinessSectorProfile(businessSector: SemanticBusinessSector) {
-    return BUSINESS_SECTOR_PROFILES[businessSector] || BUSINESS_SECTOR_PROFILES.sales_distribution;
+    return BUSINESS_SECTOR_PROFILES[businessSector] || BUSINESS_SECTOR_PROFILES.general;
   }
 
   private buildBusinessSectorPromptContext(profile: BusinessSectorProfile) {
@@ -2622,9 +2635,14 @@ export class SemanticModelingService {
 
   private findBusinessMetricAlias(column: SemanticColumnProposal, businessSector: SemanticBusinessSector) {
     const normalized = this.normalizeSearchText(`${column.technicalName} ${column.businessName}`);
-    return this
-      .getBusinessSectorProfile(businessSector)
-      .metricAliases.find((alias) => alias.keywords.some((keyword) => normalized.includes(this.normalizeSearchText(keyword))));
+    // Une remise ou une taxe contient « amount » sans être un chiffre d'affaires.
+    const deduction = /\b(discount|remise|rabais|tax|tva|vat|refund|remboursement|shipping|livraison)\b/.test(normalized);
+    return this.getBusinessSectorProfile(businessSector).metricAliases.find((alias) =>
+      alias.keywords.some((keyword) => {
+        const word = this.normalizeSearchText(keyword);
+        return new RegExp(`\\b${word}s?\\b`).test(normalized) && (!deduction || !['amount', 'total', 'montant', 'price', 'sales', 'revenue'].includes(word));
+      })
+    );
   }
 
   private semanticLanguageName(language: SemanticLayerLanguage) {
@@ -2641,9 +2659,6 @@ export class SemanticModelingService {
 
     if (language === 'en') return english;
 
-    const special = this.localizedBusinessSpecialCase(normalized, language, semanticType);
-    if (special) return special;
-
     const dictionary = this.localizedBusinessDictionary(language);
     const translated = english
       .split(' ')
@@ -2657,6 +2672,15 @@ export class SemanticModelingService {
 
   private exactMeasureBusinessName(normalizedName: string, language: SemanticLayerLanguage) {
     const frenchNames: Record<string, string> = {
+      'total amount': 'Montant total',
+      'net amount': 'Montant net',
+      'gross amount': 'Montant brut',
+      'discount amount': 'Remise',
+      'tax amount': 'Taxes',
+      'sales amount': "Chiffre d'affaires",
+      revenue: "Chiffre d'affaires",
+      'unit price': 'Prix unitaire',
+      'unit cost': 'Cout unitaire',
       'montant total': "Chiffre d'affaires",
       'montant net': "Chiffre d'affaires net",
       'montant brut': 'Montant brut',
@@ -2677,21 +2701,6 @@ export class SemanticModelingService {
     if (language === 'fr') return frenchNames[normalizedName] || '';
     if (language === 'ar') return '';
     return this.toBusinessName(normalizedName);
-  }
-
-  private localizedBusinessSpecialCase(
-    normalizedName: string,
-    language: SemanticLayerLanguage,
-    semanticType?: SemanticType
-  ) {
-    const revenueLike =
-      semanticType === 'measure' &&
-      this.hasAny(normalizedName, ['amount', 'total', 'revenue', 'sales', 'price', 'margin']);
-    if (!revenueLike) return '';
-
-    if (language === 'fr') return "Chiffre d'affaires";
-    if (language === 'ar') return 'الإيرادات';
-    return '';
   }
 
   private localizedBusinessDictionary(language: SemanticLayerLanguage): Record<string, string> {

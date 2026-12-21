@@ -176,7 +176,7 @@
           <UiTextField v-model="inspectorTitle" label="Titre" variant="outlined" density="comfortable" />
           <UiSelect
             v-model="inspectorChartType"
-            :items="chartTypeItems"
+            :items="chartTypes"
             label="Type de graphique"
             variant="outlined"
             density="comfortable"
@@ -319,6 +319,7 @@ import { useDashboardStore } from '../../stores/dashboard.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
 import type { DashboardChartType, DashboardWidget, DashboardWidgetPosition, DashboardWidgetType, QueryExecuteResponse } from '../../types';
 import { getAskMeSessionId } from '../../utils/askmeSession';
+import { chartTypes } from '../../lib/chart';
 
 // Référence au composant DashboardCanvas pour accéder à getDropPosition()
 const canvasRef = ref<InstanceType<typeof DashboardCanvas> | null>(null);
@@ -366,13 +367,6 @@ const paletteItems: Array<{
   { key: 'pie', title: 'Donut / Pie', description: 'Répartition et parts', icon: 'mdi-chart-donut', chartType: 'pie', type: 'chart' },
   { key: 'table', title: 'Tableau', description: 'Liste détaillée', icon: 'mdi-table', chartType: 'table', type: 'table' },
   { key: 'text', title: 'Narratif', description: 'Insight ou commentaire', icon: 'mdi-text-box-outline', chartType: 'table', type: 'text' }
-];
-
-const chartTypeItems = [
-  { title: 'Tableau', value: 'table' },
-  { title: 'Barres', value: 'bar' },
-  { title: 'Donut / Pie', value: 'pie' },
-  { title: 'Courbe', value: 'line' }
 ];
 
 const kpiColorItems = [

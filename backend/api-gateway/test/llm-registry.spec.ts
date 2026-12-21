@@ -34,6 +34,14 @@ beforeAll(async () => {
           x_groq: { usage: { prompt_tokens: 12, completion_tokens: 3, total_tokens: 15 } }
         });
       }
+      // Comme Gemini : tout paramètre inconnu donne un 400.
+      if (req.url === '/strict/chat/completions') {
+        const unknown = ['frequency_penalty', 'presence_penalty', 'top_p'].find((name) => name in body);
+        return unknown
+          ? json(400, [{ error: { code: 400, message: `Invalid JSON payload received. Unknown name "${unknown}": Cannot find field.` } }])
+          : json(200, { model: body.model, choices: [{ message: { content: 'strict ok' } }] });
+      }
+      if (req.url === '/unpaid/chat/completions') return json(402, { error: 'Add usage credits' });
       if (req.url === '/openai/models') return json(200, { data: [{ id: 'b-model' }, { id: 'a-model' }] });
       if (req.url === '/ollama/api/chat') {
         return json(200, { model: body.model, message: { content: '{"ok":true}' }, prompt_eval_count: 20, eval_count: 5 });
@@ -214,6 +222,26 @@ describe('LlmRegistryService — appels réels (serveur HTTP local)', () => {
     expect(await reg.remoteModels('fast')).toEqual(['a-model', 'b-model']);
     expect(await reg.remoteModels('local')).toEqual(['bge-m3:latest', 'sqlcoder:7b']);
     expect(await reg.testProvider('local')).toEqual(expect.objectContaining({ ok: true, modelCount: 2 }));
+  });
+
+  it('n’envoie pas les pénalités nulles et retire les paramètres refusés par le fournisseur', async () => {
+    const reg = registry([provider('g', 'openai', '/strict', 1)], [model('g', 'm', ['sql'])]);
+    const [candidate] = await reg.candidates('sql');
+    const options = { system: 's', user: 'u', temperature: 0, topP: 0.85, maxTokens: 100, frequencyPenalty: 0, presencePenalty: 0 };
+    expect((await reg.chat(candidate, options)).content).toBe('strict ok');
+    expect(requests).toHaveLength(2);
+    expect(requests[0].body).not.toHaveProperty('frequency_penalty');
+    expect(requests[1].body).not.toHaveProperty('top_p');
+    // Le refus est mémorisé : pas de second aller-retour à l'appel suivant.
+    await reg.chat(candidate, options);
+    expect(requests).toHaveLength(3);
+  });
+
+  it('met en pause un fournisseur sans crédit (402) et donne un message lisible', async () => {
+    const reg = registry([provider('u', 'openai', '/unpaid', 1)], [model('u', 'm', ['sql'])]);
+    const [candidate] = await reg.candidates('sql');
+    await expect(reg.chat(candidate, { system: 's', user: 'u' })).rejects.toThrow('u a répondu HTTP 402 : Add usage credits');
+    expect(reg.isCoolingDown('u')).toBe(true);
   });
 
   it('réessaie une fois si Retry-After est court', async () => {

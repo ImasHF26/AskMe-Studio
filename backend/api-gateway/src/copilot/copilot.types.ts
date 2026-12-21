@@ -1,3 +1,4 @@
+import type { ChartType } from './chart-advisor';
 import type {
   SemanticColumn,
   SemanticKpi,
@@ -79,7 +80,9 @@ export interface ExecuteQueryResult {
   status: 'ok' | 'cannot_answer' | 'validation_error' | 'execution_error';
   columns: string[];
   rows: Array<Record<string, string | number | null>>;
-  chartType: 'line' | 'bar' | 'pie' | 'table';
+  chartType: ChartType;
+  /** Règle de visualisation appliquée, affichée sous le graphique. */
+  chartReason?: string;
   narrative: string;
   executionMs: number;
   confidence: number;
@@ -111,7 +114,6 @@ export interface SemanticQueryPlan {
   dateGranularity?: 'day' | 'month' | 'year';
   filters?: SemanticQueryFilter[];
   joinRelationship?: SemanticRelationship;
-  chartType: ExecuteQueryResult['chartType'];
 }
 
 export interface BusinessIntent {
@@ -155,7 +157,6 @@ export interface LlmSqlCandidate {
   intent?: SemanticQueryPlan['intent'];
   confidence: number;
   reasoning: string;
-  chartType?: ExecuteQueryResult['chartType'];
   warnings: string[];
 }
 

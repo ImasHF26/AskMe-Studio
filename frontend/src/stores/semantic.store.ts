@@ -78,8 +78,8 @@ export const useSemanticStore = defineStore('semantic', {
           sampleSize: options.sampleSize ?? 100,
           overwriteExisting: options.overwriteExisting ?? false,
           semanticLanguage: options.semanticLanguage ?? 'en',
-          businessSector: options.businessSector ?? 'sales_distribution'
-        });
+          businessSector: options.businessSector ?? 'general'
+        }, { timeout: 300_000 });  // une étape IA par lot de colonnes
         this.proposal = response.data;
       } catch (error) {
         this.error = this.toErrorMessage(error, 'Failed to generate semantic proposal.');

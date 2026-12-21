@@ -152,7 +152,7 @@ export class SemanticLayerController {
     this.appService.requireAuthUser(this.extractBearer(authorization));
     return this.mcpEnricher.enrich({
       datasourceId,
-      businessSector: body.businessSector || 'sales_distribution',
+      businessSector: body.businessSector || 'general',
       language: body.language || 'fr',
       columns: body.columns || [],
       kpis: body.kpis || [],

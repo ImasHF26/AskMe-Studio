@@ -70,7 +70,7 @@
               <div class="widget-drag-handle" :title="isReadonly ? '' : 'Déplacer le widget'">
                 <UiIcon v-if="!isReadonly" icon="mdi-drag" size="16" class="drag-icon" />
                 <div>
-                  <span>{{ widget.type }} · {{ widget.chartType }}</span>
+                  <span>{{ widget.type }} · {{ chartTypeTitle(widget.chartType) }}</span>
                   <strong>{{ widget.title }}</strong>
                 </div>
               </div>
@@ -168,6 +168,7 @@ import { computed, ref, watch } from 'vue';
 import type { Dashboard, DashboardWidget, DashboardWidgetPosition } from '../../types';
 import ChartWidget from './ChartWidget.vue';
 import KPIWidget from './KPIWidget.vue';
+import { chartTypes, chartTypeTitle } from '../../lib/chart';
 
 interface LayoutItem {
   i: string;
@@ -432,9 +433,7 @@ const widgetIcon = (widget: DashboardWidget) => {
   if (widget.type === 'kpi') return 'mdi-counter';
   if (widget.type === 'table') return 'mdi-table';
   if (widget.type === 'text') return 'mdi-text-box-outline';
-  if (widget.chartType === 'line') return 'mdi-chart-line';
-  if (widget.chartType === 'pie') return 'mdi-chart-donut';
-  return 'mdi-chart-bar';
+  return chartTypes.find((item) => item.value === widget.chartType)?.icon ?? 'mdi-chart-bar';
 };
 
 const resolveKpiValue = (widget: DashboardWidget): number => {

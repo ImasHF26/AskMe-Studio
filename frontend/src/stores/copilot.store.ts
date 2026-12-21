@@ -367,6 +367,7 @@ export const useCopilotStore = defineStore('copilot', {
             sql: generated.data.sql,
             status: executed.data.status || 'ok',
             chartType: executed.data.chartType,
+            chartReason: executed.data.chartReason,
             // La confiance affichée ne peut pas dépasser celle de la génération (requête de secours = plafonnée).
             confidence: Math.min(executed.data.confidence ?? 1, generated.data.confidence ?? 1),
             answerSource: generated.data.answerSource,

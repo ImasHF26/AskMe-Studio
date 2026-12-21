@@ -21,7 +21,7 @@
         <UiCol cols="12" md="6">
           <UiSelect
             v-model="chartType"
-            :items="chartTypeItems"
+            :items="chartTypes"
             label="Chart Type"
             variant="outlined"
             density="comfortable"
@@ -118,6 +118,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import { chartTypes } from '../../lib/chart';
 import type { DashboardChartType, DashboardWidget, DashboardWidgetType } from '../../types';
 
 const props = defineProps<{
@@ -161,13 +162,6 @@ const widgetTypeItems = [
   { title: 'Table', value: 'table' },
   { title: 'KPI', value: 'kpi' },
   { title: 'Text', value: 'text' }
-];
-
-const chartTypeItems = [
-  { title: 'Table', value: 'table' },
-  { title: 'Bar', value: 'bar' },
-  { title: 'Pie', value: 'pie' },
-  { title: 'Line', value: 'line' }
 ];
 
 const kpiColorItems = [

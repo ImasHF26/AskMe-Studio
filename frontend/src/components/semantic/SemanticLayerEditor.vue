@@ -902,7 +902,7 @@ const useAI = ref(true);
 const overwriteExisting = ref(false);
 const sampleSize = ref(100);
 const semanticLanguage = ref<SemanticLayerLanguage>('fr');
-const businessSector = ref<SemanticBusinessSector>('sales_distribution');
+const businessSector = ref<SemanticBusinessSector>('general');
 const llmProvider = ref<string>('auto');
 const activeProgressStep = ref(0);
 const progressTimer = ref<number | undefined>();
@@ -971,6 +971,7 @@ const semanticLanguageOptions = [
 ];
 
 const businessSectorOptions = [
+  { title: 'Général / tout domaine', value: 'general' },
   { title: 'Ventes / Commerce / Distribution', value: 'sales_distribution' },
   { title: 'Finance / Comptabilité / Contrôle de gestion', value: 'finance_accounting' },
   { title: 'Ressources humaines', value: 'human_resources' },

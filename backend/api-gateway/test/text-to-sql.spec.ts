@@ -404,23 +404,6 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     expect(intent.entity).toBe('client');
   });
 
-  it('recommends pie for a requested donut or composition breakdown', () => {
-    const inferChartType = (generator as any).inferChartTypeFromSignals.bind(generator);
-    const data = {
-      intent: 'breakdown',
-      hasDimension: true,
-      columns: ['produit', 'chiffre_affaires'],
-      rows: [
-        { produit: 'A', chiffre_affaires: 60 },
-        { produit: 'B', chiffre_affaires: 40 }
-      ]
-    };
-
-    expect(inferChartType({ ...data, question: 'Montre les ventes par produit en donut' })).toBe('pie');
-    expect(inferChartType({ ...data, question: 'Montre la répartition des ventes par produit' })).toBe('pie');
-    expect(inferChartType({ ...data, question: 'Compare les ventes par catégorie' })).toBe('bar');
-  });
-
   it('does not treat product sales distributions as record-list requests', () => {
     expect((generator as any).isListRecordsQuestion('donne moi distribution des ventes par produits et par annee')).toBe(false);
     expect((generator as any).isListRecordsQuestion('donne moi la liste des produits')).toBe(true);
@@ -810,6 +793,16 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
   });
 
   it('should reject out of scope / creative requests gracefully', async () => {
+    datasourceManager.inMemoryDatasources.push({
+      id: 'ds_dw_eval',
+      name: 'Data Warehouse',
+      type: 'postgresql',
+      userId: mockUser.id,
+      encryptedCredentials: '',
+      connectionConfig: {},
+      createdAt: new Date().toISOString()
+    });
+    semanticModeling.inMemorySemantic[`${mockUser.id}::ds_dw_eval`] = sampleSemanticLayer;
     const result = await generator.generateQuery(
       mockUser,
       'Raconte-moi une blague sur les bases de données',
@@ -959,6 +952,7 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
     const candidateSpy = jest
       .spyOn(generator as any, 'requestLlmSqlCandidate')
       .mockResolvedValue({ ...base, sql: 'SELECT SUM(montant_total) AS total FROM f_ventes LIMIT 1' });
+    const journal = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     jest.spyOn(queryExecution, 'supports').mockReturnValue(true);
     jest
       .spyOn(queryExecution, 'dryRun')
@@ -971,9 +965,12 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
       });
       expect(candidateSpy).toHaveBeenCalledTimes(2);
       expect(candidateSpy.mock.calls[1][5]).toEqual(expect.objectContaining({ error: 'colonne absente' }));
-      expect(result.warnings.join(' ')).toContain('refusé par la base');
+      // L'échec surmonté va au journal ; l'utilisateur ne voit que le résultat.
+      expect(journal.mock.calls.flat().join(' ')).toContain('refusé par la base');
+      expect(result.warnings.join(' ')).not.toContain('refusé par la base');
       expect(result.plan).toBeDefined();
     } finally {
+      journal.mockRestore();
       if (previousRepairs === undefined) delete process.env.TEXT_TO_SQL_MAX_REPAIRS;
       else process.env.TEXT_TO_SQL_MAX_REPAIRS = previousRepairs;
     }

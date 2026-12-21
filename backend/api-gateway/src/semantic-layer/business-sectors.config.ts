@@ -19,6 +19,13 @@ export interface BusinessSectorProfile {
 }
 
 export const BUSINESS_SECTOR_PROFILES: Record<SemanticBusinessSector, BusinessSectorProfile> = {
+  general: {
+    code: 'general',
+    label: 'Général / tout domaine',
+    description: 'Domaine non précisé : à déduire des noms de tables et de colonnes, sans supposer une activité particulière.',
+    metricAliases: [],
+    synonyms: {}
+  },
   sales_distribution: {
     code: 'sales_distribution',
     label: 'Ventes / Commerce / Distribution',

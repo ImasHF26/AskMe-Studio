@@ -44,6 +44,10 @@ export interface SqlQueryPlanReference {
 
 const SQL_KEYWORDS_BEFORE_PAREN = new Set(['and', 'or', 'not', 'in', 'on', 'when', 'then', 'else', 'as']);
 
+const SQL_KEYWORDS_AFTER_TABLE = new Set([
+  'on', 'using', 'join', 'inner', 'left', 'right', 'full', 'cross', 'outer', 'natural', 'where', 'group', 'order', 'having', 'limit', 'offset', 'union', 'fetch'
+]);
+
 @Injectable()
 export class SqlSecurityGuardService {
   failedValidation(reason: string): SqlValidationResult {
@@ -87,6 +91,8 @@ export class SqlSecurityGuardService {
     if (ast.hasSubquery) return fail('Subqueries are not allowed in generated analytics SQL.');
     if (ast.hasSelectStar) return fail('SELECT * is not allowed; generated SQL must list explicit semantic columns.');
 
+    if (this.hasCommaJoin(sql)) return fail('Comma joins are not allowed; use JOIN … ON.');
+
     const referencedTables = ast.referencedTables;
     if (!referencedTables.length) return fail('SQL must reference one semantic table.');
 
@@ -121,7 +127,12 @@ export class SqlSecurityGuardService {
         allowedIdentifiers.add(this.toSqlAlias(column.businessName || column.technicalName));
       }
     }
-    for (const alias of this.extractSqlAliases(sql)) allowedIdentifiers.add(this.toSqlAlias(alias));
+    // Alias déclarés par la requête elle-même : colonnes (« AS total ») et tables (« FROM ventes v »).
+    for (const alias of this.extractSqlAliases(sql)) {
+      allowedIdentifiers.add(this.toSqlAlias(alias));
+      allowedIdentifiers.add(alias);
+    }
+    for (const alias of this.extractTableAliases(sql)) allowedIdentifiers.add(alias);
 
     const sqlIdentifiers = ast.identifiers.filter(
       (identifier) =>
@@ -165,7 +176,29 @@ export class SqlSecurityGuardService {
           'null',
           'having',
           'join',
+          'inner',
+          'left',
+          'right',
+          'full',
+          'outer',
+          'cross',
+          'using',
           'on',
+          'nulls',
+          'first',
+          'last',
+          'true',
+          'false',
+          'date',
+          'timestamp',
+          'text',
+          'varchar',
+          'double',
+          'precision',
+          'real',
+          'bigint',
+          'week',
+          'day',
           'limit',
           'date_trunc',
           'extract',
@@ -251,9 +284,35 @@ export class SqlSecurityGuardService {
   }
 
   extractSqlAliases(sql: string): string[] {
-    return Array.from(sql.matchAll(/\bas\s+(?:"([^"]+)"|([a-zA-Z_][a-zA-Z0-9_]*))/gi))
+    return Array.from(sql.matchAll(/\bas\s+(?:"([^"]+)"|([\p{L}_][\p{L}\p{N}_]*))/giu))
       .map((match) => match[1] || match[2] || '')
       .filter(Boolean);
+  }
+
+  /** Lit chaînes et noms entre guillemets ensemble : l'apostrophe de « "Tranche d'âge" » n'ouvre pas une chaîne. */
+  private withoutStringLiterals(sql: string): string {
+    return sql.replace(/'(?:[^']|'')*'|"[^"]*"/g, (token) => (token[0] === "'" ? ' ' : token));
+  }
+
+  /** « FROM a, b » : la seconde table échappe à extractReferencedSqlTables, et un alias pourrait la masquer. */
+  private hasCommaJoin(sql: string): boolean {
+    let text = this.withoutStringLiterals(sql).replace(/"[^"]*"/g, 'x');
+    for (let previous = ''; previous !== text; ) {
+      previous = text;
+      text = text.replace(/\([^()]*\)/g, ' ');
+    }
+    const from = text.match(/\bfrom\b([\s\S]*?)(?:\bwhere\b|\bgroup\s+by\b|\bhaving\b|\border\s+by\b|\blimit\b|;|$)/i)?.[1] || '';
+    return from.includes(',');
+  }
+
+  extractTableAliases(sql: string): string[] {
+    return Array.from(
+      sql.matchAll(
+        /\b(?:from|join)\s+(?:"[^"]+"|[a-zA-Z_]\w*)(?:\s*\.\s*(?:"[^"]+"|[a-zA-Z_]\w*))?\s+(?:as\s+)?(?:"([^"]+)"|([a-zA-Z_]\w*))/gi
+      )
+    )
+      .map((match) => match[1] || match[2])
+      .filter((name) => !SQL_KEYWORDS_AFTER_TABLE.has(name.toLowerCase()));
   }
 
   normalizeSqlReference(value: string): string {
@@ -304,8 +363,9 @@ export class SqlSecurityGuardService {
   }
 
   extractSqlIdentifiers(sql: string): string[] {
-    const withoutStrings = sql.replace(/'[^']*'/g, ' ');
-    return Array.from(withoutStrings.matchAll(/"?([a-zA-Z_][a-zA-Z0-9_]*)"?/g)).map((match) => match[1]);
+    const withoutStrings = this.withoutStringLiterals(sql);
+    // Un nom entre guillemets compte en entier (« "Durée de séjour" ») ; les lettres accentuées sont des lettres.
+    return Array.from(withoutStrings.matchAll(/"([^"]+)"|([\p{L}_][\p{L}\p{N}_]*)/gu)).map((match) => match[1] || match[2]);
   }
 
   private unqualifyName(name: string): string {

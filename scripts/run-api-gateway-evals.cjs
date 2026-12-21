@@ -8,6 +8,7 @@ const { ConversationContextResolver } = require(path.join(
   root,
   'backend/api-gateway/dist/conversation/conversation-context-resolver.service.js'
 ));
+const { recommendChart } = require(path.join(root, 'backend/api-gateway/dist/copilot/chart-advisor.js'));
 const { sqlTables, hitTables, recallPrecision } = require('./eval-report.cjs');
 const evals = JSON.parse(fs.readFileSync(path.join(root, 'evals/api-gateway-semantic.json'), 'utf8'));
 
@@ -982,7 +983,8 @@ async function run() {
         const proposal = service.buildHeuristicSemanticProposal(
           datasourceId,
           item.metadata || defaultMetadata,
-          item.semanticLanguage
+          item.semanticLanguage,
+          item.businessSector
         );
         assert.strictEqual(
           proposal.tables[0].technicalName,
@@ -1097,7 +1099,7 @@ async function run() {
       }
 
       if (item.structuralChartOnly) {
-        const chartType = service.structuralResultChartType(item.columns, item.rows);
+        const chartType = recommendChart(item.question || '', item.columns, item.rows).type;
         assert.strictEqual(
           chartType || null,
           item.expectedChartType || null,

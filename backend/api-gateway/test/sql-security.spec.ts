@@ -62,6 +62,34 @@ describe('SQL Security & Semantic AST Guard (validateSemanticSql)', () => {
     }
   });
 
+  it('accepte les alias de table et INNER / LEFT JOIN, pas un préfixe non déclaré', () => {
+    const sql = (prefix: string) =>
+      `SELECT t.store_id, SUM(${prefix}.amount) AS total FROM public.fact_sales t INNER JOIN public.fact_sales AS u ON t.id = u.id LEFT JOIN fact_sales v ON v.id = t.id GROUP BY t.store_id LIMIT 10`;
+    expect(validate(sql('u'))).toMatchObject({ ok: true });
+    expect(validate(sql('zz')).reason).toContain('zz');
+    expect(validate('SELECT t.amount FROM table_secrete t LIMIT 10').ok).toBe(false);
+  });
+
+  it('accepte des alias accentués ou en plusieurs mots', () => {
+    for (const alias of ['"département"', '"Chiffre d’affaires"', 'année']) {
+      expect(validate(`SELECT store_id AS ${alias}, SUM(amount) AS total FROM public.fact_sales GROUP BY store_id ORDER BY ${alias} LIMIT 10`)).toMatchObject({ ok: true });
+    }
+    expect(validate('SELECT "colonne cachée" FROM public.fact_sales LIMIT 10').ok).toBe(false);
+  });
+
+  it('accepte un alias avec apostrophe, sans masquer une jointure à virgule', () => {
+    expect(validate('SELECT SUM(amount) AS "Chiffre d\'affaires" FROM public.fact_sales LIMIT 10').ok).toBe(true);
+    const hidden = validate('SELECT amount AS "d\'a" FROM public.fact_sales x, pg_shadow WHERE amount = \'1\' LIMIT 10');
+    expect(hidden.reason).toContain('Comma joins');
+  });
+
+  it('un alias ne sert pas à lire une table système par une jointure à virgule', () => {
+    for (const from of ['public.fact_sales pg_shadow, pg_shadow', 'public.fact_sales AS t, pg_shadow', 'public.fact_sales t JOIN public.fact_sales pg_shadow ON t.id = pg_shadow.id, pg_shadow']) {
+      expect(validate(`SELECT amount AS pg_shadow FROM ${from} LIMIT 10`).ok).toBe(false);
+    }
+    expect(validate('SELECT EXTRACT(YEAR FROM created_at) AS annee, COALESCE(store_id, 0) AS magasin FROM public.fact_sales LIMIT 10').ok).toBe(true);
+  });
+
   it('refuse toujours une fonction inconnue, même après AND', () => {
     const result = validate('SELECT store_id, SUM(amount) AS revenue FROM public.fact_sales WHERE amount > 0 AND pg_sleep(5) IS NULL GROUP BY store_id LIMIT 100');
     expect(result.ok).toBe(false);

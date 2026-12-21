@@ -54,6 +54,13 @@ export interface LlmChatOptions {
   frequencyPenalty?: number;
   presencePenalty?: number;
   jsonMode?: boolean;
+  /** Délai minimal pour cet appel (réponses longues) ; celui du fournisseur s'applique s'il est supérieur. */
+  timeoutMs?: number;
+}
+
+/** JSON d'un modèle, avec ou sans bloc Markdown ; lève une erreur si la réponse est tronquée. */
+export function parseModelJson(content: string): Record<string, unknown> {
+  return JSON.parse(content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')) as Record<string, unknown>;
 }
 
 export interface LlmChatResult {
@@ -119,6 +126,10 @@ class LlmHttpError extends Error {
 }
 
 const DEFAULT_COOLDOWN_MS = 30_000;
+/** Clé refusée ou crédit épuisé : inutile de réessayer à chaque question. */
+const ACCOUNT_COOLDOWN_MS = 10 * 60_000;
+/** Réglages qu'un modèle peut refuser (400) : retirés, puis l'appel est refait. */
+const OPTIONAL_PARAMETERS = ['frequency_penalty', 'presence_penalty', 'top_p', 'temperature', 'stop', 'response_format', 'max_tokens'];
 const MAX_COOLDOWN_MS = 10 * 60_000;
 
 @Injectable()
@@ -128,6 +139,7 @@ export class LlmRegistryService implements OnApplicationBootstrap {
   private models: LlmModel[] = [];
   private readonly cooldownUntil = new Map<string, number>();
   private readonly lastError = new Map<string, string>();
+  private readonly refusedParameters = new Map<string, Set<string>>();
   private loaded = false;
 
   constructor(
@@ -425,7 +437,8 @@ export class LlmRegistryService implements OnApplicationBootstrap {
   // ─── Appels ─────────────────────────────────────────────────────────────────
 
   async chat(candidate: LlmCandidate, options: LlmChatOptions): Promise<LlmChatResult> {
-    const { provider, model } = candidate;
+    const { model } = candidate;
+    const provider = { ...candidate.provider, timeoutMs: Math.max(candidate.provider.timeoutMs, options.timeoutMs || 0) };
     const startedAt = Date.now();
     try {
       const result =
@@ -438,10 +451,17 @@ export class LlmRegistryService implements OnApplicationBootstrap {
     }
   }
 
-  /** Vecteurs d'embedding avec le modèle par défaut ; `null` si aucun modèle d'embedding n'est disponible. */
-  async embed(texts: string[]): Promise<LlmEmbeddingResult | null> {
+  /** Modèle d'embedding de référence, même s'il est en pause : il fixe l'espace vectoriel de l'index. */
+  async embeddingModelId(): Promise<string | undefined> {
+    const candidates = await this.candidates('embedding');
+    return (candidates.find((item) => item.model.defaultFor.includes('embedding')) || candidates[0])?.model.id;
+  }
+
+  /** Vecteurs d'embedding avec le modèle demandé, sinon le premier disponible ; `null` si aucun ne répond. */
+  async embed(texts: string[], modelId?: string): Promise<LlmEmbeddingResult | null> {
     if (!texts.length) return null;
     for (const candidate of await this.candidates('embedding')) {
+      if (modelId && candidate.model.id !== modelId) continue;
       if (this.isCoolingDown(candidate.provider.id)) continue;
       try {
         const vectors =
@@ -474,29 +494,50 @@ export class LlmRegistryService implements OnApplicationBootstrap {
       headers['HTTP-Referer'] = process.env.OPENROUTER_HTTP_REFERER || 'http://localhost:5173';
       headers['X-Title'] = process.env.APP_TITLE || 'AskMe Studio';
     }
-    const body = await this.requestJson<{
-      model?: string;
-      choices?: Array<{ message?: { content?: string } }>;
-      usage?: OpenAiUsage;
-      x_groq?: { usage?: OpenAiUsage };
-    }>(provider, `${trimSlash(provider.baseUrl)}/chat/completions`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
+    const modelKey = LlmRegistryService.modelId(provider.id, model);
+    const send = () => {
+      const payload: Record<string, unknown> = {
         model,
         temperature: options.temperature,
         top_p: options.topP,
         max_tokens: options.maxTokens,
         stop: options.stop?.length ? options.stop : undefined,
-        frequency_penalty: options.frequencyPenalty,
-        presence_penalty: options.presencePenalty,
+        // 0 = valeur par défaut : omise, car certains fournisseurs (Gemini) refusent le champ lui-même.
+        frequency_penalty: options.frequencyPenalty || undefined,
+        presence_penalty: options.presencePenalty || undefined,
         response_format: options.jsonMode ? { type: 'json_object' } : undefined,
         messages: [
           { role: 'system', content: options.system },
           { role: 'user', content: options.user }
         ]
-      })
-    });
+      };
+      for (const name of this.refusedParameters.get(modelKey) || []) {
+        // Les modèles de raisonnement OpenAI remplacent max_tokens par max_completion_tokens.
+        if (name === 'max_tokens') payload.max_completion_tokens = payload.max_tokens;
+        delete payload[name];
+      }
+      return this.requestJson<{
+        model?: string;
+        choices?: Array<{ message?: { content?: string } }>;
+        usage?: OpenAiUsage;
+        x_groq?: { usage?: OpenAiUsage };
+      }>(provider, `${trimSlash(provider.baseUrl)}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(payload) });
+    };
+    let body: Awaited<ReturnType<typeof send>>;
+    for (;;) {
+      try {
+        body = await send();
+        break;
+      } catch (error) {
+        const known = this.refusedParameters.get(modelKey) || new Set<string>();
+        const refused =
+          error instanceof LlmHttpError && error.status === 400
+            ? OPTIONAL_PARAMETERS.find((name) => !known.has(name) && new RegExp(`\\b${name}\\b`).test(error.message))
+            : undefined;
+        if (!refused) throw error;
+        this.refusedParameters.set(modelKey, known.add(refused));
+      }
+    }
     // Groq renvoie parfois l'usage seulement dans x_groq.usage
     const usage = [body.usage, body.x_groq?.usage].find((item) => item && Object.keys(item).length);
     return {
@@ -610,7 +651,11 @@ export class LlmRegistryService implements OnApplicationBootstrap {
    */
   private async requestJson<T>(provider: LlmProvider, url: string, init: RequestInit): Promise<T> {
     const send = () => fetch(url, { ...init, signal: AbortSignal.timeout(provider.timeoutMs) });
-    let response = await send();
+    // Coupure réseau brève (« fetch failed ») : un second essai évite de mettre le fournisseur en pause. Un délai dépassé n'est pas rejoué.
+    let response = await send().catch((error) => {
+      if (error instanceof TypeError) return send();
+      throw error;
+    });
     if (response.status === 429) {
       const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'));
       if ((retryAfterMs ?? 2000) <= Number(process.env.LLM_RATE_LIMIT_MAX_WAIT_MS || 8000)) {
@@ -619,7 +664,7 @@ export class LlmRegistryService implements OnApplicationBootstrap {
       }
     }
     if (!response.ok) {
-      const details = (await response.text().catch(() => '')).slice(0, 200);
+      const details = errorDetails(await response.text().catch(() => ''));
       throw new LlmHttpError(
         `${provider.name} a répondu HTTP ${response.status}${details ? ` : ${details}` : ''}`,
         response.status,
@@ -640,13 +685,18 @@ export class LlmRegistryService implements OnApplicationBootstrap {
     this.lastError.delete(providerId);
   }
 
-  /** Quota (429), erreur serveur ou réseau : pause du fournisseur. Une erreur 4xx (requête invalide) ne le pénalise pas. */
+  /** Quota (429), compte (401-403), erreur serveur ou réseau : pause du fournisseur. Une requête invalide ne le pénalise pas. */
   private markFailure(providerId: string, error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     this.lastError.set(providerId, message);
     const status = error instanceof LlmHttpError ? error.status : 0;
-    if (status && status < 500 && status !== 429 && status !== 408) return;
-    const pause = error instanceof LlmHttpError && error.retryAfterMs ? error.retryAfterMs : DEFAULT_COOLDOWN_MS;
+    const account = [401, 402, 403].includes(status);
+    if (status && status < 500 && status !== 429 && status !== 408 && !account) return;
+    const pause = account
+      ? ACCOUNT_COOLDOWN_MS
+      : error instanceof LlmHttpError && error.retryAfterMs
+        ? error.retryAfterMs
+        : DEFAULT_COOLDOWN_MS;
     this.cooldownUntil.set(providerId, Date.now() + Math.min(pause, MAX_COOLDOWN_MS));
   }
 
@@ -863,6 +913,21 @@ export class LlmRegistryService implements OnApplicationBootstrap {
       lastError: this.lastError.get(provider.id) || null
     };
   }
+}
+
+/** Message utile d'une erreur JSON ({ error: { message } }, { error }, ou tableau comme Gemini), sinon le texte brut. */
+function errorDetails(text: string): string {
+  let message: unknown;
+  try {
+    const body = JSON.parse(text);
+    const error = (Array.isArray(body) ? body[0] : body)?.error;
+    message = typeof error === 'string' ? error : error?.message;
+  } catch {
+    // réponse non JSON : texte brut
+  }
+  return String(message || text)
+    .replace(/ in organization `[^`]*`/, '') // identifiant de compte : inutile à l'écran
+    .replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
 function trimSlash(url: string) {

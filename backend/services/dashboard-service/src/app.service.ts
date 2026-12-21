@@ -2,7 +2,10 @@ import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from
 import { Pool } from 'pg';
 
 type WidgetType = 'kpi' | 'chart' | 'table' | 'text';
-type ChartType = 'line' | 'bar' | 'pie' | 'table';
+const CHART_TYPES = [
+  'line', 'area', 'bar', 'grouped_bar', 'stacked_bar', 'stacked_bar_100', 'pie', 'scatter', 'heatmap', 'kpi', 'table'
+] as const;
+export type ChartType = (typeof CHART_TYPES)[number];
 
 interface WidgetPosition {
   x: number;
@@ -649,8 +652,7 @@ export class AppService implements OnModuleInit {
   }
 
   private normalizeChartType(value?: string): ChartType {
-    if (value === 'line' || value === 'bar' || value === 'pie' || value === 'table') return value;
-    return 'table';
+    return CHART_TYPES.find((type) => type === value) ?? 'table';
   }
 
   private normalizePosition(position?: Partial<WidgetPosition> | null): WidgetPosition {

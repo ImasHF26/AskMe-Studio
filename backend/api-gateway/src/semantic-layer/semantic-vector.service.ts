@@ -277,7 +277,8 @@ export class SemanticVectorService {
   private async searchHybrid(userId: string, datasourceId: string, question: string, limit: number): Promise<SemanticSearchHit[] | null> {
     const weight = Math.min(1, Math.max(0, semanticRetrievalConfig.denseWeight));
     if (!this.llmRegistry || weight === 0) return null;
-    const query = await this.llmRegistry.embed([question]);
+    // Une panne passagère ne doit pas réindexer toute la source avec un autre modèle : on passe alors en lexical.
+    const query = await this.llmRegistry.embed([question], await this.llmRegistry.embeddingModelId());
     if (!query) return null;
 
     // Entrées sans vecteur pour ce modèle (Ollama pas prêt à l'indexation, modèle changé) : rattrapage borné dans le temps.
@@ -346,10 +347,9 @@ export class SemanticVectorService {
       const batchSize = Math.max(1, semanticRetrievalConfig.embeddingBatchSize);
       for (let start = 0; start < pending.length; start += batchSize) {
         const batch = pending.slice(start, start + batchSize);
-        const result = await registry.embed(batch.map((row) => row.content));
+        currentModel ??= await registry.embeddingModelId();
+        const result = await registry.embed(batch.map((row) => row.content), currentModel);
         if (!result) return null;
-        currentModel ??= result.modelId;
-        if (result.modelId !== currentModel) return null; // bascule vers un autre modèle en cours de route : on n'en mélange pas deux
         await pool.query(
           `UPDATE app_semantic_search_entries AS entry
            SET dense_embedding = source.embedding::vector, dense_model = $3

@@ -52,7 +52,7 @@
         />
         <UiSelect
           v-model="chartType"
-          :items="chartTypeItems"
+          :items="chartTypes"
           label="Type de graphique"
           variant="outlined"
           density="comfortable"
@@ -61,7 +61,7 @@
 
       <div class="recommendation-strip">
         <UiChip color="primary" variant="tonal" prepend-icon="mdi-chart-areaspline" size="small">
-          Recommandé : {{ preview.executed.chartType }}
+          Recommandé : {{ chartTypeTitle(preview.executed.chartType) }}
         </UiChip>
         <UiChip color="primary" variant="tonal" prepend-icon="mdi-timer-outline" size="small">
           {{ preview.executed.executionMs }} ms
@@ -83,7 +83,7 @@
 
       <UiWindow v-model="activeTab">
         <UiWindowItem value="visual">
-          <ChartWidget :columns="preview.executed.columns" :rows="preview.executed.rows" :chart-type="chartType" />
+          <ChartWidget :columns="preview.executed.columns" :rows="preview.executed.rows" :chart-type="chartType" :reason="chartType === preview.executed.chartType ? preview.executed.chartReason : undefined" />
         </UiWindowItem>
 
         <UiWindowItem value="table">
@@ -153,6 +153,7 @@ import type {
   QueryGenerateResponse
 } from '../../types';
 import ChartWidget from './ChartWidget.vue';
+import { chartTypes, chartTypeTitle } from '../../lib/chart';
 
 interface StudioPreview {
   generated: QueryGenerateResponse;
@@ -191,13 +192,6 @@ const error = ref('');
 const configError = ref('');
 const configJson = ref('');
 const preview = ref<StudioPreview | null>(null);
-
-const chartTypeItems = [
-  { title: 'Tableau', value: 'table' },
-  { title: 'Barres', value: 'bar' },
-  { title: 'Donut / Pie', value: 'pie' },
-  { title: 'Courbe', value: 'line' }
-];
 
 const datasourceLabel = computed(() => props.datasourceLabel || 'Aucune datasource sélectionnée');
 const canGenerate = computed(() => Boolean(prompt.value.trim() && props.datasourceId && !props.disabled && !generating.value));

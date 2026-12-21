@@ -14,8 +14,10 @@ export class SemanticQueryCacheService {
     private readonly approvedQueryService: ApprovedQueryService
   ) {}
 
+  private cacheTableReady = false;
+
   private async ensureCacheTable() {
-    if (!this.database.dbReady || !this.database.pool) return;
+    if (this.cacheTableReady || !this.database.dbReady || !this.database.pool) return;
     await this.database.pool.query(`
       CREATE TABLE IF NOT EXISTS app_semantic_query_cache (
         id TEXT PRIMARY KEY,
@@ -23,13 +25,16 @@ export class SemanticQueryCacheService {
         datasource_id TEXT NOT NULL,
         question TEXT NOT NULL,
         sql TEXT NOT NULL,
-        embedding vector(1024),
+        embedding vector,
         dense_model TEXT,
         hit_count INTEGER DEFAULT 1,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
+      -- Dimension libre : elle dépend du modèle d'embedding (1024 pour bge-m3, 3072 pour Gemini).
+      ALTER TABLE app_semantic_query_cache ALTER COLUMN embedding TYPE vector;
       CREATE INDEX IF NOT EXISTS idx_semantic_query_cache_user_ds ON app_semantic_query_cache(user_id, datasource_id);
     `);
+    this.cacheTableReady = true;
   }
 
   async findSimilarCachedQuery(userId: string, datasourceId: string, question: string, threshold = 0.92): Promise<string | null> {

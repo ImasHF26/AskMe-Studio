@@ -1,3 +1,4 @@
+import type { ChartType } from '../copilot/chart-advisor';
 import { Body, Controller, Delete, Get, Headers, Param, Post, Put } from '@nestjs/common';
 import { AppService } from '../app.service';
 
@@ -27,7 +28,7 @@ interface CreateDashboardWidgetBody {
   type: 'kpi' | 'chart' | 'table' | 'text';
   position?: WidgetPositionBody;
   query?: string;
-  chartType?: 'line' | 'bar' | 'table';
+  chartType?: ChartType;
   config?: Record<string, unknown>;
 }
 
@@ -36,7 +37,7 @@ interface UpdateDashboardWidgetBody {
   type?: 'kpi' | 'chart' | 'table' | 'text';
   position?: WidgetPositionBody;
   query?: string;
-  chartType?: 'line' | 'bar' | 'table';
+  chartType?: ChartType;
   config?: Record<string, unknown>;
 }
 

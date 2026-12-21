@@ -65,6 +65,12 @@ export class AppService {
            AND table_schema NOT LIKE 'pg_%'
            AND ($1::text IS NULL OR table_schema = $1)
            AND table_type IN ('BASE TABLE', 'VIEW')
+           -- Vues créées par une extension (pg_stat_statements, pg_buffercache…) : techniques, sans intérêt d'analyse.
+           AND NOT EXISTS (
+             SELECT 1 FROM pg_catalog.pg_depend d
+             WHERE d.classid = 'pg_catalog.pg_class'::regclass AND d.deptype = 'e'
+               AND d.objid = to_regclass(format('%I.%I', table_schema, table_name))
+           )
          ORDER BY table_schema ASC, table_name ASC`,
         [activeSchema || null]
       );

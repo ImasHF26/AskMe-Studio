@@ -171,6 +171,7 @@
                 :columns="getMessageColumns(message)"
                 :rows="getMessageRows(message)"
                 :chart-type="getMessageChartType(message)"
+                :reason="getMessageResult(message)?.chartReason || message.answerInfo?.chartReason"
               />
             </div>
             <div v-if="message.answerInfo?.traceId" class="answer-feedback">
@@ -272,7 +273,7 @@
             </div>
             <div class="info-metric">
               <span>Affichage</span>
-              <strong>{{ selectedAnswerInfo.chartType || 'table' }}</strong>
+              <strong>{{ chartTypeTitle(selectedAnswerInfo.chartType) }}</strong>
             </div>
             <div class="info-metric">
               <span>Exécution</span>
@@ -461,6 +462,7 @@ import { useCopilotStore } from '../../stores/copilot.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
 import type { ChatMessage, QueryExecuteResponse, TextToSqlProvider } from '../../types';
 import ChartWidget from '../dashboard/ChartWidget.vue';
+import { chartTypeTitle, type ChartType } from '../../lib/chart';
 import AskMeChatComposer from './AskMeChatComposer.vue';
 import PipelineSteps from './PipelineSteps.vue';
 
@@ -786,7 +788,7 @@ const getMessageColumns = (message: ChatMessage) => {
 
 const getMessageChartType = (message: ChatMessage) => {
   const res = getMessageResult(message);
-  return (res?.chartType || message.answerInfo?.chartType || 'table') as 'line' | 'bar' | 'pie' | 'table';
+  return (res?.chartType || message.answerInfo?.chartType || 'table') as ChartType;
 };
 
 watch(

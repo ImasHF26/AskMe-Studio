@@ -1,0 +1,58 @@
+import { SemanticModelingService } from '../src/semantic-layer/semantic-modeling.service';
+import { SemanticVectorService } from '../src/semantic-layer/semantic-vector.service';
+import { LlmRegistryService } from '../src/llm/llm-registry.service';
+import type { DatabaseService } from '../src/common/database/database.service';
+import type { MetadataTable, SemanticBusinessSector } from '../src/semantic-layer/semantic.types';
+
+const database = { dbReady: false, pool: null, semanticVectorReady: false } as unknown as DatabaseService;
+const modeling = new SemanticModelingService(database, {} as never, new SemanticVectorService(database));
+
+const table = (name: string, columns: Record<string, string>): MetadataTable =>
+  ({
+    name, schema: 'public', tableType: 'table', rowCount: 1000, primaryKeys: [], foreignKeys: [], indexes: [], inferredTableRole: 'fact', sampleRows: [],
+    columns: Object.entries(columns).map(([column, dataType]) => ({
+      name: column, dataType, isNullable: true, isPrimaryKey: false, isForeignKey: false, indexes: [], inferredBusinessRole: 'unknown',
+      profile: { distinctCount: 400, distinctRatio: 0.4, nullRatio: 0, sampleValues: [] }
+    }))
+  }) as unknown as MetadataTable;
+const propose = (meta: MetadataTable, sector: SemanticBusinessSector = 'general') => modeling.buildHeuristicSemanticProposal('d', [meta], 'fr', sector);
+const types = (meta: MetadataTable) => Object.fromEntries(propose(meta).columns.map((c) => [c.technicalName, c.semanticType]));
+
+describe('Couche sémantique proposée, tout domaine', () => {
+  it('le chiffre d’affaires vient du montant total, jamais de la remise', () => {
+    const { kpis, columns } = propose(table('fact_sales', { discount_amount: 'numeric', total_amount: 'numeric', tax_amount: 'numeric', category: 'varchar' }), 'sales_distribution');
+    expect(kpis.filter((k) => k.name === "Chiffre d'affaires").map((k) => k.sqlFormula)).toEqual(['SUM(total_amount)']);
+    expect(columns.find((c) => c.technicalName === 'discount_amount')?.businessName).not.toBe("Chiffre d'affaires");
+    expect(kpis.some((k) => k.sqlFormula === 'SUM(discount_amount)')).toBe(true);
+  });
+
+  it('une colonne numérique est une mesure ; « price » et « service » ne sont pas des données personnelles', () => {
+    expect(types(table('admissions', { unit_price: 'numeric', profit: 'numeric', nb_lits: 'integer', duration_days: 'integer', overtime: 'numeric', nom_service: 'varchar', type_vaccin: 'varchar' }))).toEqual({
+      unit_price: 'measure', profit: 'measure', nb_lits: 'measure', duration_days: 'measure', overtime: 'measure', nom_service: 'dimension', type_vaccin: 'dimension'
+    });
+  });
+
+  it('codes, années et téléphones ne deviennent pas des mesures', () => {
+    const found = types(table('patients', { code_postal: 'integer', birth_year: 'integer', telephone: 'varchar', numero_chambre: 'integer' }));
+    expect(Object.values(found)).not.toContain('measure');
+    expect(found.birth_year).toBe('date');
+  });
+
+  it('hors commerce, un total ne s’appelle pas « Chiffre d’affaires »', () => {
+    expect(JSON.stringify(propose(table('matchs', { total_goals: 'integer', ticket_price: 'numeric' })))).not.toMatch(/chiffre d|vente/i);
+  });
+});
+
+describe('Embeddings : un seul espace vectoriel', () => {
+  it('modèle imposé indisponible : pas de bascule silencieuse vers un autre', async () => {
+    const registry = new LlmRegistryService();
+    const item = (id: string, priority: number, defaultFor: string[]) => ({ provider: { id, name: id, kind: 'openai', priority }, model: { id: `${id}::m`, model: 'm', defaultFor } });
+    jest.spyOn(registry, 'candidates').mockResolvedValue([item('secours', 1, []), item('principal', 9, ['embedding'])] as never);
+    jest.spyOn(registry as never, 'embedOpenAi' as never).mockImplementation((async (provider: { id: string }) => {
+      if (provider.id === 'principal') throw new Error('panne');
+      return [[1, 2]];
+    }) as never);
+    expect(await registry.embeddingModelId()).toBe('principal::m');
+    expect(await registry.embed(['a'], 'principal::m')).toBeNull();
+  });
+});

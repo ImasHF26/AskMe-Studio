@@ -23,8 +23,10 @@ import { ConversationContextResolver } from '../conversation/conversation-contex
 import { AIMonitoringService, type AIMonitoringEventInput } from '../monitoring/ai-monitoring.service';
 import { newId } from '../common/utils/id.utils';
 import type { StepEvent } from './pipeline/graph';
+import { recommendChart } from './chart-advisor';
+import { mentionsTime, missingDimensions, requestedDimensions, unrelatedMeasure } from './question-dimensions';
 import { runPipeline } from './pipeline/orchestrator';
-import { buildLlmPlanGraph, maxRepairsFromEnv } from './pipeline/llm-plan.graph';
+import { buildLlmPlanGraph, budgetMsFromEnv, maxRepairsFromEnv } from './pipeline/llm-plan.graph';
 import { buildGenerateGraph, initialGenerateState, type GeneratePorts } from './pipeline/generate.graph';
 import { buildExecuteGraph, initialExecuteState, type ExecutePorts } from './pipeline/execute.graph';
 import { aiGenerationConfig } from '../config/ai.config';
@@ -321,7 +323,7 @@ export class TextToSqlGeneratorService {
     retrievalHits: SemanticSearchHit[] = []
   ): IntentClassificationResult {
     const normalized = this.normalizeSearchText(question);
-    const reformulation = this.businessScopeReformulation();
+    const reformulation = this.businessScopeReformulation(layer);
     const scopeSignals = this.getQuestionScopeSignals(normalized, layer, retrievalHits);
     if (!normalized) {
       return {
@@ -364,7 +366,7 @@ export class TextToSqlGeneratorService {
       return {
         category: 'OUT_OF_SCOPE',
         reason:
-          'Je ne peux pas répondre à cette question, car elle est hors du périmètre d’AskMe Studio et n’est pas liée au Data Warehouse. Je peux uniquement analyser les données métier disponibles : ventes, clients, produits, régions, commandes, marges, dates, statuts ou délais.',
+          'Je ne peux pas répondre à cette question, car elle est hors du périmètre d’AskMe Studio et n’est pas liée aux données disponibles. Je peux uniquement analyser les données de la source sélectionnée.',
         reformulation
       };
     }
@@ -380,7 +382,7 @@ export class TextToSqlGeneratorService {
         'estime demain',
         'estimer demain'
       ]) &&
-      !this.hasAny(normalized, ['vente', 'ventes', 'sales', 'chiffre', 'affaire', 'revenue', 'commande', 'marge'])
+      !scopeSignals.hasBusinessScopeSignal
     ) {
       return {
         category: 'UNSUPPORTED_ANALYSIS',
@@ -417,7 +419,7 @@ export class TextToSqlGeneratorService {
       return {
         category: 'OUT_OF_SCOPE',
         reason:
-          'Je ne peux pas répondre à cette question, car elle est hors du périmètre d’AskMe Studio. Je peux uniquement analyser les données métier disponibles dans le Data Warehouse, comme les ventes, clients, produits, régions, commandes, marges ou délais de livraison.',
+          'Je ne peux pas répondre à cette question, car elle est hors du périmètre d’AskMe Studio. Je peux uniquement analyser les données de la source sélectionnée.',
         reformulation
       };
     }
@@ -425,9 +427,9 @@ export class TextToSqlGeneratorService {
 
     if (!scopeSignals.hasBusinessScopeSignal && !scopeSignals.hasAnalyticalSignal) {
       return {
-        category: 'OUT_OF_SCOPE',
+        category: 'INSUFFICIENT_CONTEXT',
         reason:
-          'Je ne peux pas répondre à cette question, car son lien avec les données métier disponibles n’est pas suffisamment clair. AskMe Studio répond uniquement aux questions BI liées au Data Warehouse.',
+          'Je ne peux pas répondre à cette question, car les tables ou colonnes nécessaires ne sont pas disponibles dans la couche sémantique de cette source.',
         reformulation
       };
     }
@@ -449,7 +451,7 @@ export class TextToSqlGeneratorService {
       return { ...intent, ok: false };
     }
 
-    const reformulation = intent.reformulation || this.businessScopeReformulation();
+    const reformulation = this.businessScopeReformulation(layer);
     if (!layer.tables.length) {
       return {
         ok: false,
@@ -459,6 +461,10 @@ export class TextToSqlGeneratorService {
         reformulation
       };
     }
+
+    // Le vocabulaire du domaine n'est connu qu'une fois la couche chargée : c'est ici que le hors sujet se décide.
+    const classified = this.classifyQuestionIntent(question, layer, retrievalHits);
+    if (classified.category !== 'IN_SCOPE_BI') return { ...classified, ok: false };
 
     const relevance = this.assessSemanticQuestionRelevance(question, layer, retrievalHits);
     const normalized = this.normalizeSearchText(question);
@@ -490,13 +496,26 @@ export class TextToSqlGeneratorService {
       ok: false,
       category: 'INSUFFICIENT_CONTEXT',
       reason:
-        'Je ne peux pas répondre précisément à cette question, car les tables ou colonnes nécessaires ne sont pas disponibles dans la couche sémantique actuelle. Je peux analyser les ventes, clients, produits, commandes, régions, marges, statuts ou délais si ces données existent dans le Data Warehouse.',
+        'Je ne peux pas répondre précisément à cette question, car les tables ou colonnes nécessaires ne sont pas disponibles dans la couche sémantique actuelle.',
       reformulation
     };
   }
 
-  private businessScopeReformulation() {
-    return 'Essayez par exemple : "Quel est le chiffre d’affaires par région ?", "Quelles catégories génèrent le plus de marge ?" ou "Quel est le délai moyen de livraison par statut ?".';
+  /** Exemples tirés de la couche sémantique de la source, quel que soit le métier. */
+  private businessScopeReformulation(layer?: SemanticLayerResponse) {
+    const columns = (layer?.tables || []).flatMap((table) => table.columns);
+    const measure = layer?.kpis[0]?.name || columns.find((column) => column.semanticType === 'measure')?.businessName;
+    const dimension = columns.find((column) => column.semanticType === 'dimension')?.businessName;
+    return measure && dimension
+      ? `Essayez par exemple : « ${measure} par ${dimension} ».`
+      : 'Citez une mesure et une dimension de votre source de données.';
+  }
+
+  /** Avant le chargement de la couche : seules les demandes vides ou destructives sont écartées. */
+  private classifyBeforeLayer(question: string): IntentClassificationResult {
+    const intent = this.classifyQuestionIntent(question);
+    const blocking = intent.category === 'DESTRUCTIVE_REQUEST' || !this.normalizeSearchText(question);
+    return blocking ? intent : { category: 'IN_SCOPE_BI', reason: '', reformulation: intent.reformulation };
   }
 
   private invalidGenerateQueryResult(
@@ -526,7 +545,6 @@ export class TextToSqlGeneratorService {
     layer?: SemanticLayerResponse,
     retrievalHits: SemanticSearchHit[] = []
   ) {
-    const staticBusinessDomain = this.hasAny(normalizedQuestion, this.businessDomainTerms());
     const analytical =
       this.hasGenericAnalyticsIntent(normalizedQuestion) ||
       this.hasAny(normalizedQuestion, [
@@ -568,11 +586,10 @@ export class TextToSqlGeneratorService {
     );
 
     return {
-      staticBusinessDomain,
       analytical,
       semanticMatch,
       retrievalMatch,
-      hasBusinessScopeSignal: staticBusinessDomain || semanticMatch || retrievalMatch,
+      hasBusinessScopeSignal: semanticMatch || retrievalMatch,
       hasAnalyticalSignal: analytical
     };
   }
@@ -592,106 +609,6 @@ export class TextToSqlGeneratorService {
       ].map((t) => this.normalizeSearchText(t));
       return tokens.some((token) => allTerms.some((term) => term.includes(token)));
     });
-  }
-
-  private businessDomainTerms() {
-    return [
-      'vente',
-      'ventes',
-      'sales',
-      'chiffre affaires',
-      'chiffre d affaires',
-      'ca',
-      'revenue',
-      'revenu',
-      'client',
-      'clients',
-      'customer',
-      'customers',
-      'produit',
-      'produits',
-      'product',
-      'products',
-      'commande',
-      'commandes',
-      'order',
-      'orders',
-      'region',
-      'regions',
-      'geographie',
-      'segment',
-      'segments',
-      'vendeur',
-      'vendeurs',
-      'seller',
-      'salesperson',
-      'commercial',
-      'commerciaux',
-      'categorie',
-      'categories',
-      'category',
-      'categories',
-      'marque',
-      'marques',
-      'brand',
-      'brands',
-      'date',
-      'dates',
-      'statut',
-      'statuts',
-      'status',
-      'marge',
-      'marges',
-      'margin',
-      'delai',
-      'delais',
-      'livraison',
-      'delivery',
-      'remise',
-      'discount',
-      'quantite',
-      'quantites',
-      'quantity',
-      'cout achat',
-      'cost',
-      'paiement',
-      'paiements',
-      'paiment',
-      'paiments',
-      'payment',
-      'payments',
-      'payment method',
-      'payment_method',
-      'methode',
-      'methodes',
-      'mode',
-      'modes',
-      'moyen',
-      'moyens',
-      'reglement',
-      'reglements',
-      'magasin',
-      'magasins',
-      'boutique',
-      'boutiques',
-      'store',
-      'stores',
-      'promotion',
-      'promotions',
-      'promo',
-      'employe',
-      'employes',
-      'employee',
-      'employees',
-      'canal',
-      'canaux',
-      'channel',
-      'channels',
-      'frequent',
-      'frequents',
-      'frequence',
-      'panier'
-    ];
   }
 
   private isGeneralKnowledgeOrCreativeRequest(normalizedQuestion: string) {
@@ -841,13 +758,17 @@ export class TextToSqlGeneratorService {
           state.previousContext ?? undefined,
           state.inheritedIntent
         ),
-      classify: (q) => this.classifyQuestionIntent(q),
+      classify: (q) => this.classifyBeforeLayer(q),
       getLayer: (u, datasourceId) => this.getSemanticLayer(u, datasourceId),
       search: (userId, datasourceId, q, layer) => this.searchSemanticVectorIndex(userId, datasourceId, q, layer),
       validateScope: (q, layer, hits, intent) => this.validateQuestionScope(q, layer, hits, intent),
       invalidResult: (datasourceId, scope, warnings) => this.invalidGenerateQueryResult(datasourceId, scope, warnings),
       preferBusinessPlan: (q, layer, inherited) => this.shouldPreferBusinessIntentPlan(q, layer, inherited),
-      semanticPlan: (q, layer, hits) => this.buildSemanticQueryPlan(q, layer, hits),
+      // Sans LLM, mieux vaut refuser que répondre en oubliant une dimension demandée.
+      semanticPlan: (q, layer, hits) => {
+        const plan = this.buildSemanticQueryPlan(q, layer, hits);
+        return plan && missingDimensions(q, plan.sql, layer).length ? null : plan;
+      },
       llmPlan: (q, layer, hits, provider, inherited, context) =>
         this.buildLlmSemanticQueryPlan(q, layer, hits, provider, inherited, context, onStep),
       datasourceContext: (userId, datasourceId) => this.resolveDatasourceContext(userId, datasourceId),
@@ -1031,7 +952,7 @@ export class TextToSqlGeneratorService {
           state.hits
         ),
       failedValidation: (reason) => this.failedValidation(reason),
-      classify: (q) => this.classifyQuestionIntent(q),
+      classify: (q) => this.classifyBeforeLayer(q),
       getLayer: (u, datasourceId) => this.getSemanticLayer(u, datasourceId),
       search: (userId, datasourceId, q, layer) => this.searchSemanticVectorIndex(userId, datasourceId, q, layer),
       validateScope: (q, layer, hits, intent) => this.validateQuestionScope(q, layer, hits, intent),
@@ -1048,11 +969,15 @@ export class TextToSqlGeneratorService {
         const { forecast, plan, validation, narrative } = state;
         const withForecast = Boolean(forecast?.isForecastRequested && forecast.hasSufficientHistory);
         const explanation = forecast?.isForecastRequested ? forecast.explanation : '';
+        const chart = withForecast
+          ? { type: 'bar' as const, columns: state.columns!, reason: 'Historique et prévision distingués par la couleur.' }
+          : recommendChart(state.question, state.columns!, state.rows!);
         return {
           status: 'ok',
-          columns: state.columns!,
+          columns: chart.columns,
           rows: state.rows!,
-          chartType: (withForecast ? 'bar' : undefined) || this.resolveResultChartType(state.question, state.columns!, state.rows!, plan),
+          chartType: chart.type,
+          chartReason: chart.reason,
           narrative: explanation ? (withForecast ? `${forecast!.explanation} ${narrative!.narrative}` : forecast!.explanation) : narrative!.narrative,
           executionMs: Date.now() - state.startedAt,
           confidence: plan?.confidence || 0.5,
@@ -1293,6 +1218,7 @@ export class TextToSqlGeneratorService {
         candidates: (requested) => this.llm.candidates('sql', requested),
         requestCandidate: (...args) => this.requestLlmSqlCandidate(...args),
         planFromSql: (q, sql, l, hits, candidate) => this.buildSemanticQueryPlanFromSql(q, sql, l, hits, candidate)?.plan,
+        rejectionReason: (q, sql, l) => this.sqlMismatch(q, sql, l),
         validate: (sql, l, plan) => this.validateSemanticSql(sql, l, plan),
         dryRun: async (context, sql) => (this.queryExecution.supports(context.type) ? this.queryExecution.dryRun(context, sql) : undefined)
       }, datasourceContext),
@@ -1303,6 +1229,7 @@ export class TextToSqlGeneratorService {
         requested: String(requestedProvider || process.env.TEXT_TO_SQL_PROVIDER || 'auto').trim(),
         intent: conversationIntent,
         maxRepairs: maxRepairsFromEnv(process.env.TEXT_TO_SQL_MAX_REPAIRS),
+        deadline: Date.now() + budgetMsFromEnv(process.env.TEXT_TO_SQL_BUDGET_MS),
         providerIndex: 0,
         attempt: 0,
         usage: {},
@@ -1341,16 +1268,15 @@ export class TextToSqlGeneratorService {
       'Write warnings as short, actionable explanations for a non-technical BI user. Avoid internal status codes and explain missing tables or columns in plain language.',
       'Generate one read-only PostgreSQL SELECT query grounded only in the semantic context.',
       'Use only listed technical table names, technical column names, and KPI formulas.',
-      'For requests grouped by two business dimensions, select both dimensions, group by both, and return one numeric metric so the frontend can render a multi-series chart.',
+      'The data can be about any subject (health, HR, logistics, education, finance, sport…): rely on the semantic context, never on assumptions about sales.',
+      'Every dimension named in the question must appear in both SELECT and GROUP BY. With two dimensions ("by A stacked by B"), select A first, then B, then one numeric metric, and use LIMIT 500.',
+      'Select grouping columns first and metrics last. Give every expression a short, readable alias in the language of the question.',
       'For a year-quarter-month drill hierarchy, select EXTRACT(YEAR FROM date_column) AS year, EXTRACT(QUARTER FROM date_column) AS quarter, EXTRACT(MONTH FROM date_column) AS month, and the metric; group by all three levels and order by year, quarter, month.',
       'Do not use table aliases, subqueries, comments, mutations, DDL, CTEs, or multiple statements.',
       'Never use SELECT *.',
       'Always include LIMIT between 1 and 500.',
-      'Return an analytics intent and chartType as a presentation contract for the frontend.',
-      'Choose chartType table for record lists, detailed listings, or many descriptive columns.',
-      'Choose chartType line for trends or evolution over a date/time column.',
-      'Choose chartType pie for share/proportion/part/repartition graphique questions with a dimension and one metric.',
-      'Choose chartType bar for rankings, comparisons, top values, or categorical breakdowns.',
+      'Order rankings by the metric, time series by the period.',
+      'Filter text values with ILIKE and the wording of the question, because the exact case stored in the database is unknown.',
       'For record listing requests, select the requested non-identifier columns and use LIMIT 100.',
       'If a list request does not name columns, select descriptive dimension/text columns such as name, label, email, or phone.',
       'For aggregations, prefer saved KPI formulas when relevant.',
@@ -1396,7 +1322,6 @@ export class TextToSqlGeneratorService {
           status: 'ok | cannot_answer',
           sql: 'PostgreSQL SELECT with LIMIT',
           intent: 'metric | time_series | breakdown | list_records',
-          chartType: 'line | bar | pie | table',
           confidence: '0.0 to 1.0',
           reasoning: 'short grounded explanation in French by default',
           warnings: ['short warnings in French by default']
@@ -1462,7 +1387,6 @@ export class TextToSqlGeneratorService {
         llmLatencyMs: completion.llmLatencyMs,
         sql: this.ensureSemanticSqlLimit(String(parsed.sql || '')),
         intent: this.normalizeSemanticQueryIntent(parsed.intent),
-        chartType: this.normalizeChartType(parsed.chartType),
         confidence: this.clampConfidence(Number(parsed.confidence || 0.68)),
         reasoning: String(parsed.reasoning || `Généré par ${provider}/${model} à partir du contexte sémantique.`).slice(0, 800),
         warnings: this.asStringArray(parsed.warnings)
@@ -1544,6 +1468,8 @@ export class TextToSqlGeneratorService {
         .filter(Boolean)
     );
     const scoredTables = layer.tables
+      // « pg_ » est réservé à PostgreSQL : vues techniques (pg_stat_statements…), jamais des données métier.
+      .filter((table) => !this.unqualifyName(table.technicalName).startsWith('pg_'))
       .map((table) => ({
         table,
         score:
@@ -1555,49 +1481,36 @@ export class TextToSqlGeneratorService {
           ]) + (retrievalTableNames.has(table.technicalName) ? 8 : 0)
       }))
       .sort((a, b) => b.score - a.score);
-    const asksForSalesAnalysis = this.hasAny(normalizedQuestion, [
-      'vente',
-      'vendu',
-      'sales',
-      'revenue',
-      'chiffre affaire',
-      'quantite'
-    ]);
-    const relevantFactTable = asksForSalesAnalysis
-      ? scoredTables.find((item) => item.table.tableType === 'fact')?.table
-      : undefined;
-    const businessIntent = relevantFactTable ? this.detectBusinessIntent(question, layer) : undefined;
-    const requestedDimensionSelections = relevantFactTable
-      ? (businessIntent?.groupByEntities || [])
-          .map((entity) => this.findBusinessIntentDimension(entity, relevantFactTable, layer, relationships))
-          .filter((selection): selection is BusinessIntentDimensionSelection => Boolean(selection))
-      : [];
-    const requestedDimensionTables = requestedDimensionSelections
-      .map((selection) => selection.table)
-      .filter(
-        (table, index, tables) =>
-          tables.findIndex((candidate) => candidate.technicalName === table.technicalName) === index
+    // Table de faits la plus proche de la question, tables des dimensions citées, puis meilleures correspondances.
+    const relevantFactTable = scoredTables.find((item) => item.table.tableType === 'fact')?.table;
+    const requested = requestedDimensions(question, layer);
+    const requestedColumns = new Set(requested.flatMap((item) => item.columns.map(({ column }) => column)));
+    const linked = (table: SemanticTable) =>
+      relationships.some(
+        (relationship) =>
+          relevantFactTable &&
+          [relationship.fromTableTechnicalName, relationship.toTableTechnicalName].includes(table.technicalName) &&
+          [relationship.fromTableTechnicalName, relationship.toTableTechnicalName].includes(relevantFactTable.technicalName)
       );
-    const requestedDimensionColumnNames = new Map<string, Set<string>>();
-    for (const selection of requestedDimensionSelections) {
-      const tableName = selection.table.technicalName;
-      const columnNames = requestedDimensionColumnNames.get(tableName) || new Set<string>();
-      columnNames.add(selection.labelColumn.technicalName);
-      requestedDimensionColumnNames.set(tableName, columnNames);
+    // Une dimension peut exister dans plusieurs tables : celle qui est reliée aux faits d'abord.
+    const requestedTables = requested.map(
+      (item) => (item.columns.find(({ table }) => table === relevantFactTable || linked(table)) || item.columns[0]).table
+    );
+    // Axe de temps demandé : la dimension calendrier reliée aux faits (celle qui a le plus de colonnes de date).
+    const dateColumns = (table: SemanticTable) => table.columns.filter((column) => column.semanticType === 'date' || mentionsTime(column.technicalName)).length;
+    if (mentionsTime(question)) {
+      const calendar = layer.tables
+        .filter((table) => table !== relevantFactTable && linked(table) && dateColumns(table) > 0)
+        .sort((a, b) => dateColumns(b) - dateColumns(a))[0];
+      if (calendar) requestedTables.push(calendar);
     }
-    const requestedTableCount = Number(Boolean(relevantFactTable)) + requestedDimensionTables.length;
-    const tableLimit = asksForSalesAnalysis
-      ? Math.max(3, semanticRetrievalConfig.context.maxTables, requestedTableCount)
-      : semanticRetrievalConfig.context.maxTables;
-    const selectedTables = [
-      ...(relevantFactTable ? [relevantFactTable] : []),
-      ...requestedDimensionTables,
-      ...scoredTables
-        .filter((item, index) => item.score > 0 || index < 3)
-        .map((item) => item.table)
-    ]
-      .filter((table, index, tables) => tables.findIndex((candidate) => candidate.technicalName === table.technicalName) === index)
-      .slice(0, tableLimit);
+    const selectedTables = Array.from(
+      new Set([
+        ...(relevantFactTable ? [relevantFactTable] : []),
+        ...requestedTables,
+        ...scoredTables.filter((item, index) => item.score > 0 || index < 3).map((item) => item.table)
+      ])
+    ).slice(0, Math.max(semanticRetrievalConfig.context.maxTables, new Set([relevantFactTable, ...requestedTables]).size));
     const selectedTableNames = new Set(selectedTables.map((table) => table.technicalName));
     const selectedKpis = layer.kpis
       .map((kpi) => ({
@@ -1631,7 +1544,7 @@ export class TextToSqlGeneratorService {
         description: String(table.description || '').slice(0, 120),
         tableType: table.tableType,
         columns: [
-          ...table.columns.filter((column) => requestedDimensionColumnNames.get(table.technicalName)?.has(column.technicalName)),
+          ...table.columns.filter((column) => requestedColumns.has(column)),
           ...this.rankColumnsForTextToSql(normalizedQuestion, table, retrievalHits)
         ]
           .filter(
@@ -1726,40 +1639,11 @@ export class TextToSqlGeneratorService {
     const ast = this.parseSemanticSelect(sql);
     const table = this.findSemanticTableBySqlReference(layer, ast.referencedTables[0]);
     if (!table) return undefined;
-    if (!this.sqlGroupsRequestedDimensions(question, sql, table, layer)) return undefined;
+    if (this.sqlMismatch(question, sql, layer)) return undefined;
 
     const referencedColumns = this.findReferencedSemanticColumns(sql, layer);
     const tableColumns = referencedColumns.filter((item) => item.table === table).map((item) => item.column);
     const hasAggregate = ast.functions.some((name: string) => ['sum', 'avg', 'count', 'min', 'max'].includes(name));
-    const businessIntent = this.detectBusinessIntent(question, layer);
-    if (hasAggregate && businessIntent.metric !== 'count') {
-      const expectedMeasure = this.findBusinessIntentMeasure(
-        businessIntent,
-        layer.tables.flatMap((semanticTable) => semanticTable.columns.map((column) => ({ table: semanticTable, column }))),
-        table
-      );
-      // Le contrôle ne s'applique que si l'heuristique a identifié la mesure attendue : sinon (colonnes en anglais,
-      // vocabulaire inconnu…) il rejetait tout SQL agrégé, même correct, au profit de la requête de secours.
-      if (
-        expectedMeasure &&
-        (expectedMeasure.table.technicalName !== table.technicalName ||
-          !tableColumns.some((column) => column.technicalName === expectedMeasure.column.technicalName))
-      ) {
-        return undefined;
-      }
-      // Sans mesure attendue, on refuse quand même un montant demandé mais calculé sur une quantité (SUM(quantity) ≠ CA).
-      const aggregatedMeasures = tableColumns.filter((column) => column.semanticType === 'measure');
-      const quantityLike = (column: SemanticColumn) =>
-        /(quantit|qty|nombre|count|\bnb\b|volume)/.test(this.normalizeSearchText(`${column.technicalName} ${column.businessName}`));
-      if (
-        !expectedMeasure &&
-        businessIntent.metric === 'montant_total' &&
-        aggregatedMeasures.length > 0 &&
-        aggregatedMeasures.every(quantityLike)
-      ) {
-        return undefined;
-      }
-    }
     const matchedKpi = this.findKpiReferencedBySql(sql, layer, referencedColumns);
     const measureColumn =
       tableColumns.find((column) => column.semanticType === 'measure') ||
@@ -1783,16 +1667,6 @@ export class TextToSqlGeneratorService {
         ? tableColumns.filter((column) => column.semanticType !== 'identifier').slice(0, 8)
         : undefined;
     const metricAlias = this.extractMetricAliasFromSql(sql, matchedKpi, measureColumn, intent);
-    const inferredChartType = this.inferChartTypeFromSignals({
-      question,
-      intent,
-      hasDate: Boolean(dateColumn),
-      hasDimension: Boolean(dimensionColumn)
-    });
-    const chartType =
-      this.hasExplicitPieRequest(question) && dimensionColumn
-        ? 'pie'
-        : candidate?.chartType || inferredChartType;
     const filters = this.extractSemanticFiltersFromSql(sql, table);
     const providerDetails = candidate ? ` Généré par ${candidate.provider}/${candidate.model}.` : '';
     const reasoning = candidate?.reasoning
@@ -1815,33 +1689,35 @@ export class TextToSqlGeneratorService {
         dimensionColumn,
         joinRelationship,
         dateColumn,
-        filters,
-        chartType
+        filters
       },
       warnings: []
     };
   }
 
-  private sqlGroupsRequestedDimensions(
-    question: string,
-    sql: string,
-    metricTable: SemanticTable,
-    layer: SemanticLayerResponse
-  ) {
-    const requestedEntities = this.detectRequestedDimensionEntities(this.normalizeSearchText(question));
-    if (requestedEntities.length < 2) return true;
-
-    const groupBy = sql.match(/\bgroup\s+by\b([\s\S]*?)(?:\border\s+by\b|\blimit\b|;|$)/i)?.[1]?.toLowerCase();
-    if (!groupBy) return false;
-
-    const relationships = this.inferSemanticRelationships(layer);
-    return requestedEntities.slice(0, 2).every((entity) => {
-      const dimension = this.findBusinessIntentDimension(entity, metricTable, layer, relationships);
-      if (!dimension) return false;
-      const qualifiedReference = this.quoteQualifiedColumn(dimension.table, dimension.labelColumn).toLowerCase();
-      const columnReference = this.quoteSqlIdentifier(dimension.labelColumn.technicalName).toLowerCase();
-      return groupBy.includes(qualifiedReference) || groupBy.includes(columnReference);
-    });
+  /**
+   * Pourquoi ce SQL ne répond pas à la question ; `undefined` s'il convient. Le texte est renvoyé au modèle pour
+   * correction : il doit nommer ce qui manque. Vocabulaire de la couche sémantique uniquement (question-dimensions.ts).
+   */
+  private sqlMismatch(question: string, sql: string, layer: SemanticLayerResponse): string | undefined {
+    const unknown = this.parseSemanticSelect(sql).referencedTables.filter((table) => !this.findSemanticTableBySqlReference(layer, table));
+    if (unknown.length) return `Table absente de la couche sémantique : ${unknown.join(', ')}.`;
+    const missing = missingDimensions(question, sql, layer);
+    if (missing.length) return `La question demande un découpage par ${missing.join(' et ')}, absent du SELECT et du GROUP BY.`;
+    const measure = unrelatedMeasure(question, sql, layer);
+    if (measure) return `La question porte sur « ${measure} », mais le SQL agrège une autre mesure.`;
+    // Un montant ne se calcule pas sur une quantité, quel que soit le domaine.
+    const asksMoney = /\b(montant|chiffre d affaires|revenu|revenus|cout|budget|depenses?)\b/.test(this.normalizeSearchText(question));
+    // « quantité × prix » est un montant, même si le prix n'est pas déclaré comme mesure.
+    const measures = this.findReferencedSemanticColumns(sql, layer).filter(
+      (item) => item.column.semanticType === 'measure' || /(prix|price|tarif|cout|cost|montant|amount)/i.test(item.column.technicalName)
+    );
+    const quantityLike = (column: SemanticColumn) =>
+      /(quantit|qty|nombre|count|\bnb\b|volume)/.test(this.normalizeSearchText(`${column.technicalName} ${column.businessName}`));
+    if (asksMoney && measures.length && measures.every((item) => quantityLike(item.column))) {
+      return 'La question demande un montant, mais le SQL additionne une quantité.';
+    }
+    return undefined;
   }
 
   private findSemanticTableBySqlReference(layer: SemanticLayerResponse, reference: string | undefined) {
@@ -1966,174 +1842,6 @@ export class TextToSqlGeneratorService {
       return normalized as SemanticQueryPlan['intent'];
     }
     return undefined;
-  }
-
-  private normalizeChartType(value: unknown): ExecuteQueryResult['chartType'] | undefined {
-    const normalized = String(value || '').toLowerCase().trim();
-    if (normalized === 'line' || normalized === 'bar' || normalized === 'pie' || normalized === 'donut' || normalized === 'table') {
-      return normalized === 'donut' ? 'pie' : normalized;
-    }
-    return undefined;
-  }
-
-  private inferChartTypeFromSignals(input: {
-    question?: string;
-    intent?: SemanticQueryPlan['intent'];
-    hasDate?: boolean;
-    hasDimension?: boolean;
-    columns?: string[];
-    rows?: Array<Record<string, string | number | null>>;
-  }): ExecuteQueryResult['chartType'] {
-    const normalized = this.normalizeSearchText(input.question || '');
-    const columns = input.columns || [];
-    const rows = input.rows || [];
-    const numericColumns = columns.filter((column) =>
-      rows.some((row) => typeof row[column] === 'number' || Number.isFinite(Number(row[column])))
-    );
-    const requestsComposition = this.hasAny(normalized, [
-      'repartition',
-      'ventilation',
-      'proportion',
-      'part de',
-      'part du',
-      'share',
-      'pourcentage',
-      'percentage',
-      'contribution'
-    ]);
-    if (
-      input.hasDimension &&
-      numericColumns.length <= 1 &&
-      (this.hasExplicitPieRequest(normalized) || (requestsComposition && input.intent !== 'time_series'))
-    ) {
-      return 'pie';
-    }
-
-    const scores: Record<ExecuteQueryResult['chartType'], number> = {
-      table: 0,
-      bar: 0,
-      line: 0,
-      pie: 0
-    };
-
-    const add = (chartType: ExecuteQueryResult['chartType'], weight: number) => {
-      scores[chartType] += weight;
-    };
-
-    const textWeight = (terms: string[]) => this.semanticTextScore(normalized, terms);
-    add('table', input.intent === 'list_records' ? 12 : 0);
-    add('table', columns.length >= 3 ? 4 : 0);
-    add('table', numericColumns.length === 0 && columns.length > 0 ? 3 : 0);
-
-    add('line', input.intent === 'time_series' ? 10 : 0);
-    add('line', input.hasDate ? 7 : 0);
-    add('line', textWeight(['evolution', 'évolution', 'trend', 'tendance', 'mensuel', 'monthly', 'par mois', 'année', 'year']) * 2);
-
-    add('pie', input.intent === 'breakdown' ? 3 : 0);
-    add('pie', input.hasDimension && numericColumns.length === 1 ? 4 : 0);
-    add(
-      'pie',
-      textWeight([
-        'repartition',
-        'répartition',
-        'repartition graphique',
-        'répartition graphique',
-        'ventilation',
-        'proportion',
-        'part',
-        'share',
-        'pourcentage',
-        'percentage',
-        'contribution'
-      ]) * 2
-    );
-
-    add('bar', input.intent === 'breakdown' ? 8 : 0);
-    add('bar', input.hasDimension ? 4 : 0);
-    add(
-      'bar',
-      textWeight(['top', 'classement', 'ranking', 'compare', 'comparaison', 'distribution', 'breakdown', 'par categorie', 'par catégorie']) * 2
-    );
-
-    return (Object.entries(scores) as Array<[ExecuteQueryResult['chartType'], number]>).sort((a, b) => b[1] - a[1])[0][0];
-  }
-
-  /**
-   * Structural result-shape classification: derives the chart from the executed
-   * SQL result itself (n dimension columns + 1 aggregate column), whatever the
-   * question wording or the planning path that produced the SQL.
-   */
-  structuralResultChartType(
-    columns: string[],
-    rows: Array<Record<string, string | number | null>>
-  ): ExecuteQueryResult['chartType'] | undefined {
-    if (!columns.length || !rows.length) return undefined;
-
-    const sample = rows.slice(0, 50);
-    const compact = (value: string) => (value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const isNumericColumn = (column: string) => {
-      let numericCount = 0;
-      let valueCount = 0;
-      for (const row of sample) {
-        const value = row[column];
-        if (value === null || value === undefined || value === '') continue;
-        valueCount += 1;
-        if (Number.isFinite(Number(value))) numericCount += 1;
-      }
-      return valueCount > 0 && numericCount === valueCount;
-    };
-    const isTemporalName = (column: string) =>
-      /(annee|year|trimestre|quarter|mois|month|semaine|week|jour|day|date|periode|period|temps|time)/.test(
-        compact(column)
-      );
-    const isIdentifierLikeName = (column: string) => /(id|sk|cle|key)$/.test(compact(column));
-
-    const numericColumns = columns.filter(isNumericColumn);
-    const valueCandidates = numericColumns.filter(
-      (column) => !isTemporalName(column) && !isIdentifierLikeName(column)
-    );
-
-    // Multiple measure-like numeric columns: not a single-aggregate shape.
-    if (valueCandidates.length > 1) return 'table';
-
-    const valueColumn = valueCandidates[0];
-    if (!valueColumn) return columns.length > 2 ? 'table' : undefined;
-
-    const dimensionColumns = columns.filter(
-      (column) =>
-        column !== valueColumn &&
-        (!numericColumns.includes(column) || isTemporalName(column) || isIdentifierLikeName(column))
-    );
-
-    if (dimensionColumns.length === 0) return undefined;
-    if (dimensionColumns.length === 1) return isTemporalName(dimensionColumns[0]) ? 'line' : 'bar';
-    if (dimensionColumns.length === 2) return dimensionColumns.some(isTemporalName) ? 'line' : 'bar';
-    return 'table';
-  }
-
-  private resolveResultChartType(
-    question: string,
-    columns: string[],
-    rows: Array<Record<string, string | number | null>>,
-    plan?: SemanticQueryPlan
-  ): ExecuteQueryResult['chartType'] {
-    const inferred = plan?.chartType || this.inferChartTypeFromSignals({ question, columns, rows });
-    if (inferred === 'pie') return 'pie';
-    const structural = this.structuralResultChartType(columns, rows);
-    return structural || inferred || 'table';
-  }
-
-  private hasExplicitPieRequest(question: string) {
-    return this.hasAny(this.normalizeSearchText(question), [
-      'camembert',
-      'donut',
-      'doughnut',
-      'pie chart',
-      'diagramme circulaire',
-      'graphique circulaire',
-      'graphique en secteurs',
-      'diagramme en secteurs'
-    ]);
   }
 
   private asStringArray(value: unknown) {
@@ -2292,8 +2000,7 @@ export class TextToSqlGeneratorService {
         table: listTable,
         metricAlias: 'records',
         metricFormula: '',
-        selectedColumns,
-        chartType: 'table'
+        selectedColumns
       };
     }
 
@@ -2463,7 +2170,6 @@ export class TextToSqlGeneratorService {
       ? ` JOIN ${this.quoteQualifiedSqlName(joinSelection.table.technicalName)} ON ${this.quoteQualifiedSqlName(metricTable.technicalName)}.${this.quoteSqlIdentifier(joinSelection.sourceColumn.technicalName)} = ${this.quoteQualifiedSqlName(joinSelection.table.technicalName)}.${this.quoteSqlIdentifier(joinSelection.targetColumn.technicalName)}`
       : '';
     let sql: string;
-    let chartType: ExecuteQueryResult['chartType'] = 'table';
     let confidence = matchedKpi || measureColumn ? 0.82 : 0.62;
 
     const isTemporalDimension = Boolean(
@@ -2493,12 +2199,6 @@ export class TextToSqlGeneratorService {
     } else {
       sql = `SELECT ${metricFormula} AS ${this.quoteSqlIdentifier(metricAlias)} FROM ${quotedTable}${joinClause}${whereClause} LIMIT 1;`;
     }
-    chartType = this.inferChartTypeFromSignals({
-      question,
-      intent: (dateColumn || isTemporalDimension) ? 'time_series' : dimensionColumn || joinedDimension ? 'breakdown' : 'metric',
-      hasDate: Boolean(dateColumn || isTemporalDimension),
-      hasDimension: Boolean(dimensionColumn || joinedDimension)
-    });
     if (filters.length) confidence += 0.04;
     if (joinedDimension) confidence += 0.04;
     if (missingTimeAxis) confidence = Math.min(confidence, 0.4);
@@ -2543,8 +2243,7 @@ export class TextToSqlGeneratorService {
       joinRelationship: joinedDimension?.relationship,
       dateColumn,
       dateGranularity,
-      filters,
-      chartType
+      filters
     };
   }
 
@@ -2841,14 +2540,22 @@ export class TextToSqlGeneratorService {
       if (!selectionsByTable.has(key)) selectionsByTable.set(key, []);
       selectionsByTable.get(key)!.push(item as { entity: string; selection: BusinessIntentDimensionSelection });
     }
+    const explicit = new Set(requestedDimensions(question, layer).flatMap((item) => item.columns.map(({ column }) => column)));
     const dimensionSelections = Array.from(selectionsByTable.values())
-      .map((group) => {
+      .flatMap((group) => {
+        // « par marque et catégorie » : deux colonnes citées de la même table restent deux dimensions.
+        const cited = group.filter(
+          (item, index) =>
+            explicit.has(item.selection.labelColumn) &&
+            group.findIndex((other) => other.selection.labelColumn === item.selection.labelColumn) === index
+        );
+        if (cited.length > 1) return cited;
         const preferred =
           group.find((item) => item.entity === 'mois') ||
           group.find((item) => item.entity === 'categorie') ||
           group.find((item) => item.entity === 'annee') ||
           group[0];
-        return preferred;
+        return [preferred];
       })
       .slice(0, 2);
     if (!dimensionSelections.length) return null;
@@ -2959,16 +2666,7 @@ export class TextToSqlGeneratorService {
       measureColumn: measureSelection.column,
       dimensionTable: dimensionSelections[0].selection!.table,
       dimensionColumn: dimensionSelections[0].selection!.labelColumn,
-      joinRelationship: dimensionSelections[0].selection!.relationship,
-      chartType:
-        multiDimensionTables
-          ? 'bar'
-          : this.inferChartTypeFromSignals({
-              question,
-              intent: isTemporalEntity ? 'time_series' : 'breakdown',
-              hasDate: isTemporalEntity,
-              hasDimension: true
-            })
+      joinRelationship: dimensionSelections[0].selection!.relationship
     };
   }
 
@@ -4042,7 +3740,7 @@ export class TextToSqlGeneratorService {
       status,
       columns,
       rows,
-      chartType: plan?.chartType || 'table',
+      chartType: 'table',
       narrative: this.buildSemanticNarrative(rows, columns, plan, reason),
       executionMs: Date.now() - startedAt,
       confidence: status === 'cannot_answer' ? 0.1 : 0.2,
@@ -4124,6 +3822,7 @@ export class TextToSqlGeneratorService {
       'Utilise uniquement les lignes, colonnes, métriques, regroupements et éléments de provenance fournis.',
       'N’invente aucune cause, aucun nombre, aucun libellé, aucune tendance, aucune recommandation et aucun contexte métier.',
       'Si les lignes sont insuffisantes, décris seulement ce qui est visible.',
+      'N’ajoute ni devise ni unité qui ne figure pas dans les données ou la question. Commence par le fait le plus important ; ne récite pas toutes les lignes.',
       'Réponds en français par défaut. Si la question demande explicitement une autre langue, utilise cette langue.',
       'Retourne un seul court paragraphe.',
       '',
@@ -4133,7 +3832,8 @@ export class TextToSqlGeneratorService {
         grouping: plan.dateColumn?.businessName || plan.dimensionColumn?.businessName || null,
         question,
         columns,
-        rows: this.maskSensitiveColumns(rows.slice(0, 10), columns, plan)
+        rowCount: rows.length,
+        rows: this.maskSensitiveColumns(rows.slice(0, 40), columns, plan)
       })
     ].join('\n');
 

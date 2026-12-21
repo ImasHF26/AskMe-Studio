@@ -1,5 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { LlmRegistryService } from '../llm/llm-registry.service';
+import { LlmRegistryService, parseModelJson } from '../llm/llm-registry.service';
 import { BUSINESS_SECTOR_PROFILES } from './business-sectors.config';
 import type { BusinessSectorProfile } from './business-sectors.config';
 import type {
@@ -71,8 +71,8 @@ export class SemanticMcpEnricherService {
     for (const candidate of await this.registry.candidates('semantic', req.provider)) {
       if (this.registry.isCoolingDown(candidate.provider.id)) continue;
       try {
-        const result = await this.registry.chat(candidate, { system: systemPrompt, user: userPrompt, temperature: 0.2, maxTokens: 2048, jsonMode: true });
-        return this.parseResponse(result.content.trim(), req, sectorProfile.label, candidate.provider.id, result.model);
+        const result = await this.registry.chat(candidate, { system: systemPrompt, user: userPrompt, temperature: 0.2, maxTokens: 8192, timeoutMs: 60_000, jsonMode: true });
+        return this.parseResponse(parseModelJson(result.content), candidate.provider.id, result.model);
       } catch (err) {
         errors.push(String(err));
       }
@@ -99,7 +99,7 @@ export class SemanticMcpEnricherService {
       'Return ONLY valid JSON matching the output schema. Do not wrap in Markdown code blocks.',
       'Be concise, precise and business-oriented. No hallucination. Base everything on the column/table names provided.',
       'For columns: suggest clear business names based on technical names and data types.',
-      'For KPIs: suggest relevant SQL aggregate formulas using the available columns.',
+      'For KPIs: sqlFormula is an aggregate expression over the available columns of one table, e.g. AVG(duration) or SUM(a) / NULLIF(SUM(b), 0). No SELECT, no FROM, no alias, no table prefix.',
       'For synonyms: suggest natural language aliases that users would type in a chatbot.',
       'For insights: provide 3-5 high-value analytical questions users should ask about this data.'
     ].join('\n');
@@ -189,21 +189,10 @@ export class SemanticMcpEnricherService {
   // ─── Response parsing ──────────────────────────────────────────────────────
 
   private parseResponse(
-    raw: string,
-    req: McpEnrichRequest,
-    sectorLabel: string,
+    parsed: Record<string, unknown>,
     provider: string,
     model: string
   ): McpEnrichmentResponse {
-    let parsed: Record<string, unknown>;
-    try {
-      // Strip markdown code fences if present
-      const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
-      parsed = JSON.parse(cleaned) as Record<string, unknown>;
-    } catch {
-      return this.heuristicFallback(req, sectorLabel, provider, 'LLM returned invalid JSON');
-    }
-
     const toStr = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
     const toArr = (v: unknown): string[] => (Array.isArray(v) ? v.map(toStr).filter(Boolean) : []);
 

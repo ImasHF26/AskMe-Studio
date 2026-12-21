@@ -70,8 +70,9 @@ export class GenerateSemanticProposalDto {
   semanticLanguage?: SemanticLayerLanguage | 'auto';
 
   @ApiPropertyOptional({
-    example: 'sales_distribution',
+    example: 'general',
     enum: [
+      'general',
       'sales_distribution',
       'finance_accounting',
       'human_resources',
@@ -87,6 +88,7 @@ export class GenerateSemanticProposalDto {
   })
   @IsOptional()
   @IsEnum([
+    'general',
     'sales_distribution',
     'finance_accounting',
     'human_resources',
@@ -169,8 +171,9 @@ export class CreateSemanticSynonymDto {
 
 export class McpEnrichRequestDto {
   @ApiPropertyOptional({
-    example: 'sales_distribution',
+    example: 'general',
     enum: [
+      'general',
       'sales_distribution', 'finance_accounting', 'human_resources',
       'logistics_supply_chain', 'manufacturing_production', 'marketing_crm',
       'healthcare', 'education_training', 'banking_insurance', 'real_estate_construction'
@@ -179,6 +182,7 @@ export class McpEnrichRequestDto {
   })
   @IsOptional()
   @IsEnum([
+    'general',
     'sales_distribution', 'finance_accounting', 'human_resources',
     'logistics_supply_chain', 'manufacturing_production', 'marketing_crm',
     'healthcare', 'education_training', 'banking_insurance', 'real_estate_construction'

@@ -1,3 +1,4 @@
+import type { ChartType } from '../lib/chart';
 import type { PipelineStep } from '../services/api/client';
 
 export type UserRole = 'Admin' | 'Analyst' | 'Viewer';
@@ -123,7 +124,9 @@ export interface QueryExecuteResponse {
   status?: 'ok' | 'cannot_answer' | 'validation_error' | 'execution_error';
   columns: string[];
   rows: Array<Record<string, string | number | null>>;
-  chartType: 'line' | 'bar' | 'pie' | 'table';
+  chartType: ChartType;
+  /** Pourquoi ce graphique : règle de lisibilité appliquée au résultat. */
+  chartReason?: string;
   visualization?: VisualizationSpec;
   contract?: QueryContractPayload;
   warningsList?: QueryContractIssue[];
@@ -170,6 +173,7 @@ export interface ChatAnswerInfo {
   sql: string;
   status?: QueryExecuteResponse['status'] | QueryGenerateResponse['status'];
   chartType?: QueryExecuteResponse['chartType'];
+  chartReason?: string;
   confidence?: number;
   reasoning?: string;
   executionMs?: number;
@@ -223,6 +227,7 @@ export type SemanticProposalSource = 'metadata' | 'heuristic' | 'ai' | 'user';
 export type SemanticKpiFormatting = 'currency' | 'number' | 'percent' | 'integer';
 export type SemanticLayerLanguage = 'en' | 'fr' | 'ar' | 'auto';
 export type SemanticBusinessSector =
+  | 'general'
   | 'sales_distribution'
   | 'finance_accounting'
   | 'human_resources'
@@ -333,7 +338,7 @@ export interface SemanticProposal {
 }
 
 export type DashboardWidgetType = 'kpi' | 'chart' | 'table' | 'text';
-export type DashboardChartType = 'line' | 'bar' | 'pie' | 'table';
+export type DashboardChartType = ChartType;
 
 export interface DashboardWidgetPosition {
   x: number;

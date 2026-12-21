@@ -30,6 +30,8 @@ export interface LlmPlanPorts {
     previousAttempt: { sql: string; error: string } | undefined
   ): Promise<LlmSqlCandidate>;
   planFromSql(question: string, sql: string, layer: SemanticLayerResponse, hits: SemanticSearchHit[], candidate: LlmSqlCandidate): SemanticQueryPlan | undefined;
+  /** Ce que le SQL refusé par planFromSql a de faux, en clair (renvoyé au modèle). */
+  rejectionReason?(question: string, sql: string, layer: SemanticLayerResponse): string | undefined;
   validate(sql: string, layer: SemanticLayerResponse, plan: SemanticQueryPlan): SqlValidationResult;
   dryRun(context: DatasourceResolvedContext, sql: string): Promise<{ ok: true } | { ok: false; error: string; sqlError: boolean } | undefined>;
 }
@@ -41,6 +43,8 @@ export interface LlmPlanState {
   requested: string;
   intent?: ConversationIntent;
   maxRepairs: number;
+  /** Heure limite (ms) : au-delà, plus aucun nouvel essai. */
+  deadline?: number;
   /** Nombre de fournisseurs ; la liste elle-même (clés d'API déchiffrées) reste hors de l'état. */
   providerCount?: number;
   providerIndex: number;
@@ -60,6 +64,12 @@ export function maxRepairsFromEnv(raw: string | undefined): number {
   return Number.isFinite(value) ? Math.max(0, Math.min(3, Math.trunc(value))) : 1;
 }
 
+/** Temps total laissé aux modèles pour une question ; un modèle lent ne doit pas bloquer la réponse. */
+export function budgetMsFromEnv(raw: string | undefined): number {
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 1000 ? value : 45_000;
+}
+
 const addTokens = (a?: number, b?: number) => (a === undefined && b === undefined ? undefined : (a || 0) + (b || 0));
 /**
  * `datasourceContext` (identifiants déchiffrés) et la liste des fournisseurs (clés d'API) restent dans la fermeture
@@ -71,11 +81,12 @@ export function buildLlmPlanGraph(ports: LlmPlanPorts, datasourceContext?: Datas
     const current = providers[state.providerIndex];
     return `${current.provider.name}/${current.model.model}`;
   };
+  const expired = (state: LlmPlanState) => state.deadline !== undefined && Date.now() > state.deadline;
   // Échec d'un essai : on corrige tant qu'il reste des essais, sinon fournisseur suivant.
   const failed = (state: LlmPlanState, previousAttempt: { sql: string; error: string }, warning: string): Partial<LlmPlanState> => ({
     previousAttempt,
     warnings: [...state.warnings, warning],
-    outcome: state.attempt < state.maxRepairs ? 'retry' : 'next',
+    outcome: state.attempt < state.maxRepairs && !expired(state) ? 'retry' : 'next',
     attempt: state.attempt + 1
   });
 
@@ -128,11 +139,10 @@ export function buildLlmPlanGraph(ports: LlmPlanPorts, datasourceContext?: Datas
         const candidate = state.candidate!;
         const plan = ports.planFromSql(state.question, candidate.sql, state.layer, state.hits, candidate);
         if (!plan) {
-          return failed(
-            state,
-            { sql: candidate.sql, error: 'Le SQL utilise des tables ou colonnes absentes du contexte sémantique fourni.' },
-            `Text-to-SQL ${label(state)} : SQL hors couche sémantique (tentative ${state.attempt + 1}).`
-          );
+          const error =
+            ports.rejectionReason?.(state.question, candidate.sql, state.layer) ||
+            'Le SQL utilise des tables ou colonnes absentes du contexte sémantique fourni.';
+          return failed(state, { sql: candidate.sql, error }, `Text-to-SQL ${label(state)}, tentative ${state.attempt + 1} : ${error}`);
         }
         const validation = ports.validate(plan.sql, state.layer, plan);
         if (!validation.ok) {
@@ -154,6 +164,9 @@ export function buildLlmPlanGraph(ports: LlmPlanPorts, datasourceContext?: Datas
             );
           }
         }
+        // Les échecs surmontés intéressent l'exploitant, pas la personne qui pose la question.
+        const overcome = state.warnings.filter((warning) => !candidate.warnings.includes(warning));
+        if (overcome.length) console.warn(`[Text-to-SQL] ${overcome.join(' | ')}`);
         return {
           outcome: 'done',
           result: {
@@ -162,7 +175,7 @@ export function buildLlmPlanGraph(ports: LlmPlanPorts, datasourceContext?: Datas
             ...state.usage,
             warnings: Array.from(
               new Set([
-                ...state.warnings,
+                ...candidate.warnings,
                 ...validation.warnings,
                 `Text-to-SQL généré par ${candidate.provider}/${candidate.model} et validé avec la couche sémantique${
                   state.attempt > 0 ? ` après ${state.attempt} correction(s)` : ''
@@ -175,7 +188,7 @@ export function buildLlmPlanGraph(ports: LlmPlanPorts, datasourceContext?: Datas
 
       next_provider: (state) => {
         const providerIndex = state.providerIndex + 1;
-        if (providerIndex < (state.providerCount ?? 0)) return { providerIndex, attempt: 0, previousAttempt: undefined };
+        if (providerIndex < (state.providerCount ?? 0) && !expired(state)) return { providerIndex, attempt: 0, previousAttempt: undefined };
         return { result: { ...state.usage, warnings: Array.from(new Set(state.warnings)) } };
       }
     },

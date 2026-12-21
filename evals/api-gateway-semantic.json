@@ -60,21 +60,21 @@
     "question": "Quelle est la météo de demain ?",
     "expectedStatus": "cannot_answer",
     "expectedSqlIncludes": [],
-    "expectedReasonIncludes": ["hors du périmètre", "ventes", "clients", "produits"]
+    "expectedReasonIncludes": ["hors du périmètre", "source sélectionnée"]
   },
   {
     "name": "out_of_scope_president_refused_before_sql",
     "question": "Qui est le président des États-Unis ?",
     "expectedStatus": "cannot_answer",
     "expectedSqlIncludes": [],
-    "expectedReasonIncludes": ["hors du périmètre", "Data Warehouse"]
+    "expectedReasonIncludes": ["hors du périmètre", "données disponibles"]
   },
   {
     "name": "out_of_scope_news_refused_before_sql",
     "question": "Donne-moi les actualités du jour.",
     "expectedStatus": "cannot_answer",
     "expectedSqlIncludes": [],
-    "expectedReasonIncludes": ["hors du périmètre", "données métier"]
+    "expectedReasonIncludes": ["hors du périmètre", "source sélectionnée"]
   },
   {
     "name": "out_of_scope_movie_refused_before_sql",
@@ -109,21 +109,21 @@
     "question": "Raconte-moi une blague.",
     "expectedStatus": "cannot_answer",
     "expectedSqlIncludes": [],
-    "expectedReasonIncludes": ["hors du périmètre", "Data Warehouse", "ventes"]
+    "expectedReasonIncludes": ["hors du périmètre", "données disponibles"]
   },
   {
     "name": "generic_explanation_refused_by_hybrid_scope",
     "question": "Explique-moi la photosynthèse.",
     "expectedStatus": "cannot_answer",
     "expectedSqlIncludes": [],
-    "expectedReasonIncludes": ["Data Warehouse", "ventes"]
+    "expectedReasonIncludes": ["données disponibles", "source sélectionnée"]
   },
   {
     "name": "generic_writing_refused_by_hybrid_scope",
     "question": "Rédige un email professionnel pour mon professeur.",
     "expectedStatus": "cannot_answer",
     "expectedSqlIncludes": [],
-    "expectedReasonIncludes": ["hors du périmètre", "Data Warehouse", "AskMe Studio"]
+    "expectedReasonIncludes": ["hors du périmètre", "données disponibles", "AskMe Studio"]
   },
   {
     "name": "business_intent_top_sold_products_uses_quantity",
@@ -203,6 +203,7 @@
   {
     "name": "semantic_layer_generation_french_labels",
     "generationLanguageOnly": true,
+    "businessSector": "sales_distribution",
     "semanticLanguage": "fr",
     "expectedTableBusinessName": "Commandes",
     "expectedKpiNameIncludes": "Chiffre d'affaires",
@@ -575,7 +576,8 @@
     "columns": ["annee", "categorie", "nombre_ventes"],
     "rows": [
       { "annee": 2023, "categorie": "Alimentaire", "nombre_ventes": 10 },
-      { "annee": 2024, "categorie": "Hygiène", "nombre_ventes": 5 }
+      { "annee": 2024, "categorie": "Hygiène", "nombre_ventes": 5 },
+      { "annee": 2025, "categorie": "Hygiène", "nombre_ventes": 6 }
     ],
     "expectedChartType": "line"
   },
@@ -587,7 +589,7 @@
       { "region": "Nord", "categorie": "Alimentaire", "nombre_ventes": 7 },
       { "region": "Sud", "categorie": "Hygiène", "nombre_ventes": 3 }
     ],
-    "expectedChartType": "bar"
+    "expectedChartType": "grouped_bar"
   },
   {
     "name": "structural_chart_single_temporal_dimension_yields_line",
@@ -595,7 +597,8 @@
     "columns": ["annee", "nombre_ventes"],
     "rows": [
       { "annee": 2022, "nombre_ventes": 1 },
-      { "annee": 2023, "nombre_ventes": 2 }
+      { "annee": 2023, "nombre_ventes": 2 },
+      { "annee": 2024, "nombre_ventes": 3 }
     ],
     "expectedChartType": "line"
   },
@@ -610,11 +613,11 @@
     "expectedChartType": "bar"
   },
   {
-    "name": "structural_chart_scalar_metric_has_no_chart",
+    "name": "structural_chart_scalar_metric_is_a_kpi",
     "structuralChartOnly": true,
     "columns": ["nombre_ventes"],
     "rows": [{ "nombre_ventes": 42 }],
-    "expectedChartType": null
+    "expectedChartType": "kpi"
   },
   {
     "name": "structural_chart_three_dimensions_fall_back_to_table",

@@ -1,3 +1,4 @@
+import type { ChartType } from './copilot/chart-advisor';
 import type { StepEvent } from './copilot/pipeline/graph';
 import {
   BadRequestException,
@@ -60,6 +61,7 @@ type SemanticProposalSource = 'metadata' | 'heuristic' | 'ai' | 'user';
 type SemanticKpiFormatting = 'currency' | 'number' | 'percent' | 'integer';
 type SemanticLayerLanguage = 'en' | 'fr' | 'ar';
 type SemanticBusinessSector =
+  | 'general'
   | 'sales_distribution'
   | 'finance_accounting'
   | 'human_resources'
@@ -71,7 +73,7 @@ type SemanticBusinessSector =
   | 'banking_insurance'
   | 'real_estate_construction';
 type DashboardWidgetType = 'kpi' | 'chart' | 'table' | 'text';
-type DashboardChartType = 'line' | 'bar' | 'pie' | 'table';
+type DashboardChartType = ChartType;
 // 'auto', 'static', nom de fournisseur ou identifiant de modèle du registre (voir LlmRegistryService)
 type TextToSqlProvider = string;
 type LlmTextToSqlProvider = string;
@@ -139,7 +141,8 @@ interface ExecuteQueryResult {
   status: 'ok' | 'cannot_answer' | 'validation_error' | 'execution_error';
   columns: string[];
   rows: Array<Record<string, string | number | null>>;
-  chartType: 'line' | 'bar' | 'pie' | 'table';
+  chartType: ChartType;
+  chartReason?: string;
   narrative: string;
   executionMs: number;
   confidence: number;
@@ -1054,13 +1057,6 @@ export class AppService {
     retrievalHits?: any
   ): any {
     return this.textToSql.buildSemanticQueryPlan(question, layer, retrievalHits);
-  }
-
-  structuralResultChartType(
-    columns: string[],
-    rows: Array<Record<string, string | number | null>>
-  ): ExecuteQueryResult['chartType'] | undefined {
-    return this.textToSql.structuralResultChartType(columns, rows);
   }
 
   semanticFallbackResult(

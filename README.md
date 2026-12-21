@@ -215,6 +215,11 @@ pnpm --filter @askme/common run test             # query-contract cases
 pnpm --filter @askme/api-gateway run test:evals  # semantic evals (prints n/N)
 ```
 
+Choosing AI models: `scripts/bench/models.bench.cjs <sql|narrative|semantic|embedding> <models|all> [out.json]` runs the
+real pipeline on four synthetic domains (retail, hospital, HR, university) with the models of the registry. Generated SQL is
+executed and its rows are compared with a reference query. It needs a throwaway PostgreSQL (`BENCH_PG_URL`); it only reads
+the application database. Two runs must not share the same `BENCH_PG_URL` database.
+
 Last verified results (14/12/2026): typecheck 0 errors; Jest 125/126 (the only failure is the semantic-evals runner); semantic evals 47/51; contract cases 15/15; end-to-end on a real PostgreSQL: security 21/21, users 17/17, dashboards 5/5, sessions 3/3, AI models 25/25 (see `scripts/e2e/README.md`). The v2.2 additions (semantic cache, MongoDB history) are not wired yet and not covered.
 The same steps run in GitHub Actions (`.github/workflows/ci.yml`).
 - Datasource connectivity test: `POST /api/v1/datasources/test`

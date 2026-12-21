@@ -14,6 +14,7 @@ export type SemanticProposalSource = 'metadata' | 'heuristic' | 'ai' | 'user';
 export type SemanticKpiFormatting = 'currency' | 'number' | 'percent' | 'integer';
 export type SemanticLayerLanguage = 'en' | 'fr' | 'ar';
 export type SemanticBusinessSector =
+  | 'general'
   | 'sales_distribution'
   | 'finance_accounting'
   | 'human_resources'
