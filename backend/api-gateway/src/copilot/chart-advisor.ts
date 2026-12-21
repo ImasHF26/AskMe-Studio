@@ -75,17 +75,41 @@ function promoteNumericKey({ time, dims, measures }: ReturnType<typeof roles>, q
 const PERCENT = /\b(taux|rate|pourcentage|pourcent|percent|pct)\b|%/;
 const TARGET = /\b(objectifs?|cible|target|goal|budget|quota|capacite|capacity)\b/;
 
-/** Même règle que l'écran (lib/chart.ts) : un pourcentage, ou une valeur et son objectif. Sans maximum connu, pas de jauge. */
-function gaugeFits(measures: string[], row: Row): boolean {
-  if (measures.length === 2) {
-    const targets = measures.filter((column) => TARGET.test(plain(column)));
-    return targets.length === 1 && Number(row[targets[0]]) > 0 && measures.every((column) => Number(row[column]) >= 0);
+const CHANGE = /\b(variations?|variances?|croissance|evolution|progression|growth)\b/;
+
+/** Même règle que l'écran (lib/chart.ts) : un pourcentage, une valeur et son objectif, ou une variation. Sans maximum connu, pas de jauge. */
+function gaugeReading(measures: string[], row: Row): { percent: number; signed: boolean } | null {
+  const named = (pattern: RegExp) => measures.filter((column) => pattern.test(plain(column)));
+  const value = (column: string) => Number(row[column]);
+  const changes = named(CHANGE);
+  if (changes.length === 1) {
+    const change = value(changes[0]);
+    const others = measures.filter((column) => column !== changes[0]).map(value);
+    if (others.length === 2) {
+      // Les deux valeurs disent si la variation est un taux (20 ou 0,2) ou un simple écart.
+      const [a, b] = others;
+      const rates = [(100 * (a - b)) / b, (100 * (b - a)) / a];
+      const percent = [100 * change, change].find((candidate) => rates.some((rate) => Math.abs(rate - candidate) <= 0.5));
+      return percent === undefined ? null : { percent, signed: true };
+    }
+    return !others.length && named(PERCENT).length && (change === 0 || Math.abs(change) > 1) ? { percent: change, signed: true } : null;
   }
-  if (measures.length !== 1) return false;
-  const value = Number(row[measures[0]]);
-  if (/\bratio\b/.test(plain(measures[0]))) return value >= 0 && value <= 1;
+  const targets = named(TARGET);
+  if (measures.length === 2 && targets.length === 1) {
+    const target = value(targets[0]);
+    const reached = value(measures.find((column) => column !== targets[0])!);
+    return target > 0 && reached >= 0 ? { percent: (100 * reached) / target, signed: false } : null;
+  }
+  const ratios = named(/\bratio\b/);
+  if (measures.length === 1 && ratios.length) {
+    const ratio = value(ratios[0]);
+    return ratio >= 0 && ratio <= 1 ? { percent: 100 * ratio, signed: false } : null;
+  }
+  const rates = named(PERCENT);
+  if (rates.length !== 1) return null;
+  const rate = value(rates[0]);
   // « taux = 0,8 » peut vouloir dire 0,8 % ou 80 % : on ne devine pas.
-  return PERCENT.test(plain(measures[0])) && (value === 0 || value > 1) && value <= 100;
+  return rate === 0 || (rate > 1 && rate <= 100) ? { percent: rate, signed: false } : null;
 }
 
 function requestedType(question: string): ChartType | undefined {
@@ -128,8 +152,8 @@ export function recommendChart(question: string, columns: string[], rows: Row[])
   const composition = /\b(repartition|ventilation|proportion|parts?|share|contribution|composition|breakdown|poids)\b/.test(q);
   const measure = measures[0];
 
-  if (asked === 'gauge' && rows.length === 1 && dims.length + Number(time.length > 0) <= 2 && gaugeFits(measures, rows[0])) {
-    return as('gauge', 'Jauge demandée : position par rapport à 100 % ou à l’objectif.');
+  if (asked === 'gauge' && rows.length === 1 && dims.length + Number(time.length > 0) <= 2 && gaugeReading(measures, rows[0])) {
+    return as('gauge', 'Jauge demandée : position par rapport à 100 %, à l’objectif ou à zéro.');
   }
   // Un radar relie toutes ses branches : aucune case ne peut manquer, et les critères partagent une échelle.
   const positive = measures.every((column) => rows.every((row) => !isEmpty(row[column]) && Number(row[column]) >= 0));

@@ -109,5 +109,8 @@ describe('Choix du graphique à partir du résultat', () => {
     expect(type('taux d’occupation en jauge', ['taux_occupation'], [{ taux_occupation: 82 }])).toBe('gauge');
     expect(type('jauge des ventes face à l’objectif', ['ventes', 'objectif'], [{ ventes: 50, objectif: 200 }])).toBe('gauge');
     expect(type('jauge des ventes', ['ventes'], [{ ventes: 50 }])).toBe('kpi');
+    const change = (variation: number) => type('variation des ventes en jauge', ['v2024', 'v2025', 'variation'], [{ v2024: 20, v2025: 24, variation }]);
+    expect([change(20), change(0.2), change(4)]).toEqual(['gauge', 'gauge', 'kpi']);
+    expect(type('variation en jauge', ['variation_pct'], [{ variation_pct: -12.5 }])).toBe('gauge');
   });
 });

@@ -77,6 +77,35 @@ const kpiText = await kpi.locator('.kpi-widget').innerText();
 check("KPI : valeur sans temps d'exécution", kpiText.includes('60') && !/\d+ ms/.test(kpiText), kpiText);
 if (process.env.SHOTS) await page.locator('.vue-grid-item', { has: kpi }).screenshot({ path: `${process.env.SHOTS}/dash-kpi.png` });
 
+// Hiérarchie année → trimestre → mois : un clic dans la courbe, ou sur le nom de la période, détaille.
+const months = [2023, 2024].flatMap((annee) => Array.from({ length: 12 }, (_, i) => ({ annee, trimestre: Math.floor(i / 3) + 1, mois: i + 1, ventes: 10 + i })));
+const drillId = (await (await page.request.post(`${BASE}/api/v1/dashboards/${dashboardId}/widgets`, {
+  headers,
+  data: { title: 'Hiérarchie', type: 'chart', chartType: 'line', position: { x: 0, y: 20, w: 12, h: 6 }, query: '', config: { datasourceId: source.id, columns: ['annee', 'trimestre', 'mois', 'ventes'], rows: months } }
+})).json()).id;
+await page.reload();
+const drill = page.locator('.studio-widget', { hasText: 'Hiérarchie temporelle' });
+await drill.locator('.apexcharts-svg').waitFor({ timeout: 15000 });
+await drill.scrollIntoViewIfNeeded();
+await page.waitForTimeout(800);
+const labels = () => drill.locator('.apexcharts-xaxis-label title').allTextContents();
+const plot = await drill.locator('.apexcharts-grid').boundingBox();
+await page.mouse.move(plot.x + plot.width * 0.9, plot.y + plot.height / 2);
+await page.mouse.move(plot.x + plot.width * 0.95, plot.y + plot.height / 2);
+await page.mouse.click(plot.x + plot.width * 0.95, plot.y + plot.height / 2);
+await page.waitForTimeout(800);
+check('hiérarchie : un clic sur une année de la courbe montre ses trimestres', (await labels()).join() === 'T1,T2,T3,T4' && (await drill.locator('.time-drill-controls').innerText()).includes('2024'), (await labels()).join());
+await drill.locator('.apexcharts-xaxis-label').nth(1).click();
+await page.waitForTimeout(800);
+check('hiérarchie : un clic sur le nom du trimestre montre ses mois', (await labels()).join() === 'Avr,Mai,Juin', (await labels()).join());
+await drill.getByRole('button', { name: 'Année', exact: true }).click();
+await page.waitForTimeout(800);
+check('hiérarchie : retour aux années', (await labels()).join() === '2023,2024', (await labels()).join());
+if (process.env.SHOTS) await drill.screenshot({ path: `${process.env.SHOTS}/dash-drill.png` });
+await page.request.delete(`${BASE}/api/v1/dashboards/${dashboardId}/widgets/${drillId}`, { headers });
+await page.reload();
+await page.locator('.apexcharts-svg').nth(samples.length - 1).waitFor({ timeout: 15000 });
+
 await page.getByTitle('Alimenter avec AskMe').first().click();
 const need = page.getByLabel('Besoin métier');
 await need.waitFor({ timeout: 5000 });

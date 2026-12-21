@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { missingDimensions, requestedDimensions, unrelatedMeasure } from '../src/copilot/question-dimensions';
+import { asksForChange, ignoredYears, missingDimensions, requestedDimensions, unrelatedMeasure } from '../src/copilot/question-dimensions';
 
 const star = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/dwh-star-layer.json'), 'utf8'));
 
@@ -69,4 +69,28 @@ describe('Dimensions demandées par la question', () => {
     expect(unrelatedMeasure('coût total par mode d’entrée', cost, hospital)).toBeUndefined();
     expect(unrelatedMeasure('activité par mode d’entrée', cost, hospital)).toBeUndefined();
   });
+});
+
+describe('Années citées dans la question', () => {
+  const sql = (axis: string, rest: string) => `SELECT ${axis}, COUNT(*) AS n FROM public.fact_sales JOIN public.dim_date ON fact_sales.date_id = dim_date.date_id ${rest} LIMIT 50`;
+  const question = 'ventes par mois en 2024';
+
+  it('refuse un SQL qui les oublie', () => {
+    expect(ignoredYears(question, 'SELECT COUNT(sale_id) AS ventes_2024 FROM public.fact_sales LIMIT 1')).toEqual(['2024']);
+    expect(ignoredYears(question, sql('public.dim_date.month AS mois', 'GROUP BY public.dim_date.month'))).toEqual(['2024']);
+    expect(ignoredYears(question, sql('EXTRACT(MONTH FROM dim_date.full_date) AS mois', 'GROUP BY 1'))).toEqual(['2024']);
+  });
+
+  it('accepte un filtre ou un regroupement par année', () => {
+    expect(ignoredYears(question, sql('month', 'WHERE year = 2024 GROUP BY month'))).toEqual([]);
+    expect(ignoredYears(question, sql('month', "WHERE full_date >= '2024-01-01' GROUP BY month"))).toEqual([]);
+    expect(ignoredYears(question, sql('dim_date.year', 'GROUP BY dim_date.year'))).toEqual([]);
+    expect(ignoredYears(question, sql("date_trunc('month', dim_date.full_date) AS periode", 'GROUP BY 1'))).toEqual([]);
+    expect(ignoredYears('ventes par mois', sql('month', 'GROUP BY month'))).toEqual([]);
+  });
+});
+
+it('un taux est demandé par « variation » ou « évolution en % », pas par « évolution » seule', () => {
+  expect(['la variance entre 2024 et 2025', 'écart de ventes entre 2024 et 2025', 'évolution des ventes en %'].every(asksForChange)).toBe(true);
+  expect(['évolution des ventes entre 2023 et 2025', 'taux de retour par ville'].some(asksForChange)).toBe(false);
 });

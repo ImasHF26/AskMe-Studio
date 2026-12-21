@@ -14,6 +14,7 @@ export interface RequestedDimension {
 const ARTICLES = new Set(['le', 'la', 'les', 'l', 'un', 'une', 'de', 'des', 'du', 'd', 'the', 'chaque', 'each']);
 // Un axe temporel s'écrit de plusieurs façons (date_trunc, extract, dimension calendrier) : il n'est pas vérifié ici.
 const TEMPORAL = /\b(an|annee|annuel|year|mois|month|mensuel|trimestre|quarter|semaine|week|jour|day|date|periode|period|temps|time)\b/;
+const YEAR = /\b(?:19|20)\d{2}\b/g; // « entre 2024 et 2025 » parle de temps sans dire « année »
 const TABLE_PREFIX = /^(dim|fact|fct|d|f|tbl|ref|referentiel)\s+/;
 const LABEL_WORDS = /\b(nom|name|libelle|label|intitule|title|titre)\b/g;
 
@@ -34,7 +35,9 @@ const withoutLabel = (value: string) => value.replace(LABEL_WORDS, ' ').replace(
 const unqualified = (name: string) => name.split('.').pop() || name;
 
 /** La question porte sur un axe de temps. */
-export const mentionsTime = (question: string) => /\b(evolution|tendance|trend|prevision|prevoir|predire|forecast)\b/.test(words(question).join(' ')) || TEMPORAL.test(words(question).join(' '));
+export const mentionsTime = (question: string) =>
+  question.search(YEAR) >= 0 ||
+  /\b(evolution|tendance|trend|prevision|prevoir|predire|forecast)\b/.test(words(question).join(' ')) || TEMPORAL.test(words(question).join(' '));
 
 function dimensionNames(layer: SemanticLayerResponse) {
   const names = new Map<string, RequestedDimension['columns']>();
@@ -97,6 +100,24 @@ export function missingDimensions(question: string, sql: string, layer: Semantic
   const groupBy = sql.match(/\bgroup\s+by\b([\s\S]*?)(?:\bhaving\b|\border\s+by\b|\blimit\b|;|$)/i)?.[1] || '';
   const used = identifiersOf(`${select} ${groupBy}`);
   return requested.filter((item) => !item.columns.some(({ column }) => used.has(column.technicalName.toLowerCase()))).map((item) => item.phrase);
+}
+
+/** Taux d'une période à l'autre. « évolution » seule demande une courbe ; « évolution en % », un taux. */
+export const asksForChange = (question: string) => {
+  const text = words(question).join(' ');
+  return /\b(variation|variance|croissance|ecart|growth)\b/.test(text) || (/\bevolution\b/.test(text) && /%|\b(pourcentage|pourcent|taux)\b/.test(`${question} ${text}`));
+};
+
+/** Années citées dans la question quand le SQL n'en filtre ni n'en regroupe aucune : il compterait toutes les périodes. */
+export function ignoredYears(question: string, sql: string): string[] {
+  const years = Array.from(new Set(question.match(YEAR) ?? []));
+  if (sql.search(YEAR) >= 0) return [];
+  // Noms de colonnes sans leur table (« dim_date.month » n'est pas une année) ni les extractions plus fines que l'année.
+  const grouped = /\bgroup\s+by\b/i.test(sql)
+    ? sql.split(/\bfrom\s+(?![^(]*\))/i)[0].concat(sql.match(/\bgroup\s+by\b[\s\S]*/i)![0])
+        .replace(/\bextract\s*\(\s*(?!year)\w+[^)]*\)/gi, ' ').replace(/(?:"[^"]+"|\w+)\s*\./g, ' ')
+    : '';
+  return /year|annee|date/.test(words(grouped).join(' ')) ? [] : years;
 }
 
 /** Mesure nommée dans la question (colonne, KPI ou synonyme) alors que le SQL n'agrège que d'autres mesures. */

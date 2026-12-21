@@ -60,4 +60,29 @@ describe('Planificateur sur un schéma en étoile (retours utilisateur)', () => 
     const withoutCalendar = { ...layer, tables: layer.tables.filter((table: any) => !table.technicalName.includes('dim_date')) };
     expect(generator.buildSemanticQueryPlan('ventes par année', withoutCalendar)).toBeNull();
   });
+
+  describe('variation entre deux années citées sans le mot « année »', () => {
+    const question = 'la variance entre le nombre de vente entre 2024 et 2025';
+    const sql =
+      'SELECT SUM(CASE WHEN public.dim_date.year = 2024 THEN 1 ELSE 0 END) AS ventes_2024, SUM(CASE WHEN public.dim_date.year = 2025 THEN 1 ELSE 0 END) AS ventes_2025, ROUND((SUM(CASE WHEN public.dim_date.year = 2025 THEN 1 ELSE 0 END) - SUM(CASE WHEN public.dim_date.year = 2024 THEN 1 ELSE 0 END)) * 100.0 / NULLIF(SUM(CASE WHEN public.dim_date.year = 2024 THEN 1 ELSE 0 END), 0), 2) AS variation_pct FROM public.fact_sales JOIN public.dim_date ON public.fact_sales.date_id = public.dim_date.date_id LIMIT 1';
+
+    it('le modèle reçoit la table calendrier', () => {
+      const tables = generator.buildTextToSqlPromptContext(question, layer, []).tables.map((table: any) => table.technicalName);
+      expect(tables).toContain('public.dim_date');
+    });
+
+    it('un SQL qui oublie les années est refusé, celui qui calcule la variation est accepté', () => {
+      const total = 'SELECT COUNT(sale_id) AS nombre_de_vente FROM public.fact_sales LIMIT 1';
+      expect(generator.sqlMismatch(question, total, layer)).toContain('2024 et 2025');
+      const result = generator.buildSemanticQueryPlanFromSql(question, sql, layer);
+      expect(guard.validateSemanticSql(result.plan.sql, layer, result.plan)).toMatchObject({ ok: true });
+      // Une prévision relit l'historique : l'année future n'a pas à figurer dans le SQL.
+      expect(generator.sqlMismatch('prédire le nombre de ventes pour 2026', total, layer)).toBeUndefined();
+    });
+
+    it('sans modèle, la requête de secours s’abstient au lieu de compter toutes les années', () => {
+      expect(generator.generatePorts().semanticPlan(question, layer, [])).toBeNull();
+      expect(generator.generatePorts().semanticPlan('nombre de ventes', layer, [])).not.toBeNull();
+    });
+  });
 });

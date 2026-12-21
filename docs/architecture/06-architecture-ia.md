@@ -35,7 +35,7 @@
 
 ## 6. Choix du graphique
 
-`copilot/chart-advisor.ts` choisit le graphique sans LLM, d'après le résultat réel (dimensions, mesures, temps, nombre de catégories), puis la question : courbe pour le temps, barres pour comparer, parts seulement pour une mesure additive et positive, carte de chaleur au-delà de 7 séries, tableau sinon. Treemap, radar, entonnoir et jauge ne sont utilisés que s'ils sont demandés et si le résultat s'y prête (la jauge exige un pourcentage ou un objectif) ; l'écran (`frontend/src/lib/chart.ts`) applique les mêmes conditions.
+`copilot/chart-advisor.ts` choisit le graphique sans LLM, d'après le résultat réel (dimensions, mesures, temps, nombre de catégories), puis la question : courbe pour le temps, barres pour comparer, parts seulement pour une mesure additive et positive, carte de chaleur au-delà de 7 séries, tableau sinon. Treemap, radar, entonnoir et jauge ne sont utilisés que s'ils sont demandés et si le résultat s'y prête (la jauge exige un pourcentage, un objectif ou une variation) ; l'écran (`frontend/src/lib/chart.ts`) applique les mêmes conditions.
 
 ## 7. En préparation
 

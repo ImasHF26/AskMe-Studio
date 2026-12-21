@@ -101,9 +101,14 @@
             d="M 14 104 A 86 86 0 0 1 186 104"
             pathLength="100"
             :stroke="mainColor"
-            :stroke-dasharray="`${Math.min(100, shaped.percent)} 200`"
+            :stroke-dasharray="gaugeArc"
           />
-          <text x="100" y="98">{{ fullNumber(shaped.percent) }} %</text>
+          <template v-if="shaped.signed">
+            <path d="M 100 8 V 28" class="gauge-zero" />
+            <text x="4" y="116" class="gauge-scale">-100 %</text>
+            <text x="196" y="116" class="gauge-scale gauge-scale-end">+100 %</text>
+          </template>
+          <text x="100" y="98">{{ shaped.signed && Number(shaped.percent) > 0 ? '+' : '' }}{{ fullNumber(shaped.percent) }} %</text>
         </svg>
         <figcaption>
           <span v-for="item in shaped.kpis" :key="item.label">{{ readable(item.label) }} : {{ fullNumber(item.value) }}</span>
@@ -114,6 +119,7 @@
         v-else
         ref="chartEl"
         class="apex-chart"
+        :class="{ 'apex-drill': hasTimeHierarchy && activeTimeLevel !== 'month' }"
         :style="{ height: `${plotHeight}px` }"
       />
     </div>
@@ -214,6 +220,14 @@ const plotHeight = computed(() => {
 
 const mainColor = computed(() => PALETTE[isDark.value ? 'dark' : 'light'][0]);
 
+/** Tiret unique le long de l'arc (0 à 100) : départ à gauche, ou au centre pour une variation. */
+const gaugeArc = computed(() => {
+  const { percent, signed } = shaped.value;
+  const length = Math.min(100, Math.abs(percent ?? 0)) / (signed ? 2 : 1);
+  const start = !signed ? 0 : (percent ?? 0) < 0 ? 50 - length : 50;
+  return `0 ${start} ${length} 200`;
+});
+
 /** Part de chaque étape par rapport à la plus grande, qui est la première sauf étapes numérotées. */
 const funnelSteps = computed(() => {
   const { kind, categories, series } = shaped.value;
@@ -294,7 +308,13 @@ const buildOptions = (): ApexOptions => {
       zoom: { enabled: false },
       animations: { enabled: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, speed: 250 },
       ...(hasTimeHierarchy.value
-        ? { events: { dataPointSelection: (_event, _chartContext, config) => drillDownTime(config.dataPointIndex) } }
+        ? {
+            // `click` et non `dataPointSelection` : ApexCharts n'émet ce dernier que sur les barres, jamais sur une courbe.
+            events: {
+              click: (_event, _chartContext, config) => drillDownTime(config?.dataPointIndex ?? -1),
+              xAxisLabelClick: (_event, _chartContext, config) => drillDownTime(config.labelIndex)
+            }
+          }
         : {})
     },
     dataLabels: { enabled: false },
@@ -669,6 +689,22 @@ onBeforeUnmount(() => {
   text-anchor: middle;
 }
 
+.gauge .gauge-zero {
+  stroke: var(--askme-ink);
+  stroke-width: 1.5;
+}
+
+.gauge .gauge-scale {
+  fill: var(--askme-muted);
+  font-size: 9px;
+  font-weight: 400;
+  text-anchor: start;
+}
+
+.gauge .gauge-scale-end {
+  text-anchor: end;
+}
+
 .gauge figcaption {
   display: flex;
   flex-wrap: wrap;
@@ -704,6 +740,10 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 0 !important;
   overflow: hidden;
+}
+
+.apex-drill {
+  cursor: pointer;
 }
 
 .table-wrap {

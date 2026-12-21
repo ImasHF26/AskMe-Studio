@@ -24,7 +24,7 @@ import { AIMonitoringService, type AIMonitoringEventInput } from '../monitoring/
 import { newId } from '../common/utils/id.utils';
 import type { StepEvent } from './pipeline/graph';
 import { recommendChart } from './chart-advisor';
-import { mentionsTime, missingDimensions, requestedDimensions, unrelatedMeasure } from './question-dimensions';
+import { asksForChange, ignoredYears, mentionsTime, missingDimensions, requestedDimensions, unrelatedMeasure } from './question-dimensions';
 import { runPipeline } from './pipeline/orchestrator';
 import { buildLlmPlanGraph, budgetMsFromEnv, maxRepairsFromEnv } from './pipeline/llm-plan.graph';
 import { buildGenerateGraph, initialGenerateState, type GeneratePorts } from './pipeline/generate.graph';
@@ -764,10 +764,10 @@ export class TextToSqlGeneratorService {
       validateScope: (q, layer, hits, intent) => this.validateQuestionScope(q, layer, hits, intent),
       invalidResult: (datasourceId, scope, warnings) => this.invalidGenerateQueryResult(datasourceId, scope, warnings),
       preferBusinessPlan: (q, layer, inherited) => this.shouldPreferBusinessIntentPlan(q, layer, inherited),
-      // Sans LLM, mieux vaut refuser que répondre en oubliant une dimension demandée.
+      // Sans LLM, mieux vaut refuser que répondre en oubliant une dimension ou une année demandée.
       semanticPlan: (q, layer, hits) => {
         const plan = this.buildSemanticQueryPlan(q, layer, hits);
-        return plan && missingDimensions(q, plan.sql, layer).length ? null : plan;
+        return plan && (missingDimensions(q, plan.sql, layer).length || this.ignoredYears(q, plan.sql).length) ? null : plan;
       },
       llmPlan: (q, layer, hits, provider, inherited, context) =>
         this.buildLlmSemanticQueryPlan(q, layer, hits, provider, inherited, context, onStep),
@@ -815,7 +815,10 @@ export class TextToSqlGeneratorService {
         }
         if (kind === 'no_plan') {
           // Couche présente mais aucune requête fiable : on l'explique au lieu d'afficher « couche introuvable ».
-          const reason = state.layer!.tables.length
+          const cited = state.effectiveQuestion.match(/\b(?:19|20)\d{2}\b/g);
+          const reason = cited && state.layer!.tables.length
+            ? `AskMe n’a pas pu construire une requête fiable qui tienne compte de ${Array.from(new Set(cited)).join(' et ')} : les modèles d’IA n’ont pas répondu ou n’ont pas trouvé de date reliée aux données. Réessayez, ou vérifiez la dimension date et ses relations dans la couche sémantique.`
+            : state.layer!.tables.length
             ? 'AskMe n’a pas pu construire une requête fiable pour cette question avec la couche sémantique actuelle (par exemple : axe temporel demandé sans dimension calendrier reliée, ou dimension introuvable). Reformulez en citant la mesure et la dimension, ou complétez la couche sémantique (relations, dimension date).'
             : 'No usable semantic layer was found for this datasource. Generate and save the semantic layer before asking data questions.';
           return {
@@ -1280,6 +1283,10 @@ export class TextToSqlGeneratorService {
       'For record listing requests, select the requested non-identifier columns and use LIMIT 100.',
       'If a list request does not name columns, select descriptive dimension/text columns such as name, label, email, or phone.',
       'For aggregations, prefer saved KPI formulas when relevant.',
+      // Seulement si un taux est demandé : sinon « évolution entre 2023 et 2025 » perdrait sa courbe.
+      ...(asksForChange(question) ? [
+        'For a change between two periods return one row with three metrics in this order: the earlier value, the later value, and the rate (later - earlier) * 100.0 / NULLIF(earlier, 0) under an alias ending in variation_pct. Compute each period with conditional aggregation, SUM(CASE WHEN period = … THEN measure ELSE 0 END), or THEN 1 ELSE 0 for a count, and filter both periods in WHERE. If a breakdown is also requested, add its column first and GROUP BY it.'
+      ] : []),
       'For forecast or prediction questions (prévoir, prédire, projection, future year), return the historical time series only (one row per period, ascending) without filtering on the future period: AskMe computes the forecast itself after execution. Never add a warning saying a forecast is impossible.',
       'When the fact table only has an integer date key, join the calendar/date dimension and group by its year column (or a date column of that dimension).',
       'When the context exposes relationships, join fact tables to dimension tables through those keys and use the dimension label column for breakdowns.',
@@ -1695,6 +1702,11 @@ export class TextToSqlGeneratorService {
     };
   }
 
+  /** Une prévision relit tout l'historique : l'année future n'a pas à figurer dans le SQL. */
+  private ignoredYears(question: string, sql: string): string[] {
+    return this.statisticalForecast.isForecastQuestion(question) ? [] : ignoredYears(question, sql);
+  }
+
   /**
    * Pourquoi ce SQL ne répond pas à la question ; `undefined` s'il convient. Le texte est renvoyé au modèle pour
    * correction : il doit nommer ce qui manque. Vocabulaire de la couche sémantique uniquement (question-dimensions.ts).
@@ -1704,6 +1716,8 @@ export class TextToSqlGeneratorService {
     if (unknown.length) return `Table absente de la couche sémantique : ${unknown.join(', ')}.`;
     const missing = missingDimensions(question, sql, layer);
     if (missing.length) return `La question demande un découpage par ${missing.join(' et ')}, absent du SELECT et du GROUP BY.`;
+    const years = this.ignoredYears(question, sql);
+    if (years.length) return `La question porte sur ${years.join(' et ')}, mais le SQL ne filtre ni ne regroupe aucune année.`;
     const measure = unrelatedMeasure(question, sql, layer);
     if (measure) return `La question porte sur « ${measure} », mais le SQL agrège une autre mesure.`;
     // Un montant ne se calcule pas sur une quantité, quel que soit le domaine.

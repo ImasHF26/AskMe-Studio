@@ -26,6 +26,8 @@ export interface ShapedChart {
   kpis: Array<{ label: string; value: number }>;
   /** Jauge : position en %, au-delà de 100 si l'objectif est dépassé. */
   percent: number | null;
+  /** Variation : la jauge part de zéro, au centre, vers la gauche ou la droite. */
+  signed: boolean;
 }
 
 export const chartTypes: Array<{ value: ChartType; title: string; icon: string }> = [
@@ -65,6 +67,7 @@ const MAX_AXES = 12; // branches d'un radar, étapes d'un entonnoir
 const MAX_OUTLINES = 4; // au-delà, les contours d'un radar se recouvrent
 const PERCENT = /\b(taux|rate|pourcentage|pourcent|percent|pct)\b|%/;
 const TARGET = /\b(objectifs?|cible|target|goal|budget|quota|capacite|capacity)\b/;
+const CHANGE = /\b(variations?|variances?|croissance|evolution|progression|growth)\b/;
 const MONTHS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
 const MONTH_NAMES = [/^jan/, /^fe[vb]/, /^mar/, /^a[vp]r/, /^ma[iy]/, /^juin|^jun/, /^juil|^jul/, /^ao|^aug/, /^sep/, /^oct/, /^nov/, /^dec/];
 const NOT_ADDITIVE = /\b(avg|moyen|moyenne|moyens|average|mean|median|mediane|taux|rate|ratio|pourcentage|pourcent|percent|pct|min|max|prix|price|score|note|age|temperature|distinct)\b|%/;
@@ -159,20 +162,39 @@ function resolveKind(wanted: ChartType, dims: number, time: number, measures: nu
   return ['line', 'area', 'pie', 'funnel'].includes(drawn) ? drawn : 'bar';
 }
 
-/** Même règle que le serveur : un pourcentage, ou une valeur et son objectif. Sans maximum connu, pas de jauge. */
-function gaugePercent(measures: string[], row: Row): number | null {
-  if (measures.length === 2) {
-    const targets = measures.filter((column) => TARGET.test(words(column)));
-    if (targets.length !== 1) return null;
-    const target = Number(row[targets[0]]);
-    const value = Number(row[measures.find((column) => column !== targets[0])!]);
-    return target > 0 && value >= 0 ? (100 * value) / target : null;
+/** Même règle que le serveur : un pourcentage, une valeur et son objectif, ou une variation. Sans maximum connu, pas de jauge. */
+function gaugeReading(measures: string[], row: Row): { percent: number; signed: boolean } | null {
+  const named = (pattern: RegExp) => measures.filter((column) => pattern.test(words(column)));
+  const value = (column: string) => Number(row[column]);
+  const changes = named(CHANGE);
+  if (changes.length === 1) {
+    const change = value(changes[0]);
+    const others = measures.filter((column) => column !== changes[0]).map(value);
+    if (others.length === 2) {
+      // Les deux valeurs disent si la variation est un taux (20 ou 0,2) ou un simple écart.
+      const [a, b] = others;
+      const rates = [(100 * (a - b)) / b, (100 * (b - a)) / a];
+      const percent = [100 * change, change].find((candidate) => rates.some((rate) => Math.abs(rate - candidate) <= 0.5));
+      return percent === undefined ? null : { percent, signed: true };
+    }
+    return !others.length && named(PERCENT).length && (change === 0 || Math.abs(change) > 1) ? { percent: change, signed: true } : null;
   }
-  if (measures.length !== 1) return null;
-  const value = Number(row[measures[0]]);
-  if (/\bratio\b/.test(words(measures[0]))) return value >= 0 && value <= 1 ? 100 * value : null;
+  const targets = named(TARGET);
+  if (measures.length === 2 && targets.length === 1) {
+    const target = value(targets[0]);
+    const reached = value(measures.find((column) => column !== targets[0])!);
+    return target > 0 && reached >= 0 ? { percent: (100 * reached) / target, signed: false } : null;
+  }
+  const ratios = named(/\bratio\b/);
+  if (measures.length === 1 && ratios.length) {
+    const ratio = value(ratios[0]);
+    return ratio >= 0 && ratio <= 1 ? { percent: 100 * ratio, signed: false } : null;
+  }
+  const rates = named(PERCENT);
+  if (rates.length !== 1) return null;
+  const rate = value(rates[0]);
   // « taux = 0,8 » peut vouloir dire 0,8 % ou 80 % : on ne devine pas.
-  return PERCENT.test(words(measures[0])) && (value === 0 || value > 1) && value <= 100 ? value : null;
+  return rate === 0 || (rate > 1 && rate <= 100) ? { percent: rate, signed: false } : null;
 }
 
 /** Treemap, entonnoir et radar trompent si les données ne s'y prêtent pas : zéro inventé, valeur négative, moyennes additionnées. */
@@ -197,12 +219,12 @@ export function shapeChart(allColumns: string[], rows: Row[], wanted: ChartType)
   const marker = forecastMarker(allColumns, rows);
   const columns = allColumns.filter((column) => column !== marker);
   const shaped: ShapedChart = {
-    kind: 'table', categories: [], keys: [], series: [], forecast: [], temporal: false, points: [], xTitle: '', yTitle: '', kpis: [], percent: null
+    kind: 'table', categories: [], keys: [], series: [], forecast: [], temporal: false, points: [], xTitle: '', yTitle: '', kpis: [], percent: null, signed: false
   };
   if (wanted === 'gauge') {
     const chart = shapeChart(allColumns, rows, rows.length === 1 ? 'kpi' : 'bar');
-    const percent = chart.kind === 'kpi' ? gaugePercent(measuresOf(columns, rows, 'kpi'), rows[0]) : null;
-    return percent === null ? chart : { ...chart, kind: 'gauge', percent };
+    const reading = chart.kind === 'kpi' ? gaugeReading(measuresOf(columns, rows, 'kpi'), rows[0]) : null;
+    return reading ? { ...chart, ...reading, kind: 'gauge' } : chart;
   }
   const measures = measuresOf(columns, rows, wanted);
   const time = columns.filter((column) => timeRole(column));

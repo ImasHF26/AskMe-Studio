@@ -158,3 +158,17 @@ test('jauge : un pourcentage ou une valeur face à son objectif, jamais un maxim
   assert.deepEqual(gauge({ taux: 0.8 }), ['kpi', null]); // 0,8 % ou 80 % ? on ne devine pas
   assert.equal(shapeChart(['ville', 'total'], cities([5, 20]), 'gauge').kind, 'bar');
 });
+
+test('jauge d’une variation : signée, vérifiée avec les deux valeurs quand elles sont là', () => {
+  const gauge = (row: Record<string, string | number>) => {
+    const { kind, percent, signed } = shapeChart(Object.keys(row), [row], 'gauge');
+    return [kind, percent, signed];
+  };
+  assert.deepEqual(gauge({ ventes_2024: 20, ventes_2025: 24, variation_pct: 20 }), ['gauge', 20, true]);
+  assert.deepEqual(gauge({ ventes_2024: 20, ventes_2025: 15, variance: -0.25 }), ['gauge', -25, true]);
+  assert.deepEqual(gauge({ variation_pct: -12.5 }), ['gauge', -12.5, true]);
+  assert.deepEqual(gauge({ ventes: 50, objectif: 200, taux_atteinte: 25 }), ['gauge', 25, false]);
+  // Un écart absolu n'est pas un pourcentage.
+  assert.equal(gauge({ ventes_2024: 20, ventes_2025: 24, variation: 4 })[0], 'kpi');
+  assert.equal(gauge({ variation: 4 })[0], 'kpi');
+});
