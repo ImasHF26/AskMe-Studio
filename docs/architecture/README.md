@@ -1,7 +1,7 @@
 # Architecture technique — AskMe Studio
 
-Documentation d'architecture d'AskMe Studio, mise à jour en décembre 2026 (version 2.2).
-Elle décrit le projet **tel qu'il est dans le code**. La vue d'ensemble avec diagrammes se trouve dans [`ARCHITECTURE.md`](../../ARCHITECTURE.md) à la racine.
+Documentation d'architecture d'AskMe Studio, mise à jour en décembre 2026 (version 3). La version 2.2 reste disponible sur la branche `v2.2`.
+Elle décrit le projet **tel qu'il est dans le code**. La vue d'ensemble avec diagrammes se trouve dans [`ARCHITECTURE.md`](../../ARCHITECTURE.md) à la racine ; le plan et les mesures de la V3, dans [`docs/planV3.md`](../planV3.md).
 
 Projet réalisé par **HFIDH Sami, NAOUADIR Moussa et KRIBICHE Ayoube**, Master IGOV-TAM (S3), Faculté des Sciences de Rabat. Encadrante : **Pr. Kawtar IMGHARENE**.
 

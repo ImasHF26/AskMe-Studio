@@ -14,7 +14,8 @@ export function check(label, condition, detail = '') {
 
 /** Ouvre un navigateur ; `signedIn` dépose le jeton de l'administrateur avant la première page. */
 export async function open({ signedIn = false, theme = 'dark', width = 1400 } = {}) {
-  const browser = await chromium.launch();
+  // Ascenseurs visibles, comme chez l'utilisateur : masqués, ils cachent les boucles de mise en page.
+  const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
   const page = await browser.newPage({ viewport: { width, height: 860 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));

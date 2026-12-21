@@ -5,6 +5,7 @@ const { browser, page, errors, token } = await open({ signedIn: true });
 const source = await createTestSource(page, token, `UI dashboards ${Date.now()}`);
 const name = `Tableau UI ${Date.now()}`;
 const headers = { authorization: `Bearer ${token}` };
+await page.request.post(`${BASE}/api/v1/semantic/${source.id}/generate`, { headers });
 for (const item of await (await page.request.get(`${BASE}/api/v1/dashboards`, { headers })).json()) {
   if (item.name?.startsWith('Tableau UI ')) await page.request.delete(`${BASE}/api/v1/dashboards/${item.id}`, { headers }); // restes d'un parcours interrompu
 }
@@ -33,6 +34,56 @@ const editor = page.getByRole('dialog');
 check("éditeur de widget ouvert", await editor.waitFor({ timeout: 5000 }).then(() => true, () => false));
 await page.keyboard.press('Escape');
 check("éditeur fermé par Échap", await editor.waitFor({ state: 'hidden', timeout: 5000 }).then(() => true, () => false));
+
+// Widgets de hauteurs différentes : un graphique au repos ne doit pas se redessiner (boucle ascenseur ↔ largeur).
+const dashboardId = new URL(page.url()).pathname.split('/')[2];
+const regions = ['Casablanca-Settat', 'Rabat-Salé-Kénitra', 'Tanger-Tétouan-Al Hoceïma', 'National', 'Fès-Meknès', 'Marrakech-Safi'];
+const samples = [
+  { chartType: 'bar', h: 5, columns: ['region', 'total'], rows: regions.map((region, i) => ({ region, total: 60 - 7 * i })) },
+  { chartType: 'line', h: 8, columns: ['mois', 'total'], rows: [1, 2, 3].map((i) => ({ mois: `202${i + 2}-01-01`, total: 1000 * i })) },
+  { chartType: 'pie', h: 6, columns: ['region', 'total'], rows: regions.slice(0, 4).map((region, i) => ({ region, total: 10 + i })) },
+  { chartType: 'bar', h: 7, columns: ['annee', 'total'], rows: [2023, 2024, 2025].map((annee, i) => ({ annee, total: 5000 + i })) }
+];
+for (const [i, { h, chartType, columns, rows }] of samples.entries()) {
+  await page.request.post(`${BASE}/api/v1/dashboards/${dashboardId}/widgets`, {
+    headers,
+    data: { title: `Test ${i}`, type: 'chart', chartType, position: { x: (i % 2) * 6, y: i < 2 ? 0 : 8, w: 6, h }, query: '', config: { datasourceId: source.id, columns, rows } }
+  });
+}
+for (const [width, height] of [[1400, 860], [1845, 867], [1100, 700]]) {
+  await page.setViewportSize({ width, height });
+  await page.reload();
+  await page.locator('.apexcharts-svg').nth(samples.length - 1).waitFor({ timeout: 15000 });
+  await page.waitForTimeout(1500);
+  const redraws = await page.evaluate(async () => {
+    let count = 0;
+    const spy = new MutationObserver((list) => (count += list.filter((m) => [...m.addedNodes].some((n) => n.classList?.contains('apexcharts-canvas'))).length));
+    document.querySelectorAll('.apex-chart').forEach((element) => spy.observe(element, { childList: true, subtree: true }));
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    return count;
+  });
+  check(`graphiques immobiles au repos (${width}×${height})`, redraws === 0, `${redraws} redessins en 2,5 s`);
+}
+await page.setViewportSize({ width: 1400, height: 860 });
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dash-widgets.png` });
+
+await page.getByTitle('Alimenter avec AskMe').first().click();
+const need = page.getByLabel('Besoin métier');
+await need.waitFor({ timeout: 5000 });
+await page.waitForTimeout(400);
+const composer = await page.locator('.dialog-body').boundingBox();
+check('copilot de widget : contenu visible', composer.height > 200, `${Math.round(composer.height)} px`);
+const closeBox = await page.locator('.dialog-head button').boundingBox();
+check('copilot de widget : fermeture à droite', closeBox.x + closeBox.width > composer.x + composer.width - 60, `x = ${Math.round(closeBox.x)}`);
+await need.fill('montant des ventes par canal');
+await page.getByRole('button', { name: 'Générer l’aperçu' }).click();
+const confirm = page.getByRole('button', { name: 'Valider et ajouter au dashboard' });
+check('copilot de widget : aperçu généré', await confirm.waitFor({ timeout: 30000 }).then(() => true, () => false));
+await page.waitForTimeout(800);
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dash-copilot.png` });
+await confirm.click();
+check('copilot de widget : widget alimenté', await page.locator('.studio-widget').getByText('montant des ventes par canal').first().waitFor({ timeout: 10000 }).then(() => true, () => false));
+check('copilot de widget : fenêtre refermée', await need.waitFor({ state: 'hidden', timeout: 5000 }).then(() => true, () => false));
 
 await page.goto(`${BASE}/dashboards`);
 await row.waitFor({ timeout: 10000 });

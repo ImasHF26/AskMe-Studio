@@ -5,9 +5,16 @@
 - **Couche sémantique** : description métier des données (tables, colonnes, KPI, synonymes, relations) qui encadre l'IA.
 - **Garde SQL** : contrôle qui n'autorise que des requêtes de lecture sûres.
 - **SQL approuvé** : requête générée par AskMe pour un utilisateur et une source ; seule exécutable par un Analyst.
+- **Graphe d'étapes** : description du pipeline en nœuds (étapes) et arêtes (étape suivante selon l'état).
+- **LangGraph** : bibliothèque d'orchestration de graphes ; moteur facultatif du pipeline.
+- **Point de sauvegarde (checkpoint)** : état d'un graphe enregistré après une étape.
+- **Connecteur** : module qui teste, profile et interroge un moteur de base de données.
+- **Dialecte** : variante de SQL propre à un moteur ; AskMe traduit son SQL dans celui de la source.
+- **Validation à blanc (dry-run)** : contrôle d'une requête par la source, sans en lire le résultat.
+- **SSE** : flux d'événements du serveur vers le navigateur ; sert à afficher les étapes en direct.
 - **Registre IA** : fournisseurs et modèles d'IA gérés en base et depuis l'administration.
 - **Bascule (fallback)** : passage automatique à un autre fournisseur en cas de quota ou de panne.
-- **Embedding** : vecteur numérique représentant le sens d'un texte (ici bge-m3, 1 024 dimensions).
+- **Embedding** : vecteur numérique représentant le sens d'un texte (modèle choisi dans le registre IA).
 - **Recherche hybride** : combinaison d'un score par le sens (embeddings) et par les mots (lexical).
 - **MMR** : reclassement qui évite des résultats redondants.
 - **PgVector** : extension PostgreSQL pour stocker et comparer des vecteurs.

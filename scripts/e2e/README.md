@@ -119,11 +119,12 @@ scripts/e2e/ui/run.sh auth.ui.mjs
 | `datasets.ui.mjs` (tables, graphe Vue Flow, relations, recherche, menu contextuel, aperçu ag-Grid, plein écran) | 11/11 |
 | `chat.ui.mjs` (question, étapes en flux SSE, inspecteur, agrandissement, épinglage, ajout à un tableau) | 24/24 |
 | `semantic.ui.mjs` (génération sans LLM, sauvegarde, suppression) | 9/9 |
-| `dashboards.ui.mjs` (création, builder, éditeur de widget, suppression) | 9/9 |
+| `dashboards.ui.mjs` (création, graphiques immobiles au repos, copilote de widget, suppression) | 17/17 |
 | `admin.ui.mjs` (utilisateurs, modèles IA, supervision) | 9/9 |
 | `a11y.ui.mjs dark` puis `light` (axe-core WCAG A/AA sur 15 vues, clavier, mobile) | 20/20 et 20/20 |
 
-Les parcours peuvent tourner en parallèle (3 ou 4 à la fois). `dashboards.ui.mjs` et `a11y.ui.mjs` demandent aussi
+Les parcours peuvent tourner en parallèle (3 ou 4 à la fois), sauf `chat.ui.mjs`, à lancer seul : l'application ouvre la première
+source de la liste, qui peut être celle d'un autre parcours. Les barres de défilement restent visibles, car elles peuvent provoquer des défauts. `dashboards.ui.mjs` et `a11y.ui.mjs` demandent aussi
 dashboard-service (port 3007).
 
 ## Derniers résultats (14/12/2026)

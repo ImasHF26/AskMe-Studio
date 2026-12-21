@@ -269,8 +269,8 @@
       </aside>
     </div>
 
-    <UiDialog v-model="askMeDialogOpen" max-width="1440" :height="'90vh'" scrollable>
-      <UiCard class="askme-widget-dialog" style="display:flex;flex-direction:column;height:100%;max-height:90vh;">
+    <UiDialog v-model="askMeDialogOpen" max-width="1440" scrollable title="Alimenter le widget">
+      <UiCard class="askme-widget-dialog">
         <!-- Header fixe -->
         <UiCardTitle class="dialog-head p-0">
           <div class="dialog-head-inner">
@@ -284,7 +284,7 @@
         </UiCardTitle>
 
         <!-- Corps scrollable -->
-        <UiCardText class="dialog-body p-0 grow overflow-y-auto">
+        <UiCardText class="dialog-body p-0">
           <DashboardStudioComposer
             class="dialog-composer"
             :disabled="!dashboard.current || !dashboard.current.datasourceId"
@@ -1166,6 +1166,7 @@ const refreshWidget = async (widget: DashboardWidget) => {
 }
 
 .dialog-head-inner {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1208,8 +1209,9 @@ const refreshWidget = async (widget: DashboardWidget) => {
 }
 
 /* Corps scrollable */
+/* Base « auto » : la fenêtre prend la hauteur du contenu (base 0 : elle s'écrase), jusqu'à la limite de UiDialog. */
 .dialog-body {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
 }

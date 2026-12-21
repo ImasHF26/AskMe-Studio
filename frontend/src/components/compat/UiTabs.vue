@@ -1,5 +1,5 @@
 <template>
-  <div role="tablist" :class="['flex items-center gap-1 overflow-x-auto border-b', $attrs.class]">
+  <div role="tablist" :class="['flex items-center gap-1 overflow-x-auto overflow-y-hidden border-b', $attrs.class]">
     <slot />
   </div>
 </template>

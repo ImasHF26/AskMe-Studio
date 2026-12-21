@@ -533,8 +533,12 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+/* ApexCharts impose un min-height plus grand que la zone : un ascenseur apparaît, la largeur change, le graphique se
+   redessine, l'ascenseur disparaît… La hauteur calculée par plotHeight fait donc foi. */
 .apex-chart {
   width: 100%;
+  min-height: 0 !important;
+  overflow: hidden;
 }
 
 .table-wrap {

@@ -10,11 +10,14 @@ Contrôler les coûts, la latence et la qualité des appels aux modèles d'IA.
 - tokens d'entrée et de sortie ;
 - latence ;
 - coût estimé : prix saisis par l'Admin dans le registre IA, sinon `LLM_PRICING_JSON` ;
-- statut et origine de la réponse (`llm`, `heuristic`, `memory`).
+- statut et origine de la réponse (`llm`, `heuristic`, `memory`) ;
+- étapes du pipeline avec leur durée (`metadata.steps`), en cas de succès comme d'échec.
 
 ## 3. Accès
 
 Page **Monitoring** (`AIMonitoringView.vue`) et routes `/api/v1/monitoring/*`, réservées aux **Administrateurs** (403 pour les autres rôles).
+
+L'inspecteur du chat montre aussi à chaque utilisateur les étapes de sa propre question.
 
 ## 4. Suivi des fournisseurs
 

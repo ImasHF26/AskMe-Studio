@@ -327,19 +327,101 @@ temps, identifiant…), **KPI** (formule validée à la création), **synonymes*
 **Génération** : profilage de la source (§9), heuristiques par secteur (`BUSINESS_SECTOR_PROFILES`), puis
 enrichissement IA facultatif (modèle « semantic » du registre ; aucun échantillon de données personnelles n'est envoyé).
 
-**Indexation et recherche**
+**Légende des deux schémas** : violet = appel à un modèle d'IA ; bleu = donnée enregistrée ; gris = code déterministe.
+
+### Phase 1 — Des métadonnées de la source à la base vectorielle
+
+Cette phase a lieu à la génération ou à la modification de la couche sémantique, avant toute question.
 
 ```mermaid
-flowchart LR
-    S[Couche sémantique sauvegardée] --> E[Entrées texte<br/>tables, colonnes, KPI, synonymes]
-    E --> H[Vecteur lexical 384 d<br/>hachage SHA-256 + trigrammes]
-    E -->|modèle d'embedding du registre| D[Vecteur dense<br/>dimension du modèle]
-    H & D --> PG[(app_semantic_search_entries<br/>pgvector)]
-    Q[Question] --> QD[embedding de la question]
-    PG --> SC["score = 0,7 × dense + 0,3 × lexical"]
-    QD --> SC
-    SC --> MMR[MMR : diversité des résultats] --> P[Contexte du prompt]
+flowchart TB
+    subgraph S1["1 · Lecture des métadonnées"]
+        direction LR
+        A1[(PostgreSQL, MongoDB,<br/>fichiers CSV / XLSX importés)] --> A2["metadata-service<br/>catalogue, pg_constraint"]
+        A3[(MySQL, MariaDB, SQL Server, Oracle,<br/>ClickHouse, Snowflake, BigQuery)] --> A4["connecteur de la gateway<br/>listTables, getColumns"]
+        A2 & A4 --> A5["Tables, colonnes, types,<br/>clés, statistiques"]
+    end
+    subgraph S2["2 · Couche sémantique (semantic-modeling)"]
+        direction LR
+        B1["Heuristiques<br/>faits, dimensions, mesures, dates"] --> B2["Enrichissement IA facultatif<br/>modèle « semantic »"]
+        B1 --> B3["Validation par l'utilisateur"]
+        B2 --> B3
+        B3 --> B4[("app_semantic_tables, _columns,<br/>_kpis, _synonyms, _relationships")]
+    end
+    subgraph S3["3 · Indexation vectorielle (semantic-vector)"]
+        direction LR
+        C1["Un texte par table, colonne,<br/>KPI et synonyme"] --> C2["Vecteur lexical 384 d<br/>SHA-256 + trigrammes"]
+        C1 --> C3["Embedding par lots de 32<br/>modèle « embedding », ex. bge-m3 1 024 d"]
+        C2 -->|dans la transaction| C4[("app_semantic_search_entries<br/>PostgreSQL + pgvector")]
+        C3 -->|en tâche de fond, NaN refusés| C4
+    end
+    S1 --> S2 --> S3
+    classDef ia fill:#ede9fe,stroke:#7c3aed,color:#1f1147
+    classDef db fill:#dbeafe,stroke:#2563eb,color:#0b2447
+    classDef code fill:#f3f4f6,stroke:#6b7280,color:#111827
+    class B2,C3 ia
+    class A1,A3,B4,C4 db
+    class A2,A4,A5,B1,B3,C1,C2 code
 ```
+
+| Colonne de `app_semantic_search_entries` | Contenu |
+|---|---|
+| `entity_type`, `entity_id`, `mapped_value` | Élément représenté (table, colonne, KPI, synonyme) et son nom technique |
+| `content` | Texte indexé ; il permet de recalculer les vecteurs sans relire la source |
+| `embedding` | Vecteur lexical, 384 dimensions |
+| `dense_embedding`, `dense_model` | Vecteur dense et modèle qui l'a produit |
+
+### Phase 2 — De la question au résultat : NLP, embedding et graphes
+
+Les nœuds sont ceux de `generate`, `llm_plan` et `execute` (§6), exécutés par le moteur intégré ou par LangGraph.
+
+```mermaid
+flowchart TB
+    Q(["Question en langage naturel"]) --> N1
+    subgraph G1["Graphe generate"]
+        N1["context<br/>relance résolue avec la mémoire Redis"] --> N2["classify (NLP)<br/>mots normalisés, intention, périmètre"]
+        N2 --> R1
+        subgraph RET["retrieve"]
+            R1["Vecteur lexical<br/>de la question"] --> R3
+            R2["Embedding de la question<br/>même modèle que l'index"] --> R3
+            PG[("app_semantic_search_entries")] --> R3["score = 0,7 × dense + 0,3 × lexical<br/>seuil 0,1"]
+            R3 --> R4["MMR : 10 éléments<br/>pertinents et variés"]
+        end
+        N2 --> R2
+        R4 --> P0["plan"]
+        P0 --> L1
+        subgraph LP["Graphe llm_plan"]
+            L1["init<br/>modèles SQL par priorité"] --> L2["generate<br/>prompt borné → SQL"]
+            L2 --> L3["check<br/>garde SQL, conformité, essai à blanc"]
+            L3 -->|erreur renvoyée au modèle| L2
+            L2 -->|quota, panne| L4["next_provider"]
+            L3 -->|plus d'essai| L4
+            L4 --> L2
+        end
+        L4 -->|plus de modèle| F0["Planificateur déterministe<br/>confiance ≤ 0,5"]
+        L3 -->|SQL valide| V1["validate"]
+        F0 --> V1 --> V2["finalize<br/>puis SQL approuvé (sha256)"]
+    end
+    subgraph G2["Graphe execute"]
+        E1["guard, classify,<br/>retrieve, authorize"] --> E2["run<br/>SQL traduit, lecture seule"]
+        E2 --> E3["forecast<br/>régression linéaire"] --> E4["narrate<br/>colonnes sensibles masquées"] --> E5["persist"]
+    end
+    V2 --> E1
+    SRC[("Source de l'entreprise")] --- E2
+    E5 --> OUT(["Tableau, graphique, commentaire, prévision"])
+    classDef ia fill:#ede9fe,stroke:#7c3aed,color:#1f1147
+    classDef db fill:#dbeafe,stroke:#2563eb,color:#0b2447
+    classDef code fill:#f3f4f6,stroke:#6b7280,color:#111827
+    class R2,L2,E4 ia
+    class PG,SRC db
+    class N1,N2,R1,R3,R4,P0,L1,L3,L4,F0,V1,V2,E1,E2,E3,E5 code
+```
+
+Le schéma suit le mode normal. En mode `static`, `plan` n'appelle aucun modèle. Chaque refus (hors périmètre, aucun plan,
+SQL invalide) termine le graphe avec une explication. Trois nœuds seulement appellent un modèle : `retrieve` (embedding), `llm_plan.generate`
+et `narrate` ; les autres sont des règles.
+
+### Réglages et garanties
 
 - Poids réglable : `SEMANTIC_HYBRID_DENSE_WEIGHT` (0 = lexical seul).
 - Chaque vecteur dense mémorise le modèle qui l'a produit (`dense_model`) : on ne compare jamais deux espaces
@@ -487,7 +569,7 @@ une fois si vide). Détails : `docs/security-architecture.md`.
 | Unitaires (Jest) | Gateway : 32 suites, 262/262 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers, registre IA…). Frontend : 15/15 | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
 | Évaluations Text-to-SQL | 51/51 cas sémantiques (sans LLM réel), 15/15 cas de contrat ; rappel et précision des tables par question | `pnpm --filter @askme/api-gateway run test:evals`, `pnpm test:contracts` |
 | Bout en bout | `scripts/e2e/` : connecteurs 195/195 sur sept moteurs, fichiers 33/33, pipeline 11/11. Aussi : sécurité, utilisateurs, dashboards, conversations, modèles IA | voir `scripts/e2e/README.md` |
-| Navigateur | `scripts/e2e/ui/` : connexion 10/10, sources 19/19, explorateur 11/11, chat 24/24, couche sémantique 9/9, dashboards 9/9, administration 9/9, API pas prête 7/7 | voir `scripts/e2e/README.md` |
+| Navigateur | `scripts/e2e/ui/` : connexion 10/10, sources 19/19, explorateur 11/11, chat 24/24, couche sémantique 9/9, dashboards 17/17, administration 9/9, API pas prête 7/7 | voir `scripts/e2e/README.md` |
 | Accessibilité | axe-core, clavier et mobile : 20/20 en clair, 20/20 en sombre | `scripts/e2e/ui/a11y.ui.mjs` |
 | Typage et build | `tsc`, `vue-tsc`, `vite build` | `pnpm typecheck`, `pnpm build` |
 
