@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, HttpException, Param, Post, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpException, Logger, Param, Post, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AppService } from '../app.service';
 import { ExecuteQueryDto, GenerateQueryDto, SaveChatSessionDto } from './dto/text-to-sql.dto';
@@ -17,6 +17,8 @@ interface SseResponse {
 @ApiBearerAuth()
 @Controller()
 export class TextToSqlController {
+  private readonly logger = new Logger(TextToSqlController.name);
+
   constructor(private readonly appService: AppService) {}
 
   @Get('/api/v1/copilot/providers')
@@ -113,6 +115,8 @@ export class TextToSqlController {
     try {
       send('result', await run((step) => send('step', step)));
     } catch (error) {
+      // Le filtre d'exceptions de Nest ne voit pas cette erreur : les en-têtes sont déjà partis.
+      if (!(error instanceof HttpException)) this.logger.error(error instanceof Error ? error.stack || error.message : String(error));
       send('error', {
         status: error instanceof HttpException ? error.getStatus() : 500,
         message: error instanceof HttpException ? error.message : 'Erreur interne pendant le traitement de la question.'
