@@ -81,6 +81,35 @@
         </div>
       </dl>
 
+      <!-- Entonnoir et jauge en HTML : ApexCharts y masque les noms d'étapes et coupe la jauge dans un petit widget. -->
+      <ol v-else-if="shaped.kind === 'funnel'" class="funnel">
+        <li v-for="step in funnelSteps" :key="step.label">
+          <span class="funnel-text">
+            <span>{{ step.label }}</span>
+            <span><strong>{{ fullNumber(step.value) }}</strong> · {{ compactNumber(step.share) }} %</span>
+          </span>
+          <span class="funnel-bar" :style="{ width: `${step.share}%`, background: mainColor }" />
+        </li>
+      </ol>
+
+      <figure v-else-if="shaped.kind === 'gauge'" class="gauge">
+        <svg viewBox="0 0 200 118" role="img" :aria-label="`${fullNumber(shaped.percent)} %`">
+          <path d="M 14 104 A 86 86 0 0 1 186 104" class="gauge-track" />
+          <!-- L'arc s'arrête à 100 % ; le chiffre dit le dépassement. -->
+          <path
+            v-if="shaped.percent"
+            d="M 14 104 A 86 86 0 0 1 186 104"
+            pathLength="100"
+            :stroke="mainColor"
+            :stroke-dasharray="`${Math.min(100, shaped.percent)} 200`"
+          />
+          <text x="100" y="98">{{ fullNumber(shaped.percent) }} %</text>
+        </svg>
+        <figcaption>
+          <span v-for="item in shaped.kpis" :key="item.label">{{ readable(item.label) }} : {{ fullNumber(item.value) }}</span>
+        </figcaption>
+      </figure>
+
       <div
         v-else
         ref="chartEl"
@@ -181,6 +210,17 @@ const plotHeight = computed(() => {
   if (!isHorizontal.value) return chartHeight.value;
   const perCategory = shaped.value.kind === 'grouped_bar' ? Math.max(26, 12 * shaped.value.series.length + 8) : 26;
   return Math.max(chartHeight.value, shaped.value.categories.length * perCategory + 90);
+});
+
+const mainColor = computed(() => PALETTE[isDark.value ? 'dark' : 'light'][0]);
+
+/** Part de chaque étape par rapport à la plus grande, qui est la première sauf étapes numérotées. */
+const funnelSteps = computed(() => {
+  const { kind, categories, series } = shaped.value;
+  if (kind !== 'funnel') return [];
+  const values = series[0].data.map(Number);
+  const top = Math.max(...values);
+  return categories.map((label, index) => ({ label, value: values[index], share: (100 * values[index]) / top }));
 });
 
 const toggleTable = () => {
@@ -315,6 +355,54 @@ const buildOptions = (): ApexOptions => {
     };
   }
 
+  if (kind === 'treemap') {
+    // Aplats clairs et texte foncé (l'inverse en thème sombre) : les libellés restent lisibles quelle que soit la teinte.
+    const tile = (color: string) => `color-mix(in srgb, ${color} 45%, ${surface})`;
+    return {
+      ...common,
+      chart: { ...common.chart, type: 'treemap' },
+      colors: (common.colors as string[]).map(tile),
+      stroke: { width: 2, colors: [surface] },
+      dataLabels: {
+        enabled: true,
+        style: { colors: [isDark.value ? '#ffffff' : '#111827'], fontSize: props.expanded ? '14px' : '12px', fontWeight: 400 },
+        formatter: (label: string | number, context?: { value?: number }) => `${label} : ${compactNumber(context?.value)}`
+      },
+      grid: { padding: { left: 0, right: 0 } },
+      // Texte de taille constante, coupé s'il déborde : la mise à l'échelle le rendrait illisible dans les petites tuiles.
+      plotOptions: { treemap: { enableShades: false, borderRadius: 2, dataLabels: { format: 'truncate' } } },
+      series: series.map((item) => ({
+        name: readable(item.name),
+        data: categories.map((x, index) => ({ x, y: item.data[index] ?? 0 })).filter(({ y }) => y > 0)
+      }))
+    };
+  }
+
+  if (kind === 'radar') {
+    // ApexCharts réduit le radar selon ses libellés jusqu'à l'effacer : on borne les libellés et on fixe le rayon.
+    const glyph = props.expanded ? 8 : 7;
+    const longest = Math.max(6, Math.min(24, Math.floor(size.width / 4 / glyph)));
+    const branches = categories.map((label) => (label.length > longest ? `${readable(label).slice(0, longest - 1)}…` : readable(label)));
+    const labelWidth = glyph * Math.max(...branches.map((label) => label.length)) + 8;
+    const radius = Math.max(30, Math.min(size.width / 2 - labelWidth, (plotHeight.value - (multiple ? 50 : 0)) / 2 - 34));
+    return {
+      ...common,
+      chart: { ...common.chart, type: 'radar' },
+      fill: { opacity: 0.12 },
+      stroke: { width: 2 },
+      markers: { size: small ? 2 : 4, strokeWidth: small ? 0 : 2, strokeColors: surface },
+      grid: { padding: { left: 0, right: 0 } },
+      plotOptions: { radar: { size: radius, polygons: { strokeColors: 'rgba(148, 163, 184, 0.35)', connectorColors: 'rgba(148, 163, 184, 0.35)', fill: { colors: ['transparent'] } } } },
+      series: series.map((item) => ({ name: readable(item.name), data: item.data.map((value) => value ?? 0) })),
+      tooltip: {
+        ...common.tooltip,
+        x: { formatter: (_value: number, context?: { dataPointIndex?: number }) => escapeHtml(readable(categories[context?.dataPointIndex ?? -1] ?? '')) }
+      },
+      xaxis: { categories: branches, labels: { style: { colors: categories.map(() => ink), fontSize } } },
+      yaxis: { show: !small, min: 0, tickAmount: 4, labels: { formatter: compactNumber, style: text } }
+    };
+  }
+
   const values = { formatter: kind === 'stacked_bar_100' ? (value: unknown) => `${Math.round(Number(value))} %` : compactNumber, style: text };
   const labels = { rotate: -35, trim: !shaped.value.temporal, hideOverlappingLabels: true, style: text };
   // ApexCharts échoue sur un titre « undefined » : la clé est absente s'il n'y a rien à nommer.
@@ -384,7 +472,7 @@ const renderChart = async () => {
     chart.destroy();
     chart = null;
   }
-  if (!chartEl.value || isTable.value || shaped.value.kind === 'kpi') return;
+  if (!chartEl.value || isTable.value || ['kpi', 'funnel', 'gauge'].includes(shaped.value.kind)) return;
   chartEl.value.innerHTML = '';
 
   const nextChart = new ApexCharts(chartEl.value, buildOptions());
@@ -513,6 +601,81 @@ onBeforeUnmount(() => {
   font-size: 34px;
   font-weight: 650;
   line-height: 1.1;
+}
+
+.funnel {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 10px;
+  margin: auto 0;
+  padding: 0;
+  list-style: none;
+  color: var(--askme-muted);
+  font-size: 12px;
+}
+
+.funnel li {
+  display: grid;
+  gap: 4px;
+}
+
+.funnel-text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
+.funnel-text strong {
+  color: var(--askme-ink);
+}
+
+.funnel-bar {
+  height: 18px;
+  min-width: 2px;
+  margin-inline: auto;
+  border-radius: 4px;
+}
+
+.gauge {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.gauge svg {
+  width: min(100%, 360px);
+  min-height: 60px;
+}
+
+.gauge path {
+  fill: none;
+  stroke-width: 16;
+}
+
+.gauge .gauge-track {
+  stroke: color-mix(in oklch, var(--askme-muted) 22%, transparent);
+}
+
+.gauge text {
+  fill: var(--askme-ink);
+  font-size: 30px;
+  font-weight: 650;
+  text-anchor: middle;
+}
+
+.gauge figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 14px;
+  color: var(--askme-muted);
+  font-size: 12px;
 }
 
 .empty-state {

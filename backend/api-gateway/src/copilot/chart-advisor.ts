@@ -7,7 +7,8 @@
 import { comparable } from './question-dimensions';
 
 export type ChartType =
-  | 'line' | 'area' | 'bar' | 'grouped_bar' | 'stacked_bar' | 'stacked_bar_100' | 'pie' | 'scatter' | 'heatmap' | 'kpi' | 'table';
+  | 'line' | 'area' | 'bar' | 'grouped_bar' | 'stacked_bar' | 'stacked_bar_100' | 'pie' | 'scatter' | 'heatmap'
+  | 'treemap' | 'radar' | 'funnel' | 'gauge' | 'kpi' | 'table';
 
 export interface ChartRecommendation {
   type: ChartType;
@@ -23,6 +24,8 @@ const MIN_SLICE = 0.03; // en dessous, une part de disque est illisible
 const MAX_SERIES = 7;
 const MAX_GROUPED = 4;
 const MAX_BARS = 40;
+const MAX_AXES = 12; // branches d'un radar, étapes d'un entonnoir
+const MAX_OUTLINES = 4; // au-delà, les contours d'un radar se recouvrent
 
 const plain = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9%]+/g, ' ').trim();
 const isEmpty = (value: unknown) => value === null || value === undefined || value === '';
@@ -69,12 +72,32 @@ function promoteNumericKey({ time, dims, measures }: ReturnType<typeof roles>, q
   dims.push(key);
 }
 
+const PERCENT = /\b(taux|rate|pourcentage|pourcent|percent|pct)\b|%/;
+const TARGET = /\b(objectifs?|cible|target|goal|budget|quota|capacite|capacity)\b/;
+
+/** Même règle que l'écran (lib/chart.ts) : un pourcentage, ou une valeur et son objectif. Sans maximum connu, pas de jauge. */
+function gaugeFits(measures: string[], row: Row): boolean {
+  if (measures.length === 2) {
+    const targets = measures.filter((column) => TARGET.test(plain(column)));
+    return targets.length === 1 && Number(row[targets[0]]) > 0 && measures.every((column) => Number(row[column]) >= 0);
+  }
+  if (measures.length !== 1) return false;
+  const value = Number(row[measures[0]]);
+  if (/\bratio\b/.test(plain(measures[0]))) return value >= 0 && value <= 1;
+  // « taux = 0,8 » peut vouloir dire 0,8 % ou 80 % : on ne devine pas.
+  return PERCENT.test(plain(measures[0])) && (value === 0 || value > 1) && value <= 100;
+}
+
 function requestedType(question: string): ChartType | undefined {
   const q = plain(question);
   if (/\b(empile\w*|stacked)\b/.test(q)) return /100 ?%|\bnormalis/.test(q) ? 'stacked_bar_100' : 'stacked_bar';
   if (/\b(camembert|donut|doughnut|pie|circulaire|secteurs?)\b/.test(q)) return 'pie';
   if (/\b(nuage de points|scatter)\b/.test(q)) return 'scatter';
   if (/\b(carte de chaleur|heatmap)\b/.test(q)) return 'heatmap';
+  if (/\b(treemap|tree map|carte proportionnelle)\b/.test(q)) return 'treemap';
+  if (/\b((en|graphique|diagramme) radar|radar chart|toile d araignee)\b/.test(q)) return 'radar'; // « nombre de radars » reste une mesure
+  if (/\b(entonnoir|funnel)\b/.test(q)) return 'funnel';
+  if (/\b(jauge|gauge)\b/.test(q)) return 'gauge';
   if (/\b(barres groupees|cote a cote|grouped)\b/.test(q)) return 'grouped_bar';
   if (/\b(graphique en aires?|courbe d aires?|area chart)\b/.test(q)) return 'area';
   if (/\b(courbes?|line chart)\b/.test(q)) return 'line';
@@ -104,6 +127,17 @@ export function recommendChart(question: string, columns: string[], rows: Row[])
   const sameScale = Math.max(...peaks) <= 10 * Math.max(Math.min(...peaks), Number.MIN_VALUE);
   const composition = /\b(repartition|ventilation|proportion|parts?|share|contribution|composition|breakdown|poids)\b/.test(q);
   const measure = measures[0];
+
+  if (asked === 'gauge' && rows.length === 1 && dims.length + Number(time.length > 0) <= 2 && gaugeFits(measures, rows[0])) {
+    return as('gauge', 'Jauge demandée : position par rapport à 100 % ou à l’objectif.');
+  }
+  // Un radar relie toutes ses branches : aucune case ne peut manquer, et les critères partagent une échelle.
+  const positive = measures.every((column) => rows.every((row) => !isEmpty(row[column]) && Number(row[column]) >= 0));
+  const outlines = dims.length === 2 ? distinct(dims[1]) : measures.length > 2 ? distinct(dims[0] ?? '') : measures.length;
+  const axes = dims.length === 1 && measures.length > 2 ? measures.length : distinct(dims[0] ?? '');
+  const radar = asked === 'radar' && !time.length && positive && sameScale && axes >= 3 && axes <= MAX_AXES && outlines <= MAX_OUTLINES
+    && (dims.length === 1 || (dims.length === 2 && measures.length === 1 && rows.length === axes * outlines));
+  if (radar) return as('radar', 'Radar demandé : le profil se lit à la forme du contour.', [...dims, ...measures]);
 
   if (rows.length === 1 && dims.length + Number(time.length > 0) <= 2) return as('kpi', 'Une seule ligne de valeurs : des chiffres clés suffisent.');
   if (!time.length && !dims.length) {
@@ -150,6 +184,7 @@ export function recommendChart(question: string, columns: string[], rows: Row[])
     } else if (distinct(series) > MAX_SERIES && distinct(axis) < distinct(series)) [axis, series] = [series, axis];
     const ordered = [axis, series, measure];
     const seriesCount = distinct(series);
+    if (asked === 'treemap' && additive(measure)) return as('treemap', 'Treemap demandé : surface = valeur, couleur = groupe.', ordered);
     if (asked === 'heatmap') return as('heatmap', 'Carte de chaleur demandée.', ordered);
     if (seriesCount > 2 * MAX_SERIES || (seriesCount > MAX_SERIES && asked !== 'stacked_bar' && asked !== 'stacked_bar_100')) {
       return as('heatmap', `${distinct(axis)} × ${seriesCount} combinaisons : l’œil ne distingue pas autant de couleurs, l’intensité reste lisible.`, ordered);
@@ -178,6 +213,8 @@ export function recommendChart(question: string, columns: string[], rows: Row[])
   if (whole && !asked && composition && count <= MAX_SLICES && Math.min(...values(measure)) / total >= MIN_SLICE) {
     return as('pie', `${count} parts d’un même total, toutes lisibles.`, ordered);
   }
+  if (whole && asked === 'treemap') return as('treemap', 'Treemap demandé : la surface donne la part de chaque catégorie.', ordered);
+  if (whole && asked === 'funnel' && count <= MAX_AXES) return as('funnel', 'Entonnoir demandé : chaque étape se compare à la précédente.', ordered);
   if (count > MAX_BARS) return as('table', `${count} catégories : au-delà de ${MAX_BARS} barres, le tableau est plus lisible.`, ordered);
   return as('bar', composition ? 'Répartition avec de petites parts ou plus de cinq catégories : les longueurs se comparent mieux que les angles.' : 'Comparaison de catégories : la longueur des barres se compare d’un coup d’œil.', ordered);
 }

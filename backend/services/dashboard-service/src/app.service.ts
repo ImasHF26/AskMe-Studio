@@ -3,7 +3,8 @@ import { Pool } from 'pg';
 
 type WidgetType = 'kpi' | 'chart' | 'table' | 'text';
 const CHART_TYPES = [
-  'line', 'area', 'bar', 'grouped_bar', 'stacked_bar', 'stacked_bar_100', 'pie', 'scatter', 'heatmap', 'kpi', 'table'
+  'line', 'area', 'bar', 'grouped_bar', 'stacked_bar', 'stacked_bar_100', 'pie', 'scatter', 'heatmap',
+  'treemap', 'radar', 'funnel', 'gauge', 'kpi', 'table'
 ] as const;
 export type ChartType = (typeof CHART_TYPES)[number];
 

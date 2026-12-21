@@ -1,6 +1,7 @@
 /** Mise en forme d'un résultat SQL pour l'affichage. Contrat du serveur : colonnes dans l'ordre axe, série, mesures. */
 export type ChartType =
-  | 'line' | 'area' | 'bar' | 'grouped_bar' | 'stacked_bar' | 'stacked_bar_100' | 'pie' | 'scatter' | 'heatmap' | 'kpi' | 'table';
+  | 'line' | 'area' | 'bar' | 'grouped_bar' | 'stacked_bar' | 'stacked_bar_100' | 'pie' | 'scatter' | 'heatmap'
+  | 'treemap' | 'radar' | 'funnel' | 'gauge' | 'kpi' | 'table';
 
 type Cell = string | number | null;
 export type Row = Record<string, Cell>;
@@ -23,6 +24,8 @@ export interface ShapedChart {
   xTitle: string;
   yTitle: string;
   kpis: Array<{ label: string; value: number }>;
+  /** Jauge : position en %, au-delà de 100 si l'objectif est dépassé. */
+  percent: number | null;
 }
 
 export const chartTypes: Array<{ value: ChartType; title: string; icon: string }> = [
@@ -35,6 +38,10 @@ export const chartTypes: Array<{ value: ChartType; title: string; icon: string }
   { value: 'pie', title: 'Anneau', icon: 'mdi-chart-donut' },
   { value: 'scatter', title: 'Nuage de points', icon: 'mdi-chart-scatter-plot' },
   { value: 'heatmap', title: 'Carte de chaleur', icon: 'mdi-grid' },
+  { value: 'treemap', title: 'Treemap', icon: 'mdi-chart-tree' },
+  { value: 'radar', title: 'Radar', icon: 'mdi-radar' },
+  { value: 'funnel', title: 'Entonnoir', icon: 'mdi-filter-variant' },
+  { value: 'gauge', title: 'Jauge', icon: 'mdi-gauge' },
   { value: 'kpi', title: 'Chiffres clés', icon: 'mdi-counter' },
   { value: 'table', title: 'Tableau', icon: 'mdi-table' }
 ];
@@ -54,6 +61,10 @@ export const OTHER_COLOR = '#94a3b8';
 
 const MAX_SERIES = 7;
 const MAX_CATEGORIES = 24;
+const MAX_AXES = 12; // branches d'un radar, étapes d'un entonnoir
+const MAX_OUTLINES = 4; // au-delà, les contours d'un radar se recouvrent
+const PERCENT = /\b(taux|rate|pourcentage|pourcent|percent|pct)\b|%/;
+const TARGET = /\b(objectifs?|cible|target|goal|budget|quota|capacite|capacity)\b/;
 const MONTHS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
 const MONTH_NAMES = [/^jan/, /^fe[vb]/, /^mar/, /^a[vp]r/, /^ma[iy]/, /^juin|^jun/, /^juil|^jul/, /^ao|^aug/, /^sep/, /^oct/, /^nov/, /^dec/];
 const NOT_ADDITIVE = /\b(avg|moyen|moyenne|moyens|average|mean|median|mediane|taux|rate|ratio|pourcentage|pourcent|percent|pct|min|max|prix|price|score|note|age|temperature|distinct)\b|%/;
@@ -74,7 +85,9 @@ export function timeRole(column: string): 'year' | 'quarter' | 'month' | 'other'
   return undefined;
 }
 
-export const isAdditive = (column: string) => !NOT_ADDITIVE.test(plain(column).replace(/[^a-z0-9%]+/g, ' '));
+const words = (column: string) => plain(column).replace(/[^a-z0-9%]+/g, ' ');
+
+export const isAdditive = (column: string) => !NOT_ADDITIVE.test(words(column));
 
 const monthIndex = (value: unknown) => {
   const number = Number(value);
@@ -135,14 +148,43 @@ function resolveKind(wanted: ChartType, dims: number, time: number, measures: nu
   if (wanted === 'scatter' && measures >= 2) return 'scatter';
   if (!dims && !time) return rows === 1 ? 'kpi' : 'table';
   if (dims + Number(time > 0) > 2) return 'table';
-  const drawn = wanted === 'scatter' ? 'bar' : wanted;
+  if (!time && (wanted === 'radar' || wanted === 'treemap') && (measures === 1 || (wanted === 'radar' && dims === 1))) return wanted;
+  const drawn = ['scatter', 'radar', 'treemap'].includes(wanted) || (wanted === 'funnel' && (time || dims > 1)) ? 'bar' : wanted;
   if (measures > 1) return dims + Number(time > 0) > 1 ? 'table' : drawn === 'line' && time ? 'line' : 'grouped_bar';
   if (dims + Number(time > 0) === 2) {
     if ((drawn === 'line' || drawn === 'area') && !time) return drawn === 'line' ? 'grouped_bar' : 'stacked_bar';
     if (drawn === 'bar') return 'grouped_bar';
     return drawn === 'pie' ? 'stacked_bar' : drawn;
   }
-  return ['line', 'area', 'pie'].includes(drawn) ? drawn : 'bar';
+  return ['line', 'area', 'pie', 'funnel'].includes(drawn) ? drawn : 'bar';
+}
+
+/** Même règle que le serveur : un pourcentage, ou une valeur et son objectif. Sans maximum connu, pas de jauge. */
+function gaugePercent(measures: string[], row: Row): number | null {
+  if (measures.length === 2) {
+    const targets = measures.filter((column) => TARGET.test(words(column)));
+    if (targets.length !== 1) return null;
+    const target = Number(row[targets[0]]);
+    const value = Number(row[measures.find((column) => column !== targets[0])!]);
+    return target > 0 && value >= 0 ? (100 * value) / target : null;
+  }
+  if (measures.length !== 1) return null;
+  const value = Number(row[measures[0]]);
+  if (/\bratio\b/.test(words(measures[0]))) return value >= 0 && value <= 1 ? 100 * value : null;
+  // « taux = 0,8 » peut vouloir dire 0,8 % ou 80 % : on ne devine pas.
+  return PERCENT.test(words(measures[0])) && (value === 0 || value > 1) && value <= 100 ? value : null;
+}
+
+/** Treemap, entonnoir et radar trompent si les données ne s'y prêtent pas : zéro inventé, valeur négative, moyennes additionnées. */
+function drawable({ kind, categories, series }: ShapedChart, measures: string[], rows: Row[]): boolean {
+  if (!['treemap', 'funnel', 'radar'].includes(kind)) return true;
+  const values = series.flatMap((item) => item.data);
+  if (values.some((value) => value !== null && value < 0) || !values.some(Boolean)) return false;
+  if (kind === 'treemap') return isAdditive(measures[0]) && categories.length > 1;
+  if (values.includes(null) || categories.length > MAX_AXES) return false;
+  if (kind === 'funnel') return isAdditive(measures[0]) && categories.length > 1;
+  const peaks = measures.map((column) => Math.max(...rows.map((row) => Number(row[column]))));
+  return categories.length > 2 && series.length <= MAX_OUTLINES && (peaks.length === 1 || Math.max(...peaks) <= 10 * Math.min(...peaks));
 }
 
 /** Le type demandé peut-il dessiner ce résultat ? Des barres simples deviennent groupées sans changer de lecture. */
@@ -155,8 +197,13 @@ export function shapeChart(allColumns: string[], rows: Row[], wanted: ChartType)
   const marker = forecastMarker(allColumns, rows);
   const columns = allColumns.filter((column) => column !== marker);
   const shaped: ShapedChart = {
-    kind: 'table', categories: [], keys: [], series: [], forecast: [], temporal: false, points: [], xTitle: '', yTitle: '', kpis: []
+    kind: 'table', categories: [], keys: [], series: [], forecast: [], temporal: false, points: [], xTitle: '', yTitle: '', kpis: [], percent: null
   };
+  if (wanted === 'gauge') {
+    const chart = shapeChart(allColumns, rows, rows.length === 1 ? 'kpi' : 'bar');
+    const percent = chart.kind === 'kpi' ? gaugePercent(measuresOf(columns, rows, 'kpi'), rows[0]) : null;
+    return percent === null ? chart : { ...chart, kind: 'gauge', percent };
+  }
   const measures = measuresOf(columns, rows, wanted);
   const time = columns.filter((column) => timeRole(column));
   const dims = columns.filter((column) => !measures.includes(column) && !time.includes(column));
@@ -230,7 +277,7 @@ export function shapeChart(allColumns: string[], rows: Row[], wanted: ChartType)
   const foldSeries = additive && Boolean(seriesColumn) && shaped.kind !== 'heatmap' && names.length > MAX_SERIES;
   const hiddenNames = foldSeries ? names.slice(MAX_SERIES) : [];
   if (foldSeries) names = names.slice(0, MAX_SERIES);
-  const foldGroups = additive && !shaped.temporal && ordered.length > MAX_CATEGORIES + 1 && Boolean(seriesColumn);
+  const foldGroups = additive && !shaped.temporal && ordered.length > MAX_CATEGORIES + 1 && (Boolean(seriesColumn) || shaped.kind === 'treemap');
   const hiddenGroups = foldGroups ? ordered.slice(MAX_CATEGORIES) : [];
   if (foldGroups) ordered = ordered.slice(0, MAX_CATEGORIES);
 
@@ -247,5 +294,11 @@ export function shapeChart(allColumns: string[], rows: Row[], wanted: ChartType)
   shaped.forecast = ordered.map((group) => group.forecast);
   shaped.series = names.map((name) => ({ name, data: buckets.map((labels) => sum(labels, [name])) }));
   if (hiddenNames.length) shaped.series.push({ name: 'Autres', data: buckets.map((labels) => sum(labels, hiddenNames)), other: true });
-  return shaped;
+  if (shaped.kind === 'radar' && measures.length > 2) {
+    // Profil sur plusieurs critères : une branche par mesure, un contour par élément.
+    const { categories, series } = shaped;
+    shaped.series = categories.map((name, index) => ({ name, data: series.map((item) => item.data[index]) }));
+    shaped.categories = measures;
+  }
+  return drawable(shaped, measures, rows) ? shaped : shapeChart(allColumns, rows, 'bar');
 }

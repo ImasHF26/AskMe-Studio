@@ -97,11 +97,15 @@ check('copilot de widget : fenêtre refermée', await need.waitFor({ state: 'hid
 
 // Palette : le type choisi survit à l'alimentation, sauf si les données ne s'y prêtent pas.
 const palette = page.locator('.palette-item');
-check('palette : douze éléments', (await palette.count()) === 12, `${await palette.count()}`);
+check('palette : seize éléments', (await palette.count()) === 16, `${await palette.count()}`);
 for (const [asset, question, expected] of [
   ['Carte de chaleur', 'montant des ventes par canal et par région', 'Carte de chaleur'],
   ['Anneau', 'montant des ventes par canal', 'Anneau'],
-  ['Nuage de points', 'montant des ventes par canal', null]
+  ['Nuage de points', 'montant des ventes par canal', null],
+  ['Treemap', 'montant des ventes par canal', 'Treemap'],
+  ['Entonnoir', 'montant des ventes par canal', 'Entonnoir'],
+  ['Radar', 'montant des ventes par région', 'Radar'],
+  ['Jauge', 'montant des ventes par canal', null]
 ]) {
   await palette.filter({ hasText: asset }).click();
   const empty = page.locator('.studio-widget', { hasText: `${asset} vide` });

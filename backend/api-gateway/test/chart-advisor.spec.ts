@@ -88,4 +88,26 @@ describe('Choix du graphique à partir du résultat', () => {
     // Deux mesures entières par catégorie : la catégorie identifie déjà chaque ligne.
     expect(type('ventes et retours par marque', ['marque', 'ventes', 'retours'], list(4).map((marque, i) => ({ marque, ventes: 20 + i, retours: 10 + i })))).toBe('grouped_bar');
   });
+
+  it('treemap, entonnoir, radar et jauge : sur demande, si le résultat s’y prête', () => {
+    const rows = list(4, 'e').map((etape, i) => ({ etape, total: 40 - 5 * i }));
+    expect(type('total par etape en treemap', ['etape', 'total'], rows)).toBe('treemap');
+    expect(type('entonnoir du total par etape', ['etape', 'total'], rows)).toBe('funnel');
+    expect(type('total par etape sur un graphique radar', ['etape', 'total'], rows)).toBe('radar');
+    expect(type('nombre de radars par etape', ['etape', 'total'], rows)).toBe('bar');
+    expect(type('total par etape', ['etape', 'total'], rows)).toBe('bar');
+    expect(type('total par etape en jauge', ['etape', 'total'], rows)).toBe('bar');
+    expect(type('total par etape en radar', ['etape', 'total'], rows.slice(0, 2))).toBe('bar');
+    expect(type('note par etape en treemap', ['etape', 'note_moyenne'], rows.map(({ etape, total }) => ({ etape, note_moyenne: total })))).toBe('bar');
+
+    const cross = grid(list(4), list(3));
+    expect(type('total par x et s en treemap', ['x', 's', 'total'], cross)).toBe('treemap');
+    expect(type('total par x et s en radar', ['x', 's', 'total'], cross)).toBe('radar');
+    expect(type('total par x et s en radar', ['x', 's', 'total'], cross.slice(1))).toBe('grouped_bar');
+    expect(type('profil des produits en radar', ['produit', 'prix', 'qualite', 'service'], [{ produit: 'A', prix: 3, qualite: 5, service: 4 }])).toBe('radar');
+
+    expect(type('taux d’occupation en jauge', ['taux_occupation'], [{ taux_occupation: 82 }])).toBe('gauge');
+    expect(type('jauge des ventes face à l’objectif', ['ventes', 'objectif'], [{ ventes: 50, objectif: 200 }])).toBe('gauge');
+    expect(type('jauge des ventes', ['ventes'], [{ ventes: 50 }])).toBe('kpi');
+  });
 });

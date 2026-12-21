@@ -376,6 +376,10 @@ const paletteItems: Array<{
   { key: 'pie', ...chartAsset('pie'), description: 'Répartition et parts' },
   { key: 'scatter', ...chartAsset('scatter'), description: 'Relation entre deux mesures' },
   { key: 'heatmap', ...chartAsset('heatmap'), description: 'Intensité sur deux dimensions' },
+  { key: 'treemap', ...chartAsset('treemap'), description: 'Parts de nombreuses catégories' },
+  { key: 'radar', ...chartAsset('radar'), description: 'Profil sur plusieurs critères' },
+  { key: 'funnel', ...chartAsset('funnel'), description: 'Étapes successives' },
+  { key: 'gauge', ...chartAsset('gauge'), description: 'Taux ou valeur face à un objectif' },
   { key: 'table', title: 'Tableau', description: 'Liste détaillée', icon: 'mdi-table', chartType: 'table', type: 'table' },
   { key: 'text', title: 'Narratif', description: 'Insight ou commentaire', icon: 'mdi-text-box-outline', chartType: 'table', type: 'text' }
 ];
@@ -524,6 +528,7 @@ const getDefaultWidgetSize = (key: PaletteKey): Pick<DashboardWidgetPosition, 'w
   const sizes: Partial<Record<PaletteKey, Pick<DashboardWidgetPosition, 'w' | 'h'>>> = {
     kpi: { w: 3, h: 3 },
     pie: { w: 4, h: 5 },
+    gauge: { w: 4, h: 5 },
     table: { w: 12, h: 6 },
     text: { w: 4, h: 3 }
   };

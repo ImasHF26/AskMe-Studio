@@ -108,3 +108,53 @@ test('type choisi dans la palette : gardé si le résultat le permet, refusé si
   assert.ok(!chartFits(columns, brands, 'scatter'));
   assert.ok(!chartFits(['brand', 'total'], [{ brand: 'A', total: 1 }, { brand: 'B', total: 2 }], 'stacked_bar'));
 });
+
+const cities = (values: number[]) => values.map((total, i) => ({ ville: `v${i}`, total }));
+
+test('treemap : une mesure additive et positive, le reste regroupé, sinon des barres', () => {
+  const chart = shapeChart(['ville', 'total'], cities([5, 20, 10]), 'treemap');
+  assert.deepEqual([chart.kind, chart.categories], ['treemap', ['v1', 'v2', 'v0']]);
+  assert.equal(shapeChart(['brand', 'category', 'total'], brands, 'treemap').kind, 'treemap');
+  const many = shapeChart(['ville', 'total'], cities(Array.from({ length: 40 }, () => 1)), 'treemap');
+  assert.deepEqual([many.categories.length, many.categories.at(-1), many.series[0].data.at(-1)], [25, 'Autres catégories', 16]);
+  assert.equal(shapeChart(['ville', 'total'], cities([5, -2, 10]), 'treemap').kind, 'bar');
+  assert.equal(shapeChart(['ville', 'note_moyenne'], [{ ville: 'a', note_moyenne: 3 }, { ville: 'b', note_moyenne: 4 }], 'treemap').kind, 'bar');
+  assert.equal(shapeChart(['annee', 'total'], [{ annee: 2024, total: 3 }, { annee: 2025, total: 4 }], 'treemap').kind, 'bar');
+});
+
+test('entonnoir : étapes décroissantes, sauf étapes numérotées par la requête', () => {
+  const chart = shapeChart(['etape', 'n'], [{ etape: 'achat', n: 4 }, { etape: 'visite', n: 90 }, { etape: 'panier', n: 20 }], 'funnel');
+  assert.deepEqual([chart.kind, chart.categories], ['funnel', ['visite', 'panier', 'achat']]);
+  assert.deepEqual(shapeChart(['etape', 'n'], [{ etape: '1. visite', n: 5 }, { etape: '2. panier', n: 6 }], 'funnel').categories, ['1. visite', '2. panier']);
+  assert.equal(shapeChart(['ville', 'total'], cities(Array.from({ length: 13 }, () => 1)), 'funnel').kind, 'bar');
+  assert.equal(shapeChart(['brand', 'category', 'total'], brands, 'funnel').kind, 'grouped_bar');
+});
+
+test('radar : axes par catégorie, ou par critère quand il y a au moins trois mesures', () => {
+  assert.deepEqual(shapeChart(['ville', 'total'], cities([5, 20, 10]), 'radar').kind, 'radar');
+  assert.equal(shapeChart(['ville', 'total'], cities([5, 20]), 'radar').kind, 'bar');
+  const criteria = ['produit', 'prix', 'qualite', 'service'];
+  const profile = shapeChart(criteria, [{ produit: 'A', prix: 3, qualite: 5, service: 4 }, { produit: 'B', prix: 4, qualite: 2, service: 5 }], 'radar');
+  assert.deepEqual([profile.kind, profile.categories], ['radar', ['prix', 'qualite', 'service']]);
+  assert.deepEqual(profile.series.find((item) => item.name === 'A')?.data, [3, 5, 4]);
+  // Échelles sans rapport ou case absente : un axe commun ou un zéro inventé tromperait.
+  assert.equal(shapeChart(criteria, [{ produit: 'A', prix: 3000, qualite: 5, service: 4 }], 'radar').kind, 'grouped_bar');
+  const holes = [...cities([1, 2, 3]).map((row) => ({ ...row, type: 'x' })), { ville: 'v0', type: 'y', total: 4 }];
+  assert.equal(shapeChart(['ville', 'type', 'total'], holes, 'radar').kind, 'grouped_bar');
+});
+
+test('jauge : un pourcentage ou une valeur face à son objectif, jamais un maximum inventé', () => {
+  const gauge = (row: Record<string, string | number>) => {
+    const { kind, percent } = shapeChart(Object.keys(row), [row], 'gauge');
+    return [kind, percent];
+  };
+  assert.deepEqual(gauge({ taux_occupation: 82 }), ['gauge', 82]);
+  assert.deepEqual(gauge({ ratio: 0.5 }), ['gauge', 50]);
+  assert.deepEqual(gauge({ objectif: 200, ventes: 250 }), ['gauge', 125]);
+  assert.deepEqual(gauge({ region: 'Nord', ventes: 50, objectif: 200 }), ['gauge', 25]);
+  assert.deepEqual(gauge({ ventes: 50 }), ['kpi', null]);
+  assert.deepEqual(gauge({ ventes: 50, retours: 5 }), ['kpi', null]);
+  assert.deepEqual(gauge({ ventes: 50, objectif: 0 }), ['kpi', null]);
+  assert.deepEqual(gauge({ taux: 0.8 }), ['kpi', null]); // 0,8 % ou 80 % ? on ne devine pas
+  assert.equal(shapeChart(['ville', 'total'], cities([5, 20]), 'gauge').kind, 'bar');
+});
