@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-    User[User] --> Frontend[Vue 3 / Vuetify]
+    User[User] --> Frontend[Vue 3 / shadcn-vue]
     Frontend -->|REST + JWT| Gateway[NestJS API Gateway]
 
     subgraph GatewayModules[API Gateway modules]

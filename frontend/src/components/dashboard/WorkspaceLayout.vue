@@ -40,6 +40,7 @@
             <p class="control-label">{{ t('workspace.activeSource') }}</p>
             <UiSelect
               v-model="selectedDatasourceId"
+            :aria-label="t('chat.selectDatasource')"
               :items="datasourceOptions"
               :loading="datasource.loading"
               item-title="label"
@@ -56,6 +57,7 @@
             <p class="control-label">{{ t('workspace.providerTitle') }}</p>
             <UiSelect
               v-model="selectedTextToSqlProvider"
+            aria-label="Choix LLM"
               :items="copilot.textToSqlProviderItems"
               item-title="label"
               item-value="value"
@@ -262,7 +264,6 @@ onMounted(async () => {
   font-weight: 800;
 }
 
-.source-controls :deep(.v-field),
 .source-list {
   border: 1px solid var(--askme-border);
   border-radius: 8px;
@@ -283,10 +284,6 @@ onMounted(async () => {
 
 .source-list {
   padding: 6px;
-}
-
-.source-list :deep(.v-list-item) {
-  margin: 2px 0;
 }
 
 @media (max-width: 760px) {

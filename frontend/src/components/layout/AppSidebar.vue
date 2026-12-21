@@ -1,5 +1,5 @@
 <template>
-  <Sidebar collapsible="icon">
+  <Sidebar collapsible="icon" :side="locale === 'ar' ? 'right' : 'left'">
     <SidebarHeader>
       <RouterLink to="/workspace" class="flex h-10 items-center gap-2 px-1" aria-label="AskMe Studio">
         <img :src="iconSrc" alt="" class="size-7 shrink-0 rounded-md" />
@@ -110,7 +110,7 @@ interface NavItem {
 
 const route = useRoute();
 const router = useRouter();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const auth = useAuthStore();
 const dashboard = useDashboardStore();
 const datasource = useDatasourceStore();

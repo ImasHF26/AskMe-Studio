@@ -36,7 +36,7 @@ const copilot = useCopilotStore();
   overflow-x: auto;
   margin-bottom: 12px;
   white-space: pre-wrap;
-  box-shadow: inset 0 0 28px rgba(32, 242, 182, 0.055);
+  box-shadow: inset 0 0 28px color-mix(in oklch, var(--primary) 5.5%, transparent);
 }
 
 .query-panel {

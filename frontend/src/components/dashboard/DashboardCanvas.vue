@@ -39,7 +39,7 @@
         :is-draggable="!isReadonly"
         :is-resizable="!isReadonly"
         :drag-allow-from="'.widget-drag-handle'"
-        :drag-ignore-from="'.widget-actions, .widget-body, .widget-foot, .chart-shell, .text-widget, .metric, button, input, textarea, .v-btn, .v-field'"
+        :drag-ignore-from="'.widget-actions, .widget-body, .widget-foot, .chart-shell, .text-widget, .metric, button, input, textarea'"
         :vertical-compact="false"
         :use-css-transforms="true"
         :prevent-collision="false"
@@ -540,23 +540,23 @@ const normalizeMargin = (value: unknown): [number, number] => {
   gap: 0;
   min-height: calc(100vh - 180px);
   padding: 0;
-  border: 1px solid rgba(8, 145, 178, 0.16);
+  border: 1px solid color-mix(in oklch, var(--primary) 16%, transparent);
   border-radius: 18px;
   background:
-    linear-gradient(90deg, rgba(8, 145, 178, 0.14) 1px, transparent 1px),
-    linear-gradient(0deg, rgba(15, 118, 110, 0.10) 1px, transparent 1px),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.97), rgba(236, 254, 255, 0.82));
+    linear-gradient(90deg, color-mix(in oklch, var(--primary) 14%, transparent) 1px, transparent 1px),
+    linear-gradient(0deg, color-mix(in oklch, var(--primary) 10%, transparent) 1px, transparent 1px),
+    linear-gradient(135deg, var(--card), var(--background));
   background-size:
     calc(100% / var(--dashboard-grid-columns, 12)) 100%,
     100% var(--dashboard-grid-row-height, 72px),
     auto;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.82), 0 18px 52px rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 0 0 1px var(--card), 0 18px 52px rgba(15, 23, 42, 0.08);
   overflow: hidden;
 }
 
 .readonly-canvas {
   background:
-    radial-gradient(circle at 12% 8%, rgba(32, 242, 182, 0.1), transparent 34%),
+    radial-gradient(circle at 12% 8%, color-mix(in oklch, var(--primary) 10%, transparent), transparent 34%),
     var(--askme-panel-gradient) !important;
 }
 
@@ -567,7 +567,7 @@ const normalizeMargin = (value: unknown): [number, number] => {
   justify-content: space-between;
   gap: 16px;
   padding: 14px 16px 10px;
-  border-bottom: 1px solid rgba(8, 145, 178, 0.10);
+  border-bottom: 1px solid color-mix(in oklch, var(--primary) 10%, transparent);
 }
 
 .canvas-head p,
@@ -616,15 +616,15 @@ const normalizeMargin = (value: unknown): [number, number] => {
 .empty-grid-hint {
   margin-top: 6px;
   padding: 6px 14px;
-  border: 1px solid rgba(6, 182, 212, 0.24);
+  border: 1px solid color-mix(in oklch, var(--primary) 24%, transparent);
   border-radius: 20px;
-  background: rgba(207, 250, 254, 0.48);
+  background: color-mix(in oklch, var(--primary) 48%, transparent);
 }
 
 .empty-grid-hint span {
   font-size: 11px;
   font-weight: 700;
-  color: #0891b2;
+  color: var(--primary);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -636,17 +636,17 @@ const normalizeMargin = (value: unknown): [number, number] => {
 }
 
 .dashboard-canvas :deep(.vue-grid-item.vue-grid-placeholder) {
-  border: 2px dashed rgba(6, 182, 212, 0.72);
+  border: 2px dashed color-mix(in oklch, var(--primary) 72%, transparent);
   border-radius: 14px;
-  background: rgba(207, 250, 254, 0.46) !important;
-  box-shadow: 0 0 44px rgba(6, 182, 212, 0.2);
+  background: color-mix(in oklch, var(--primary) 46%, transparent) !important;
+  box-shadow: 0 0 44px color-mix(in oklch, var(--primary) 20%, transparent);
   opacity: 1;
 }
 
 .dashboard-canvas :deep(.vue-grid-item.vue-grid-item-dragging .studio-widget),
 .dashboard-canvas :deep(.vue-grid-item.vue-grid-item-resizing .studio-widget) {
-  border-color: rgba(32, 242, 182, 0.5);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(32, 242, 182, 0.22);
+  border-color: color-mix(in oklch, var(--primary) 50%, transparent);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.34), 0 0 0 1px color-mix(in oklch, var(--primary) 22%, transparent);
   transform: scale(1.01);
 }
 
@@ -657,9 +657,9 @@ const normalizeMargin = (value: unknown): [number, number] => {
   height: 100%;
   overflow: hidden;
   padding: 10px;
-  border: 1px solid rgba(15, 118, 110, 0.13);
+  border: 1px solid color-mix(in oklch, var(--primary) 13%, transparent);
   border-radius: 14px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.97), rgba(240, 253, 250, 0.86));
+  background: linear-gradient(135deg, var(--card), var(--background));
   box-shadow: 0 14px 36px rgba(15, 23, 42, 0.1);
   transition: transform 180ms ease, box-shadow 180ms ease;
   cursor: default;
@@ -667,17 +667,17 @@ const normalizeMargin = (value: unknown): [number, number] => {
 
 .studio-widget:hover {
   transform: translateY(-1px);
-  box-shadow: 0 22px 58px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(6, 182, 212, 0.14);
+  box-shadow: 0 22px 58px rgba(15, 23, 42, 0.16), 0 0 0 1px color-mix(in oklch, var(--primary) 14%, transparent);
 }
 
 .studio-widget.selected {
-  border-color: #06b6d4;
-  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18), 0 0 0 2px rgba(6, 182, 212, 0.42);
+  border-color: var(--primary);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18), 0 0 0 2px color-mix(in oklch, var(--primary) 42%, transparent);
 }
 
 .studio-widget.empty {
   border-style: dashed;
-  border-color: rgba(6, 182, 212, 0.42);
+  border-color: color-mix(in oklch, var(--primary) 42%, transparent);
 }
 
 /* ── Widget head ────────────────────────────────────────────────────────── */
@@ -689,7 +689,7 @@ const normalizeMargin = (value: unknown): [number, number] => {
   min-height: 34px;
   margin-bottom: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(15, 118, 110, 0.1);
+  border-bottom: 1px solid color-mix(in oklch, var(--primary) 10%, transparent);
 }
 
 .readonly-canvas .widget-head {
@@ -764,10 +764,10 @@ const normalizeMargin = (value: unknown): [number, number] => {
   gap: 8px;
   min-height: 0;
   padding: 12px;
-  border: 1px dashed rgba(6, 182, 212, 0.38);
+  border: 1px dashed color-mix(in oklch, var(--primary) 38%, transparent);
   border-radius: 12px;
   color: var(--askme-muted);
-  background: linear-gradient(135deg, rgba(207, 250, 254, 0.48), rgba(240, 253, 250, 0.72));
+  background: linear-gradient(135deg, color-mix(in oklch, var(--primary) 48%, transparent), var(--background));
   text-align: center;
 }
 
@@ -822,9 +822,9 @@ const normalizeMargin = (value: unknown): [number, number] => {
   border-bottom: 2px solid #06b6d4;
   border-radius: 0 0 12px 0;
   background:
-    linear-gradient(135deg, transparent 0 44%, rgba(6, 182, 212, 0.9) 44% 56%, transparent 56%),
-    linear-gradient(45deg, transparent 0 44%, rgba(6, 182, 212, 0.9) 44% 56%, transparent 56%);
-  box-shadow: 0 0 18px rgba(6, 182, 212, 0.22);
+    linear-gradient(135deg, transparent 0 44%, color-mix(in oklch, var(--primary) 90%, transparent) 44% 56%, transparent 56%),
+    linear-gradient(45deg, transparent 0 44%, color-mix(in oklch, var(--primary) 90%, transparent) 44% 56%, transparent 56%);
+  box-shadow: 0 0 18px color-mix(in oklch, var(--primary) 22%, transparent);
   opacity: 0.85;
   cursor: nwse-resize;
 }
@@ -834,6 +834,6 @@ const normalizeMargin = (value: unknown): [number, number] => {
 }
 
 .dashboard-canvas :deep(.vue-grid-item.vue-grid-item-resizable:hover) .studio-widget {
-  border-color: rgba(32, 242, 182, 0.32);
+  border-color: color-mix(in oklch, var(--primary) 32%, transparent);
 }
 </style>

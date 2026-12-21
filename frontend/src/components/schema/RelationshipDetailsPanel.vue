@@ -72,7 +72,7 @@ const emit = defineEmits<{
   color: var(--askme-primary);
   border: 1px solid var(--askme-border);
   border-radius: 16px;
-  background: rgba(32, 242, 182, 0.12);
+  background: color-mix(in oklch, var(--primary) 12%, transparent);
 }
 
 p,
@@ -105,7 +105,7 @@ h3 {
 .relation-path > div {
   min-width: 0;
   padding: 12px;
-  border: 1px solid rgba(151, 255, 221, 0.12);
+  border: 1px solid color-mix(in oklch, var(--primary) 12%, transparent);
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.045);
 }

@@ -1,12 +1,11 @@
 <template>
-  <li>
+  <li :class="['flex items-center rounded-md', clickable && 'hover:bg-muted', active && 'bg-accent text-accent-foreground']">
     <component
       :is="clickable ? 'button' : 'div'"
       :type="clickable ? 'button' : undefined"
       :class="[
-        'flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left text-sm',
-        clickable && 'hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-        active && 'bg-accent text-accent-foreground'
+        'flex min-w-0 flex-1 items-center gap-3 rounded-md px-2.5 py-2 text-left text-sm',
+        clickable && 'focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none'
       ]"
       :aria-current="active ? 'true' : undefined"
       @click="emit('click', $event)"
@@ -17,8 +16,9 @@
         <span v-if="subtitle" class="block truncate text-xs text-muted-foreground">{{ subtitle }}</span>
         <slot />
       </span>
-      <slot name="append" />
     </component>
+    <!-- Hors du bouton : l'action de fin de ligne est souvent un autre bouton. -->
+    <slot name="append" />
   </li>
 </template>
 

@@ -65,7 +65,7 @@ const openContextMenu = (event: MouseEvent) => {
   width: 270px;
   overflow: hidden;
   color: var(--askme-ink);
-  border: 1px solid rgba(151, 255, 221, 0.2);
+  border: 1px solid color-mix(in oklch, var(--primary) 20%, transparent);
   border-radius: 24px;
   background:
     linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.035)),
@@ -78,16 +78,16 @@ const openContextMenu = (event: MouseEvent) => {
 .flow-table-node:hover,
 .flow-table-node.selected {
   border-color: var(--askme-border-strong);
-  box-shadow: 0 26px 90px rgba(0, 0, 0, 0.42), 0 0 44px rgba(32, 242, 182, 0.18);
+  box-shadow: 0 26px 90px rgba(0, 0, 0, 0.42), 0 0 44px color-mix(in oklch, var(--primary) 18%, transparent);
   transform: translateY(-3px);
 }
 
 .flow-table-node.fact {
-  border-color: rgba(32, 242, 182, 0.32);
+  border-color: color-mix(in oklch, var(--primary) 32%, transparent);
 }
 
 .flow-table-node.dimension {
-  border-color: rgba(103, 232, 249, 0.28);
+  border-color: color-mix(in oklch, var(--primary) 28%, transparent);
 }
 
 .flow-table-node.compact {
@@ -101,7 +101,7 @@ const openContextMenu = (event: MouseEvent) => {
   align-items: center;
   padding: 13px;
   background:
-    radial-gradient(circle at 10% 0%, rgba(32, 242, 182, 0.18), transparent 40%),
+    radial-gradient(circle at 10% 0%, color-mix(in oklch, var(--primary) 18%, transparent), transparent 40%),
     rgba(255, 255, 255, 0.045);
 }
 
@@ -112,7 +112,7 @@ const openContextMenu = (event: MouseEvent) => {
   place-items: center;
   border: 1px solid var(--askme-border);
   border-radius: 14px;
-  background: rgba(32, 242, 182, 0.1);
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
   color: var(--askme-primary);
 }
 
@@ -166,7 +166,7 @@ const openContextMenu = (event: MouseEvent) => {
   gap: 8px;
   align-items: center;
   padding: 8px 9px;
-  border: 1px solid rgba(151, 255, 221, 0.08);
+  border: 1px solid color-mix(in oklch, var(--primary) 8%, transparent);
   border-radius: 13px;
   background: rgba(255, 255, 255, 0.038);
 }

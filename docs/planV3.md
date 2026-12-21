@@ -327,3 +327,36 @@ composant.
 
 Note : l'outil CLI `shadcn-vue add` 2.9 a écrit `import { cn } from "cn"` et ajouté le paquet npm `cn`. Les imports ont
 été corrigés vers `@/lib/utils` et le paquet a été retiré.
+
+### V3-6 — Migration des écrans (21/12/2026)
+
+Connexion, sources, explorateur et étapes du chat sont écrits directement avec shadcn-vue. Les 19 autres fichiers sont passés par une
+couche de conversion (`src/components/compat`, composants `Ui*` à l'API proche de Vuetify, rendus avec shadcn-vue et
+Lucide). C'est un écart avec une réécriture native : la logique des écrans n'a pas bougé, mais les noms de propriétés de
+Vuetify restent. Le chat affiche les étapes du pipeline en direct (routes `/stream`) et l'inspecteur les garde avec leur durée.
+
+Défauts trouvés et corrigés par les parcours : le bouton « Créer » d'un utilisateur ne faisait plus rien après la conversion ;
+l'indicateur d'attente restait affiché après la réponse ; le taux de succès de la supervision pouvait dépasser 100 % (il
+divisait les exécutions par les questions).
+
+| Mesure | Résultat |
+|---|---|
+| Parcours navigateur | connexion 10/10, sources 19/19, explorateur 11/11, chat 10/10, couche sémantique 9/9, tableaux de bord 9/9, administration 9/9 |
+| Jest (gateway) | 219/219 |
+| `vue-tsc --noEmit` | 0 erreur |
+
+### V3-7 — Retrait de Vuetify (21/12/2026)
+
+`vuetify`, `@mdi/font` et `sass` sont retirés, ainsi que le mode `important` de Tailwind et le CSS mort. Les couleurs codées en
+dur pour un seul thème utilisent maintenant les variables du thème.
+
+| Mesure | V3-0 | V3-7 |
+|---|---|---|
+| JS + CSS compressés (gzip) | 1 000 Ko | 848 Ko (−15 %) |
+| Taille totale de `dist` | 8 392 Ko | 3 468 Ko (−59 %) |
+| Balises `<v-` | — | 0 |
+| axe-core, WCAG 2 A et AA (15 vues) + clavier + mobile | non mesuré | 20/20 en sombre, 20/20 en clair |
+
+Au premier passage d'axe, 17 contrôles sur 32 étaient au vert. Principales corrections : boutons sans nom, contrastes du vert et du rouge
+en clair, boutons imbriqués. Limites : axe ne détecte qu'une partie des défauts d'accessibilité, et aucun lecteur
+d'écran n'a été essayé. En arabe, plusieurs textes du chat restent en français.

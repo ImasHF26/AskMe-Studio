@@ -40,7 +40,7 @@ Il exécute du SQL en superutilisateur dans la base des fichiers pour contrôler
 ```bash
 E2E_PSQL="docker exec -i <conteneur postgres> psql -U askme -d askme_files" node scripts/e2e/files.e2e.mjs   # 33 vérifications
 ```
-Dernier résultat (20/12/2026) : **33/33**, gateway hors Docker sur une base neuve (`FILES_DB_NAME=askme_files_e2e`).
+Dernier résultat (21/12/2026) : **33/33**, gateway hors Docker sur une base neuve (`FILES_DB_NAME=askme_files_e2e`).
 
 ## Scénario « Connecteurs » (connectors.e2e.mjs)
 Même jeu de données sur sept moteurs : PostgreSQL, MySQL 8.4, MariaDB 11.4, SQL Server 2022, Oracle 23ai Free,
@@ -85,7 +85,7 @@ TZ=UTC E2E_PG_PORT=15432 E2E_MYSQL_PORT=13306 E2E_MARIADB_PORT=13307 E2E_SQLSERV
 | CockroachDB (mode non sécurisé) | 26257 | `root`, sans mot de passe |
 
 La gateway doit tourner avec `TZ=UTC` et `TEXT_TO_SQL_PROVIDER=static`, et `ADMIN_EMAILS` doit contenir `admin@askme.test`.
-Dernier résultat (20/12/2026) : **195/195** sur les sept moteurs (deux passages), gateway hors Docker. Lot 3 : 105/105 sur quatre
+Dernier résultat (21/12/2026) : **195/195** sur les sept moteurs (deux passages), gateway hors Docker. Lot 3 : 105/105 sur quatre
 moteurs. Sur un serveur MySQL neuf, la connexion sans TLS a bien été refusée avec le message prévu. Cette vérification
 n'est pas dans le script : une fois le mot de passe en cache, MySQL accepte la connexion.
 Snowflake et BigQuery ne sont pas couverts : ils n'ont pas d'équivalent local. Seuls leurs traducteurs et leurs fonctions
@@ -101,7 +101,7 @@ Vérifie les routes en flux (SSE) `POST /api/v1/copilot/query/generate/stream` e
 ```bash
 TZ=UTC ASKME_API_URL=http://127.0.0.1:18080/api/v1 E2E_PG_PORT=15432 node scripts/e2e/pipeline.e2e.mjs   # 11 vérifications
 ```
-Dernier résultat (20/12/2026) : **11/11** (deux passages), gateway hors Docker, fournisseur `static`.
+Dernier résultat (21/12/2026) : **11/11** (deux passages), gateway hors Docker, fournisseur `static`.
 
 ## Parcours navigateur (scripts/e2e/ui)
 Écrans de la V3 (shadcn-vue), dans un vrai Chromium. Le script `run.sh` utilise l'image Docker officielle de Playwright,
@@ -111,11 +111,19 @@ défaut `http://127.0.0.2:5173`), avec la gateway de test derrière le proxy de 
 cd frontend && VITE_API_BASE_URL=/api/v1 VITE_API_PROXY_TARGET=http://127.0.0.1:18080 npx vite --host 127.0.0.2 --port 5173
 scripts/e2e/ui/run.sh auth.ui.mjs
 ```
-| Parcours | Dernier résultat (20/12/2026) |
+| Parcours | Dernier résultat (21/12/2026) |
 |---|---|
-| `auth.ui.mjs` (connexion, inscription, page protégée) | 10/10 (trois passages) |
-| `sources.ui.mjs` (grille des types et logos, recherche, formulaire PostgreSQL, schémas, test, ajout, suppression) | 19/19 (deux passages) |
+| `auth.ui.mjs` (connexion, inscription, page protégée) | 10/10 |
+| `sources.ui.mjs` (grille des types et logos, recherche, formulaire PostgreSQL, schémas, test, ajout, suppression) | 19/19 |
 | `datasets.ui.mjs` (tables, graphe Vue Flow, relations, recherche, menu contextuel, aperçu ag-Grid, plein écran) | 11/11 |
+| `chat.ui.mjs` (question, étapes en flux SSE, inspecteur de réponse) | 10/10 |
+| `semantic.ui.mjs` (génération sans LLM, sauvegarde, suppression) | 9/9 |
+| `dashboards.ui.mjs` (création, builder, éditeur de widget, suppression) | 9/9 |
+| `admin.ui.mjs` (utilisateurs, modèles IA, supervision) | 9/9 |
+| `a11y.ui.mjs dark` puis `light` (axe-core WCAG A/AA sur 15 vues, clavier, mobile) | 20/20 et 20/20 |
+
+Les parcours peuvent tourner en parallèle (3 ou 4 à la fois). `dashboards.ui.mjs` et `a11y.ui.mjs` demandent aussi
+dashboard-service (port 3007).
 
 ## Derniers résultats (14/12/2026)
 

@@ -269,7 +269,7 @@ const save = () => {
 }
 
 .kpi-color-field > span {
-  color: rgba(var(--v-theme-on-surface), 0.72);
+  color: var(--muted-foreground);
   font-size: 12px;
   font-weight: 700;
 }

@@ -670,7 +670,7 @@ const formatDate = (dateStr: string) => (dateStr ? new Date(dateStr).toLocaleStr
   border-radius: 12px;
 }
 
-.history-table :deep(.v-table__wrapper) {
+.history-table {
   max-height: clamp(260px, 55vh, 460px);
   overflow: auto;
   border: 1px solid var(--askme-border, rgba(255, 255, 255, 0.08));

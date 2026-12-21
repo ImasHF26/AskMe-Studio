@@ -4,7 +4,6 @@ import VueGridLayout from 'vue-grid-layout';
 import App from './App.vue';
 import router from './app/router';
 import { i18n } from './app/i18n';
-import { vuetify } from './app/plugins/vuetify';
 import { registerCompat } from './components/compat';
 import './app/theme/tokens.css';
 import './app/theme/tailwind.css';
@@ -15,7 +14,7 @@ async function bootstrap() {
   const app = createApp(App);
   const pinia = createPinia();
 
-  app.use(pinia).use(i18n).use(vuetify).use(VueGridLayout);
+  app.use(pinia).use(i18n).use(VueGridLayout);
   registerCompat(app);
 
   const authStore = useAuthStore();

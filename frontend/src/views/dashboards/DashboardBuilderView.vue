@@ -64,6 +64,8 @@
             :icon="leftPanelCollapsed ? 'mdi-chevron-right' : 'mdi-chevron-left'"
             size="small"
             variant="text"
+            :title="leftPanelCollapsed ? 'Déplier la palette' : 'Replier la palette'"
+            :aria-expanded="!leftPanelCollapsed"
             @click="leftPanelCollapsed = !leftPanelCollapsed"
           />
           <div>
@@ -141,6 +143,8 @@
             :icon="rightPanelCollapsed ? 'mdi-chevron-left' : 'mdi-chevron-right'"
             size="small"
             variant="text"
+            :title="rightPanelCollapsed ? 'Déplier les propriétés' : 'Replier les propriétés'"
+            :aria-expanded="!rightPanelCollapsed"
             @click="rightPanelCollapsed = !rightPanelCollapsed"
           />
           <div v-if="!rightPanelCollapsed && !focusMode">
@@ -806,7 +810,8 @@ const refreshWidget = async (widget: DashboardWidget) => {
 .dashboard-builder-studio {
   min-height: calc(100vh - 116px);
   display: grid;
-  grid-template-rows: 62px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   color: var(--askme-ink);
 }
@@ -818,7 +823,7 @@ const refreshWidget = async (widget: DashboardWidget) => {
   min-height: 100vh;
   padding: 10px;
   background:
-    linear-gradient(135deg, rgba(240, 253, 250, 0.98), rgba(236, 254, 255, 0.96)),
+    linear-gradient(135deg, var(--background), var(--background)),
     var(--askme-bg);
 }
 
@@ -873,6 +878,7 @@ const refreshWidget = async (widget: DashboardWidget) => {
 .topbar-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
   min-width: 0;
@@ -885,21 +891,24 @@ const refreshWidget = async (widget: DashboardWidget) => {
 .builder-layout {
   min-height: 0;
   display: grid;
-  grid-template-columns: 240px minmax(620px, 1fr) 300px;
+  grid-template-columns: 240px minmax(0, 1fr) 300px;
   gap: 10px;
   transition: grid-template-columns 180ms ease;
 }
 
 .builder-layout.left-collapsed {
-  grid-template-columns: 52px minmax(720px, 1fr) 300px;
+  grid-template-columns: 52px minmax(0, 1fr) 300px;
 }
 
 .builder-layout.right-collapsed {
-  grid-template-columns: 240px minmax(720px, 1fr) 52px;
+  grid-template-columns: 240px minmax(0, 1fr) 52px;
 }
 
-.builder-layout.left-collapsed.right-collapsed,
-.focus-mode .builder-layout {
+.builder-layout.left-collapsed.right-collapsed {
+  grid-template-columns: 52px minmax(0, 1fr) 52px;
+}
+
+.focus-mode .builder-layout.left-collapsed.right-collapsed {
   grid-template-columns: 0 minmax(0, 1fr) 0;
   gap: 0;
 }
@@ -967,12 +976,12 @@ const refreshWidget = async (widget: DashboardWidget) => {
   z-index: 5;
   display: grid;
   place-items: center;
-  border: 2px dashed rgba(6, 182, 212, 0.58);
+  border: 2px dashed color-mix(in oklch, var(--primary) 58%, transparent);
   border-radius: 22px;
-  color: #0891b2;
+  color: var(--primary);
   font-weight: 900;
   content: "Déposez le widget sur la grille";
-  background: rgba(236, 254, 255, 0.64);
+  background: var(--background);
   pointer-events: none;
 }
 
@@ -1087,7 +1096,7 @@ const refreshWidget = async (widget: DashboardWidget) => {
   border: 1px solid var(--askme-border);
   border-radius: 14px;
   background:
-    linear-gradient(135deg, rgba(32, 242, 182, 0.08), transparent),
+    linear-gradient(135deg, color-mix(in oklch, var(--primary) 8%, transparent), transparent),
     var(--askme-subtle-surface);
 }
 
@@ -1120,7 +1129,7 @@ const refreshWidget = async (widget: DashboardWidget) => {
   gap: 6px;
 }
 
-.align-grid :deep(.v-btn) {
+.align-grid :deep(button) {
   justify-content: flex-start;
 }
 

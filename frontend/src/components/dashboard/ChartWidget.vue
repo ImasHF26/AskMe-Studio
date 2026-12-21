@@ -843,7 +843,7 @@ table {
 th,
 td {
   padding: 10px 12px;
-  border-bottom: 1px solid rgba(151, 255, 221, 0.12);
+  border-bottom: 1px solid color-mix(in oklch, var(--primary) 12%, transparent);
   color: var(--askme-ink);
   font-size: 13px;
   text-align: left;

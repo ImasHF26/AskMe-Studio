@@ -201,10 +201,6 @@ const formatDate = (value: string) => {
   border-color: var(--askme-border) !important;
 }
 
-.history-tabs :deep(.v-slide-group__content) {
-  gap: 4px;
-}
-
 .session-item {
   border: 1px solid var(--askme-border);
   transition: all 0.18s ease;
@@ -212,13 +208,13 @@ const formatDate = (value: string) => {
 }
 
 .session-item:hover {
-  background: rgba(37, 99, 235, 0.08) !important;
-  border-color: rgba(37, 99, 235, 0.3);
+  background: color-mix(in oklch, var(--primary) 8%, transparent) !important;
+  border-color: color-mix(in oklch, var(--primary) 30%, transparent);
 }
 
 .session-item.session-active {
   border-color: var(--askme-primary) !important;
-  background: rgba(37, 99, 235, 0.12) !important;
+  background: color-mix(in oklch, var(--primary) 12%, transparent) !important;
 }
 
 .session-title {

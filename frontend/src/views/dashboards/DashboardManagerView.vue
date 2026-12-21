@@ -424,9 +424,9 @@ const openViewer = async () => {
   place-items: center;
   width: 30px;
   height: 30px;
-  border: 1px solid rgba(32, 242, 182, 0.22);
+  border: 1px solid color-mix(in oklch, var(--primary) 22%, transparent);
   border-radius: 8px;
-  background: rgba(32, 242, 182, 0.08);
+  background: color-mix(in oklch, var(--primary) 8%, transparent);
   color: var(--askme-ink);
   cursor: pointer;
   transition:
@@ -436,15 +436,15 @@ const openViewer = async () => {
 }
 
 :deep(.dashboard-row-action:hover) {
-  border-color: rgba(32, 242, 182, 0.46);
-  background: rgba(32, 242, 182, 0.16);
+  border-color: color-mix(in oklch, var(--primary) 46%, transparent);
+  background: color-mix(in oklch, var(--primary) 16%, transparent);
   transform: translateY(-1px);
 }
 
 :deep(.dashboard-row-action.danger) {
   border-color: rgba(255, 107, 107, 0.24);
   background: rgba(255, 107, 107, 0.08);
-  color: #ff6b6b;
+  color: var(--destructive);
 }
 
 :deep(.dashboard-row-action.danger:hover) {
@@ -460,9 +460,9 @@ const openViewer = async () => {
 .dark-grid {
   --ag-background-color: rgba(8, 14, 22, 0.72);
   --ag-foreground-color: var(--askme-ink);
-  --ag-header-background-color: rgba(32, 242, 182, 0.08);
-  --ag-border-color: rgba(151, 255, 221, 0.14);
-  --ag-row-hover-color: rgba(32, 242, 182, 0.08);
+  --ag-header-background-color: color-mix(in oklch, var(--primary) 8%, transparent);
+  --ag-border-color: color-mix(in oklch, var(--primary) 14%, transparent);
+  --ag-row-hover-color: color-mix(in oklch, var(--primary) 8%, transparent);
 }
 
 .dashboard-dialog {

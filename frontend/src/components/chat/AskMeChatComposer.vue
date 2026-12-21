@@ -214,16 +214,16 @@ const useSuggestion = (suggestion: string) => {
 }
 
 .askme-composer.focused {
-  border-color: rgba(32, 242, 182, 0.58);
+  border-color: color-mix(in oklch, var(--primary) 58%, transparent);
   box-shadow:
     0 28px 90px rgba(0, 0, 0, 0.48),
-    0 0 46px rgba(32, 242, 182, 0.18),
+    0 0 46px color-mix(in oklch, var(--primary) 18%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.1);
   transform: translateY(-1px);
 }
 
 .askme-composer.loading {
-  border-color: rgba(110, 231, 216, 0.44);
+  border-color: color-mix(in oklch, var(--primary) 44%, transparent);
 }
 
 .askme-composer.disabled {
@@ -235,7 +235,7 @@ const useSuggestion = (suggestion: string) => {
   inset: auto 12% -55% 12%;
   height: 120px;
   pointer-events: none;
-  background: radial-gradient(circle, rgba(32, 242, 182, 0.24), transparent 68%);
+  background: radial-gradient(circle, color-mix(in oklch, var(--primary) 24%, transparent), transparent 68%);
   opacity: 0;
   filter: blur(18px);
   transition: opacity 220ms ease;
@@ -267,18 +267,14 @@ const useSuggestion = (suggestion: string) => {
   min-width: 0;
 }
 
-.composer-input :deep(.v-field) {
-  background: transparent !important;
-  box-shadow: none !important;
-}
-
-.composer-input :deep(.v-field__input) {
-  align-items: flex-start;
-  min-height: 50px !important;
+.composer-input :deep(textarea) {
+  min-height: 50px;
   max-height: 10rem;
-  padding: 15px 0 !important;
-  color: var(--askme-ink) !important;
-  overflow-y: auto !important;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow-y: auto;
 }
 
 .composer-input :deep(textarea) {
@@ -310,7 +306,7 @@ const useSuggestion = (suggestion: string) => {
 
 .composer-input :deep(textarea::-webkit-scrollbar-thumb) {
   border-radius: 999px;
-  background: rgba(32, 242, 182, 0.36);
+  background: color-mix(in oklch, var(--primary) 36%, transparent);
 }
 
 .composer-actions {
@@ -325,9 +321,9 @@ const useSuggestion = (suggestion: string) => {
 
 .tool-button,
 .context-button {
-  border: 1px solid rgba(151, 255, 221, 0.13);
+  border: 1px solid color-mix(in oklch, var(--primary) 13%, transparent);
   color: var(--askme-muted);
-  background: rgba(255, 255, 255, 0.055);
+  background: var(--muted);
   cursor: pointer;
   transition: transform 160ms ease, color 160ms ease, border-color 160ms ease, background 160ms ease;
 }
@@ -366,8 +362,8 @@ const useSuggestion = (suggestion: string) => {
 .context-button:hover:not(:disabled) {
   transform: translateY(-1px);
   color: var(--askme-ink);
-  border-color: rgba(32, 242, 182, 0.4);
-  background: rgba(32, 242, 182, 0.1);
+  border-color: color-mix(in oklch, var(--primary) 40%, transparent);
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
 }
 
 .tool-button:disabled,
@@ -384,10 +380,10 @@ const useSuggestion = (suggestion: string) => {
 
 .shortcut-hint span {
   padding: 3px 7px;
-  border: 1px solid rgba(151, 255, 221, 0.14);
+  border: 1px solid color-mix(in oklch, var(--primary) 14%, transparent);
   border-radius: 7px;
   color: var(--askme-muted);
-  background: rgba(255, 255, 255, 0.045);
+  background: var(--muted);
 }
 
 .send-button {
@@ -395,20 +391,18 @@ const useSuggestion = (suggestion: string) => {
   height: 42px !important;
   flex: 0 0 auto;
   border-radius: 999px !important;
-  color: #03110d !important;
-  background: linear-gradient(135deg, #20f2b6, #6ee7d8) !important;
-  box-shadow: 0 0 28px rgba(32, 242, 182, 0.34) !important;
+  color: var(--primary-foreground) !important;
+  background: var(--primary) !important;
   transition: transform 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
 }
 
-.send-button:hover:not(.v-btn--disabled) {
-  transform: translateY(-2px) scale(1.03);
-  box-shadow: 0 0 42px rgba(32, 242, 182, 0.52) !important;
+.send-button:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--primary) 88%, var(--foreground)) !important;
 }
 
-.send-button.v-btn--disabled {
+.send-button:disabled {
   color: var(--askme-muted) !important;
-  background: rgba(255, 255, 255, 0.08) !important;
+  background: var(--muted) !important;
   box-shadow: none !important;
 }
 
@@ -430,10 +424,10 @@ const useSuggestion = (suggestion: string) => {
   gap: 7px;
   min-height: 34px;
   padding: 7px 12px;
-  border: 1px solid rgba(151, 255, 221, 0.13);
+  border: 1px solid color-mix(in oklch, var(--primary) 13%, transparent);
   border-radius: 999px;
   color: var(--askme-muted);
-  background: rgba(255, 255, 255, 0.045);
+  background: var(--muted);
   font-size: 0.875rem;
   font-weight: 760;
   cursor: pointer;
@@ -444,8 +438,8 @@ const useSuggestion = (suggestion: string) => {
 .suggestion-row button:hover:not(:disabled) {
   transform: translateY(-2px);
   color: var(--askme-ink);
-  border-color: rgba(32, 242, 182, 0.36);
-  background: rgba(32, 242, 182, 0.09);
+  border-color: color-mix(in oklch, var(--primary) 36%, transparent);
+  background: color-mix(in oklch, var(--primary) 9%, transparent);
 }
 
 .suggestion-row button:disabled {

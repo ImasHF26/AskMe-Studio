@@ -1,11 +1,13 @@
 <template>
+  <!-- La clé force un remontage si `to` arrive après coup : reka-ui ne lit `as-child` qu’au montage. -->
   <Button
+    :key="to ? 'link' : 'button'"
     :variant="shadcnVariant"
     :size="shadcnSize"
     :disabled="disabled || loading"
     :as-child="Boolean(to)"
     :type="to ? undefined : type || 'button'"
-    :class="[block && 'w-full', toneText, toggle && isActive && 'bg-accent text-accent-foreground']"
+    :class="[block && 'w-full', toneText, toggle && isActive && 'bg-accent text-accent-foreground dark:border-primary dark:bg-accent']"
     :aria-label="ariaLabel"
     :aria-pressed="toggle ? isActive : undefined"
     :title="title"
@@ -70,8 +72,21 @@ const shadcnSize = computed(() => {
   if (props.size === 'large' || props.size === 'x-large') return 'lg';
   return 'default';
 });
-// Bouton icône seule : le titre sert de nom accessible s'il n'y en a pas.
-const ariaLabel = computed(() => (attrs['aria-label'] as string | undefined) || (iconOnly.value ? props.title : undefined));
+// Bouton icône seule : à défaut d'aria-label ou de titre, l'icône courante donne le nom accessible.
+const ICON_NAMES: Record<string, string> = {
+  'mdi-close': 'Fermer',
+  'mdi-refresh': 'Actualiser',
+  'mdi-arrow-left': 'Retour',
+  'mdi-delete-outline': 'Supprimer',
+  'mdi-trash-can-outline': 'Supprimer',
+  'mdi-delete': 'Supprimer',
+  'mdi-pencil-outline': 'Modifier',
+  'mdi-pencil': 'Modifier',
+  'mdi-content-duplicate': 'Dupliquer'
+};
+const ariaLabel = computed(
+  () => (attrs['aria-label'] as string | undefined) || (iconOnly.value ? props.title || ICON_NAMES[String(props.icon)] : undefined)
+);
 
 const onClick = (event: MouseEvent) => {
   if (toggle) toggle.select(props.value);

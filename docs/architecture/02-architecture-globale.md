@@ -4,7 +4,7 @@
 
 L'architecture suit trois niveaux :
 
-1. **Présentation** : frontend Vue 3 + Vuetify (chat IA, sources, couche sémantique, dashboards, administration). Les appels API passent par le proxy Vite vers la gateway.
+1. **Présentation** : frontend Vue 3 + shadcn-vue (chat IA, sources, couche sémantique, dashboards, administration). Les appels API passent par le proxy Vite vers la gateway.
 2. **Application** : API Gateway NestJS (authentification, rôles, Text-to-SQL, couche sémantique, registre IA, monitoring), complétée par trois services : `metadata-service`, `dashboard-service`, `datasource-service`.
 3. **Données et IA** :
    - PostgreSQL 16 + PgVector (base applicative et vecteurs) ;

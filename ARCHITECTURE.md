@@ -16,7 +16,7 @@ Les diagrammes sont en Mermaid (affichés directement par GitHub, GitLab et VS C
 1. [Vue d'ensemble](#1-vue-densemble)
 2. [Déploiement Docker](#2-déploiement-docker)
 3. [Arborescence du dépôt](#3-arborescence-du-dépôt)
-4. [Frontend (Vue 3 + Vuetify)](#4-frontend-vue-3--vuetify)
+4. [Frontend (Vue 3 + shadcn-vue)](#4-frontend-vue-3--shadcn-vue)
 5. [API Gateway (NestJS)](#5-api-gateway-nestjs)
 6. [Pipeline Text-to-SQL](#6-pipeline-text-to-sql)
 7. [Couche sémantique et recherche hybride](#7-couche-sémantique-et-recherche-hybride)
@@ -35,7 +35,7 @@ Les diagrammes sont en Mermaid (affichés directement par GitHub, GitLab et VS C
 
 ```mermaid
 flowchart LR
-    U[Utilisateur<br/>navigateur] --> F[Frontend<br/>Vue 3 + Vuetify<br/>:15173]
+    U[Utilisateur<br/>navigateur] --> F[Frontend<br/>Vue 3 + shadcn-vue<br/>:15173]
     F -->|REST /api/v1 + JWT| G[API Gateway<br/>NestJS :8080]
 
     G --> PG[(PostgreSQL 16<br/>+ pgvector)]
@@ -114,7 +114,7 @@ recherche reste lexicale.
 
 ```text
 askme-studio-main-v2/
-├── frontend/                    Vue 3 + Vuetify + Pinia + ApexCharts
+├── frontend/                    Vue 3 + shadcn-vue + Pinia + ApexCharts
 │   └── src/
 │       ├── app/router/          Routes + gardes (authentification, adminOnly)
 │       ├── views/               Pages (workspace, datasources, semantic, dashboards, admin…)
@@ -138,7 +138,7 @@ Monorepo **pnpm** (`pnpm-workspace.yaml`). CI : `.github/workflows/ci.yml` (type
 
 ---
 
-## 4. Frontend (Vue 3 + Vuetify)
+## 4. Frontend (Vue 3 + shadcn-vue)
 
 | Route | Page | Accès |
 |---|---|---|

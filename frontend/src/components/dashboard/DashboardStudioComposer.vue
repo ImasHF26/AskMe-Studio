@@ -335,8 +335,8 @@ watch(chartType, () => {
   padding: 16px 20px;
   border-radius: 0;
   background:
-    radial-gradient(circle at 0% 0%, rgba(32, 242, 182, 0.14), transparent 34%),
-    radial-gradient(circle at 100% 12%, rgba(103, 232, 249, 0.10), transparent 28%),
+    radial-gradient(circle at 0% 0%, color-mix(in oklch, var(--primary) 14%, transparent), transparent 34%),
+    radial-gradient(circle at 100% 12%, color-mix(in oklch, var(--primary) 10%, transparent), transparent 28%),
     var(--askme-panel-gradient);
 }
 
@@ -430,10 +430,10 @@ watch(chartType, () => {
   margin: 0;
   overflow: auto;
   padding: 16px;
-  border: 1px solid rgba(32, 242, 182, 0.18);
+  border: 1px solid color-mix(in oklch, var(--primary) 18%, transparent);
   border-radius: 18px;
-  color: #c9ffee;
-  background: rgba(2, 8, 14, 0.72);
+  color: var(--foreground);
+  background: var(--muted);
 }
 
 .sql-context code,

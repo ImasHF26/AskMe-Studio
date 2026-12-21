@@ -224,6 +224,7 @@
             <UiWindowItem value="tables">
               <div class="tab-toolbar">
                 <UiTextField
+                  aria-label="Filtrer les tables"
                   v-model="tableSearch"
                   prepend-inner-icon="mdi-magnify"
                   placeholder="Filtrer les tables…"
@@ -250,13 +251,14 @@
                     <tr v-for="table in filteredTables" :key="table.technicalName">
                       <td class="technical">{{ table.technicalName }}</td>
                       <td>
-                        <UiTextField v-model="table.businessName" density="compact" variant="underlined" hide-details />
+                        <UiTextField v-model="table.businessName" :aria-label="`Nom métier de ${table.technicalName}`" density="compact" variant="underlined" hide-details />
                       </td>
                       <td class="wide-cell">
-                        <UiTextField v-model="table.description" density="compact" variant="underlined" hide-details />
+                        <UiTextField v-model="table.description" :aria-label="`Description de ${table.technicalName}`" density="compact" variant="underlined" hide-details />
                       </td>
                       <td>
                         <UiSelect
+                          :aria-label="`Type de ${table.technicalName}`"
                           v-model="table.tableType"
                           :items="tableTypes"
                           density="compact"
@@ -277,6 +279,7 @@
             <UiWindowItem value="columns">
               <div class="tab-toolbar">
                 <UiTextField
+                  aria-label="Filtrer les colonnes"
                   v-model="columnSearch"
                   prepend-inner-icon="mdi-magnify"
                   placeholder="Filtrer les colonnes…"
@@ -324,7 +327,7 @@
                       <td class="technical">{{ column.technicalName }}</td>
                       <td>
                         <div class="column-name-cell">
-                          <UiTextField v-model="column.businessName" density="compact" variant="underlined" hide-details />
+                          <UiTextField v-model="column.businessName" :aria-label="`Nom métier de ${column.technicalName}`" density="compact" variant="underlined" hide-details />
                           <UiTooltip v-if="getColumnEnrichment(column.technicalName, column.tableTechnicalName)" location="top">
                             <template #activator="{ props: tipProps }">
                               <UiIcon v-bind="tipProps" size="14" color="teal" class="ml-1">mdi-auto-fix</UiIcon>
@@ -335,6 +338,7 @@
                       </td>
                       <td>
                         <UiSelect
+                          :aria-label="`Type sémantique de ${column.technicalName}`"
                           v-model="column.semanticType"
                           :items="semanticTypeItems"
                           density="compact"
@@ -874,7 +878,7 @@ const SemanticTypeBadge = defineComponent({
       style: {
         display: 'inline-flex', alignItems: 'center', gap: '4px',
         fontSize: '0.72rem', fontWeight: '600', padding: '2px 7px',
-        borderRadius: '999px', background: `${color}20`, color
+        borderRadius: '999px', background: `${color}20`, color: `color-mix(in oklch, ${color} 45%, var(--foreground))`
       }
     }, props.type);
   }
@@ -1555,12 +1559,12 @@ h2, h3 { margin: 0; color: var(--askme-ink); }
 .progress-step.active {
   color: var(--askme-primary);
   border-color: var(--askme-primary);
-  background: rgba(32, 242, 182, 0.08);
+  background: color-mix(in oklch, var(--primary) 8%, transparent);
 }
 
 .progress-step.done {
   color: var(--askme-primary);
-  border-color: rgba(32, 242, 182, 0.3);
+  border-color: color-mix(in oklch, var(--primary) 30%, transparent);
 }
 
 .progress-step-icon { display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; }
@@ -1608,13 +1612,11 @@ h2, h3 { margin: 0; color: var(--askme-ink); }
 .workflow-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .workflow-steps { display: grid; gap: 8px; }
 .workflow-step { display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--askme-border); background: var(--askme-subtle-surface); }
-.workflow-step-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; color: var(--askme-primary); background: rgba(32, 242, 182, 0.12); }
+.workflow-step-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; color: var(--askme-primary); background: color-mix(in oklch, var(--primary) 12%, transparent); }
 .workflow-step-body p { margin: 4px 0 0; color: var(--askme-muted); font-size: 0.82rem; }
 
 /* ─── Tabs ───────────────────────────────────────────────────────────────── */
 .semantic-tabs { border-bottom: 1px solid var(--askme-border); margin-top: 8px; }
-.semantic-tabs :deep(.v-tab) { color: var(--askme-muted); }
-.semantic-tabs :deep(.v-tab--selected) { color: var(--askme-primary); }
 .tab-window { padding-top: 12px; }
 
 .tab-toolbar {
@@ -1629,7 +1631,6 @@ h2, h3 { margin: 0; color: var(--askme-ink); }
 
 /* ─── Table surface ──────────────────────────────────────────────────────── */
 .table-surface { overflow-x: auto; border: 1px solid var(--askme-border); border-radius: 8px; background: var(--askme-panel-gradient); }
-.table-surface :deep(.v-table) { background: transparent; color: var(--askme-ink); }
 .table-surface :deep(table) { min-width: 860px; }
 .table-surface :deep(th) { color: var(--askme-muted); font-size: 0.72rem; text-transform: uppercase; }
 .table-surface :deep(td) { color: var(--askme-ink); }
@@ -1639,7 +1640,7 @@ h2, h3 { margin: 0; color: var(--askme-ink); }
 .datatype-badge { font-size: 0.7rem; color: var(--askme-code-ink); background: var(--askme-code-bg); border-radius: 4px; padding: 2px 6px; }
 
 /* column row enriched indicator */
-.column-row--enriched { background: rgba(32, 242, 182, 0.04); }
+.column-row--enriched { background: color-mix(in oklch, var(--primary) 4%, transparent); }
 .column-name-cell { display: flex; align-items: center; }
 
 /* ─── KPI grid ───────────────────────────────────────────────────────────── */
@@ -1660,7 +1661,7 @@ h2, h3 { margin: 0; color: var(--askme-ink); }
 
 .kpi-card-head, .kpi-card-footer { display: flex; align-items: flex-start; gap: 8px; }
 .kpi-card-title-row { display: flex; align-items: center; gap: 6px; flex: 1; }
-.kpi-formula-field :deep(.v-field__input) { font-family: ui-monospace, Menlo, Monaco, monospace; font-size: 0.82rem; }
+.kpi-formula-field :deep(:is(input, textarea)) { font-family: ui-monospace, Menlo, Monaco, monospace; font-size: 0.82rem; }
 .kpi-card-footer { justify-content: space-between; align-items: center; }
 
 .add-kpi-tile {
@@ -1679,7 +1680,7 @@ h2, h3 { margin: 0; color: var(--askme-ink); }
   transition: background 0.15s, border-color 0.15s;
 }
 
-.add-kpi-tile:hover { background: rgba(32, 242, 182, 0.06); border-color: var(--askme-primary); }
+.add-kpi-tile:hover { background: color-mix(in oklch, var(--primary) 6%, transparent); border-color: var(--askme-primary); }
 
 /* ─── Relationships ──────────────────────────────────────────────────────── */
 .relationship-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
@@ -1705,11 +1706,11 @@ h2, h3 { margin: 0; color: var(--askme-ink); }
 
 /* ─── Confidence & Source chips ──────────────────────────────────────────── */
 .confidence-chip, .source-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; height: 22px; border-radius: 999px; padding: 0 8px; font-size: 0.72rem; font-weight: 700; }
-.confidence-chip.high { color: #58e6bd; background: rgba(28,180,132,0.16); }
-.confidence-chip.medium { color: #ffd166; background: rgba(255,196,87,0.16); }
-.confidence-chip.low { color: #ff8d8d; background: rgba(255,97,97,0.15); }
-.source-chip.heuristic, .source-chip.metadata { color: #a6f4de; background: rgba(20,184,166,0.14); }
-.source-chip.ai { color: #b6f09c; background: rgba(72,187,120,0.16); }
+.confidence-chip.high { color: var(--primary); background: color-mix(in oklch, var(--primary) 12%, transparent); }
+.confidence-chip.medium { color: light-dark(#7a4f00, #ffd166); background: rgba(255,196,87,0.16); }
+.confidence-chip.low { color: light-dark(#a11b1b, #ff8d8d); background: rgba(255,97,97,0.15); }
+.source-chip.heuristic, .source-chip.metadata { color: var(--muted-foreground); background: var(--muted); }
+.source-chip.ai { color: var(--primary); background: color-mix(in oklch, var(--primary) 12%, transparent); }
 .source-chip.user { color: var(--askme-ink); background: var(--askme-panel-soft); }
 
 /* ─── Save bar ───────────────────────────────────────────────────────────── */
@@ -1736,15 +1737,6 @@ h2, h3 { margin: 0; color: var(--askme-ink); }
 /* ─── Dialog ─────────────────────────────────────────────────────────────── */
 .dialog-card { color: var(--askme-ink); }
 .confirm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
-/* ─── Deep Vuetify overrides ─────────────────────────────────────────────── */
-.semantic-generator :deep(.v-field),
-.semantic-generator :deep(.v-input),
-.semantic-generator :deep(.v-label),
-.semantic-generator :deep(.v-select__selection-text),
-.semantic-generator :deep(input),
-.semantic-generator :deep(textarea) { color: var(--askme-ink); }
-.semantic-generator :deep(.v-field__outline), .semantic-generator :deep(.v-field__underlay) { color: var(--askme-border-strong); }
 
 /* ─── Responsive ─────────────────────────────────────────────────────────── */
 @media (max-width: 960px) {

@@ -352,7 +352,7 @@ const formattingColor = (f: string) => {
   min-width: 16px;
   height: 16px;
   border-radius: 999px;
-  background: rgba(32, 242, 182, 0.18);
+  background: color-mix(in oklch, var(--primary) 18%, transparent);
   color: var(--askme-primary);
   font-size: 0.65rem;
   padding: 0 4px;
@@ -396,7 +396,7 @@ const formattingColor = (f: string) => {
 }
 
 .insight-item:hover {
-  background: rgba(32, 242, 182, 0.06);
+  background: color-mix(in oklch, var(--primary) 6%, transparent);
   border-color: var(--askme-primary);
 }
 
@@ -414,7 +414,7 @@ const formattingColor = (f: string) => {
 }
 
 .suggestion-card:hover {
-  border-color: rgba(32, 242, 182, 0.4);
+  border-color: color-mix(in oklch, var(--primary) 40%, transparent);
 }
 
 .suggestion-card-top {

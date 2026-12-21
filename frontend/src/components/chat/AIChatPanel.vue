@@ -844,26 +844,8 @@ watch(
 }
 
 .provider-combo {
-  width: 175px;
-  max-width: 185px;
-  flex: 0 0 175px;
-}
-
-.provider-combo :deep(.v-field) {
-  border: 1px solid var(--askme-border);
-  border-radius: 8px;
-  background: var(--askme-subtle-surface);
-  box-shadow: none;
-  min-height: 32px;
-}
-
-.provider-combo :deep(.v-field__input) {
-  min-height: 32px;
-  padding-top: 0;
-  padding-bottom: 0;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--askme-ink);
+  width: 210px;
+  flex: 0 0 210px;
 }
 
 .session-label {
@@ -880,8 +862,8 @@ watch(
 }
 
 .session-item:hover {
-  background: rgba(var(--v-theme-primary), 0.08);
-  border-color: rgba(var(--v-theme-primary), 0.3);
+  background: var(--accent);
+  border-color: var(--askme-border-strong);
 }
 
 .sessions-dialog-card {
@@ -947,14 +929,14 @@ watch(
 
 .message-toc-dot:hover {
   width: 1.5rem;
-  background: rgba(32, 96, 160, 0.58);
+  background: color-mix(in oklch, var(--primary) 58%, transparent);
 }
 
 .message-toc-dot.active {
   width: 1.75rem;
   height: 0.25rem;
-  background: #2060a0;
-  box-shadow: 0 0 0 0.1875rem rgba(6, 182, 212, 0.12);
+  background: var(--primary);
+  box-shadow: 0 0 0 0.1875rem color-mix(in oklch, var(--primary) 12%, transparent);
 }
 
 .chat-thread.empty {
@@ -1031,8 +1013,8 @@ watch(
   display: grid;
   place-items: center;
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(32, 242, 182, 0.22), rgba(103, 232, 249, 0.055));
-  box-shadow: 0 0 60px rgba(32, 242, 182, 0.28);
+  background: radial-gradient(circle, color-mix(in oklch, var(--primary) 22%, transparent), color-mix(in oklch, var(--primary) 5.5%, transparent));
+  box-shadow: 0 0 60px color-mix(in oklch, var(--primary) 28%, transparent);
 }
 
 .ai-orb span {
@@ -1127,7 +1109,7 @@ watch(
 
 .answer-info-trigger:hover {
   color: var(--askme-primary);
-  background: rgba(32, 242, 182, 0.1);
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
 }
 
 .answer-feedback {
@@ -1164,7 +1146,7 @@ watch(
 .bubble p::-webkit-scrollbar-thumb,
 .answer-visual::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(32, 96, 160, 0.28);
+  background: color-mix(in oklch, var(--primary) 28%, transparent);
 }
 
 .answer-visual {
@@ -1259,7 +1241,7 @@ watch(
   z-index: 26;
   transform: translateX(-50%);
   border-radius: 999px !important;
-  background: #2060a0 !important;
+  background: var(--primary) !important;
   box-shadow: 0 1rem 2.5rem rgba(15, 23, 42, 0.18) !important;
 }
 
@@ -1279,8 +1261,8 @@ watch(
   border-radius: 28px !important;
   color: var(--askme-ink);
   background:
-    radial-gradient(circle at 12% 0%, rgba(32, 242, 182, 0.18), transparent 34%),
-    radial-gradient(circle at 90% 12%, rgba(103, 232, 249, 0.16), transparent 32%),
+    radial-gradient(circle at 12% 0%, color-mix(in oklch, var(--primary) 18%, transparent), transparent 34%),
+    radial-gradient(circle at 90% 12%, color-mix(in oklch, var(--primary) 16%, transparent), transparent 32%),
     var(--askme-surface);
   box-shadow: 0 34px 90px rgba(0, 0, 0, 0.4);
 }
@@ -1292,7 +1274,7 @@ watch(
   gap: 18px;
   padding: 24px 26px;
   border-bottom: 1px solid var(--askme-border);
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.07), rgba(32, 242, 182, 0.06));
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.07), color-mix(in oklch, var(--primary) 6%, transparent));
 }
 
 .answer-info-hero h3,
@@ -1402,11 +1384,10 @@ watch(
   margin: 0;
   overflow: auto;
   padding: 16px;
-  border: 1px solid rgba(32, 242, 182, 0.16);
+  border: 1px solid color-mix(in oklch, var(--primary) 16%, transparent);
   border-radius: 16px;
-  color: #c9ffee;
-  background: rgba(2, 8, 14, 0.72);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  color: var(--foreground);
+  background: var(--muted);
 }
 
 .sql-section code {
@@ -1424,6 +1405,10 @@ watch(
 }
 
 @media (max-width: 760px) {
+  .chat-header-bar {
+    flex-wrap: wrap;
+  }
+
   .chatgpt-workspace {
     --chat-composer-clearance: 16rem;
     height: calc(100vh - 120px);
@@ -1446,6 +1431,7 @@ watch(
   .scroll-bottom-btn {
     left: 50%;
     width: calc(100vw - 32px);
+    max-width: none;
   }
 
   .message-toc {

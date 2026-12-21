@@ -28,7 +28,7 @@ Le détail, avec les preuves, est dans [`JOURNAL_DE_BORD.md`](JOURNAL_DE_BORD.md
 ## Product Scope (V1)
 - Data sources: **PostgreSQL** (connection, profiling, semantic layer, Text-to-SQL and execution).
   MongoDB, CSV and Excel can be registered and profiled, but **querying them is not available yet** (roadmap).
-- Frontend: Vue 3, Vuetify, Pinia, Vue Router, ApexCharts, Vue Grid Layout, Axios
+- Frontend: Vue 3, shadcn-vue (Reka UI), Tailwind CSS 4, Pinia, Vue Router, ApexCharts, Vue Grid Layout, Axios
 - Backend: NestJS modular monolith (API Gateway modules) + 3 real services (metadata, dashboard, datasource) + REST APIs
 - Core data stores: PostgreSQL, MongoDB, Redis
 - AI providers: managed in an **AI registry** (Admin → Modèles IA): Groq, OpenRouter, Ollama Cloud, any OpenAI-compatible API, and **Ollama in Docker** (`sqlcoder:7b`, `bge-m3`)
@@ -37,7 +37,7 @@ Le détail, avec les preuves, est dans [`JOURNAL_DE_BORD.md`](JOURNAL_DE_BORD.md
 ## System Architecture
 ```mermaid
 flowchart LR
-    User[User] --> Frontend[Vue 3 / Vuetify frontend]
+    User[User] --> Frontend[Vue 3 / shadcn-vue frontend]
     Frontend -->|REST + JWT| Gateway[NestJS API Gateway]
     Gateway --> Copilot[AI Copilot and Text-to-SQL]
     Copilot --> Semantic[Semantic layer and retrieval]

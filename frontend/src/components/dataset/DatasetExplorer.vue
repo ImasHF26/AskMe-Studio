@@ -123,7 +123,13 @@
               :node-color="miniMapNodeColor"
               :mask-color="miniMapMaskColor"
             />
-            <Controls class="schema-controls" />
+            <Controls class="schema-controls">
+              <template #icon-zoom-in><Plus role="img" aria-label="Zoom avant" /></template>
+              <template #icon-zoom-out><Minus role="img" aria-label="Zoom arrière" /></template>
+              <template #icon-fit-view><Maximize role="img" aria-label="Ajuster le graphe à la vue" /></template>
+              <template #icon-unlock><LockOpen role="img" aria-label="Verrouiller le graphe" /></template>
+              <template #icon-lock><Lock role="img" aria-label="Déverrouiller le graphe" /></template>
+            </Controls>
           </VueFlow>
 
           <Alert v-if="!explorer.schemaStats.relationships" class="no-relations-alert">
@@ -194,7 +200,7 @@
 <script setup lang="ts">
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { AlertTriangle, ArrowLeft, Database as DatabaseIcon, Info, Maximize, Minimize, Plus, RefreshCw, Rows2, Rows3, Scan, Search, Sparkles, TableProperties, X } from '@lucide/vue';
+import { AlertTriangle, ArrowLeft, Database as DatabaseIcon, Info, Lock, LockOpen, Maximize, Minimize, Minus, Plus, RefreshCw, Rows2, Rows3, Scan, Search, Sparkles, TableProperties, X } from '@lucide/vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -559,7 +565,7 @@ const askAiAboutTable = async (tableName: string) => {
   justify-content: space-between;
   gap: 14px;
   padding: 18px 20px;
-  border-bottom: 1px solid rgba(151, 255, 221, 0.12);
+  border-bottom: 1px solid color-mix(in oklch, var(--primary) 12%, transparent);
 }
 
 .toolbar-actions {
@@ -598,16 +604,20 @@ const askAiAboutTable = async (tableName: string) => {
 
 .schema-minimap {
   overflow: hidden;
-  border: 1px solid rgba(151, 255, 221, 0.15);
+  border: 1px solid color-mix(in oklch, var(--primary) 15%, transparent);
   border-radius: 12px;
   background: var(--askme-panel-strong);
 }
 
 .schema-controls {
   overflow: hidden;
-  border: 1px solid rgba(151, 255, 221, 0.14);
+  border: 1px solid color-mix(in oklch, var(--primary) 14%, transparent);
   border-radius: 12px;
   background: var(--askme-panel-strong);
+}
+
+.schema-controls :deep(svg) {
+  fill: none;
 }
 
 .schema-controls :deep(button) {
@@ -737,8 +747,8 @@ const askAiAboutTable = async (tableName: string) => {
 .preview-tag {
   max-width: 230px;
   flex: 0 0 auto;
-  border: 1px solid rgba(151, 255, 221, 0.12) !important;
-  background: rgba(32, 242, 182, 0.08) !important;
+  border: 1px solid color-mix(in oklch, var(--primary) 12%, transparent) !important;
+  background: color-mix(in oklch, var(--primary) 8%, transparent) !important;
 }
 
 .preview-floating-grid {

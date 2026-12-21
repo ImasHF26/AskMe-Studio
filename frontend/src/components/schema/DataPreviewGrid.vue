@@ -157,7 +157,7 @@ h2 {
 .ask-button {
   color: var(--askme-ink) !important;
   border: 1px solid var(--askme-border) !important;
-  background: rgba(32, 242, 182, 0.1) !important;
+  background: color-mix(in oklch, var(--primary) 10%, transparent) !important;
 }
 
 .metadata-grid {
@@ -169,7 +169,7 @@ h2 {
 .metadata-grid > div {
   min-width: 0;
   padding: 12px;
-  border: 1px solid rgba(151, 255, 221, 0.12);
+  border: 1px solid color-mix(in oklch, var(--primary) 12%, transparent);
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.045);
 }
@@ -200,13 +200,13 @@ h2 {
   --ag-background-color: rgba(255, 255, 255, 0.72);
   --ag-border-color: rgba(15, 23, 42, 0.1);
   --ag-foreground-color: var(--askme-ink);
-  --ag-header-background-color: rgba(14, 164, 114, 0.1);
+  --ag-header-background-color: color-mix(in oklch, var(--primary) 10%, transparent);
   --ag-odd-row-background-color: rgba(15, 23, 42, 0.025);
-  --ag-row-hover-color: rgba(14, 164, 114, 0.08);
+  --ag-row-hover-color: color-mix(in oklch, var(--primary) 8%, transparent);
   min-height: 360px;
   flex: 1;
   overflow: hidden;
-  border: 1px solid rgba(151, 255, 221, 0.13);
+  border: 1px solid color-mix(in oklch, var(--primary) 13%, transparent);
   border-radius: 22px;
 }
 
@@ -217,11 +217,11 @@ h2 {
 
 .grid-shell.dark-grid {
   --ag-background-color: rgba(3, 7, 13, 0.42);
-  --ag-border-color: rgba(151, 255, 221, 0.1);
+  --ag-border-color: color-mix(in oklch, var(--primary) 10%, transparent);
   --ag-foreground-color: var(--askme-ink);
-  --ag-header-background-color: rgba(32, 242, 182, 0.08);
+  --ag-header-background-color: color-mix(in oklch, var(--primary) 8%, transparent);
   --ag-odd-row-background-color: rgba(255, 255, 255, 0.025);
-  --ag-row-hover-color: rgba(32, 242, 182, 0.08);
+  --ag-row-hover-color: color-mix(in oklch, var(--primary) 8%, transparent);
 }
 
 .ag-grid {
@@ -235,12 +235,12 @@ h2 {
 }
 
 .grid-shell :deep(.ag-header) {
-  border-color: rgba(151, 255, 221, 0.12);
-  background: rgba(32, 242, 182, 0.07);
+  border-color: color-mix(in oklch, var(--primary) 12%, transparent);
+  background: color-mix(in oklch, var(--primary) 7%, transparent);
 }
 
 .grid-shell :deep(.ag-row) {
-  border-color: rgba(151, 255, 221, 0.08);
+  border-color: color-mix(in oklch, var(--primary) 8%, transparent);
 }
 
 .empty-preview {
@@ -252,7 +252,7 @@ h2 {
   text-align: center;
 }
 
-.empty-preview .v-icon {
+.empty-preview svg {
   justify-self: center;
   color: var(--askme-primary);
 }
