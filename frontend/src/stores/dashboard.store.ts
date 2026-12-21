@@ -3,7 +3,7 @@ import axios from 'axios';
 import { apiClient } from '../services/api/client';
 import type { Dashboard, DashboardChartType, DashboardWidgetPosition, DashboardWidgetType } from '../types';
 
-interface CreateWidgetInput {
+export interface CreateWidgetInput {
   title: string;
   type: DashboardWidgetType;
   position?: DashboardWidgetPosition;
@@ -141,6 +141,18 @@ export const useDashboardStore = defineStore('dashboard', {
       } finally {
         this.saving = false;
       }
+    },
+
+    /** Ajoute un widget à n'importe quel tableau, sans l'ouvrir ; l'échec remonte à l'appelant. */
+    async addWidgetTo(dashboardId: string, payload: CreateWidgetInput) {
+      const { data } = await apiClient.post<Dashboard>(`/dashboards/${dashboardId}/widgets`, payload);
+      this.upsertDashboard(data);
+      return data;
+    },
+
+    async removeWidgetFrom(dashboardId: string, widgetId: string) {
+      const { data } = await apiClient.delete<Dashboard>(`/dashboards/${dashboardId}/widgets/${widgetId}`);
+      this.upsertDashboard(data);
     },
 
     async createWidget(payload: CreateWidgetInput) {

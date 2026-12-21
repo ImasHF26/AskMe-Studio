@@ -61,6 +61,8 @@ const NOT_ADDITIVE = /\b(avg|moyen|moyenne|moyens|average|mean|median|mediane|ta
 const plain = (value: unknown) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const key = (column: string) => plain(column).replace(/[^a-z0-9]/g, '');
 const isEmpty = (value: unknown) => value === null || value === undefined || value === '';
+/** Une case vide (null, ou '' dans un widget enregistré) garde une étiquette lisible. */
+const nameOf = (value: unknown) => (isEmpty(value) ? 'N/A' : String(value));
 const isNumeric = (value: unknown) => !isEmpty(value) && Number.isFinite(Number(value));
 
 export function timeRole(column: string): 'year' | 'quarter' | 'month' | 'other' | undefined {
@@ -179,7 +181,7 @@ export function shapeChart(allColumns: string[], rows: Row[], wanted: ChartType)
   const cells = new Map<string, number>();
   const seriesTotals = new Map<string, number>();
   for (const row of rows) {
-    const label = shaped.temporal ? timeLabel(time, row) : String(row[axis[0]] ?? 'N/A');
+    const label = shaped.temporal ? timeLabel(time, row) : nameOf(row[axis[0]]);
     const group = groups.get(label) ?? {
       label,
       key: axis.map((column) => String(row[column] ?? '')),
@@ -190,7 +192,7 @@ export function shapeChart(allColumns: string[], rows: Row[], wanted: ChartType)
     groups.set(label, group);
     for (const measure of measures) {
       if (isEmpty(row[measure])) continue;
-      const name = seriesColumn ? String(row[seriesColumn] ?? 'N/A') : measure;
+      const name = seriesColumn ? nameOf(row[seriesColumn]) : measure;
       const value = Number(row[measure]);
       const cell = JSON.stringify([label, name]);
       cells.set(cell, (cells.get(cell) ?? 0) + value);

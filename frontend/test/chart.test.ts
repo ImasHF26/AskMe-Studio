@@ -92,3 +92,9 @@ test('un numéro qui distingue les lignes est une dimension', () => {
   const drill = [1, 2].map((mois) => ({ annee: 2025, mois, ventes: 10 * mois, retours: mois }));
   assert.deepEqual(shapeChart(['annee', 'ventes', 'retours'], drill, 'bar').series.map((s) => s.name), ['ventes', 'retours']);
 });
+
+test('une catégorie vide garde une étiquette, dans le chat (null) comme dans un widget (chaîne vide)', () => {
+  for (const empty of [null, '']) {
+    assert.deepEqual(shapeChart(['canal', 'n'], [{ canal: 'web', n: 9 }, { canal: empty, n: 1 }], 'bar').categories, ['web', 'N/A']);
+  }
+});

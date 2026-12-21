@@ -172,7 +172,19 @@
                 :rows="getMessageRows(message)"
                 :chart-type="getMessageChartType(message)"
                 :reason="getMessageResult(message)?.chartReason || message.answerInfo?.chartReason"
-              />
+              >
+                <template #actions>
+                  <PinChartActions
+                    v-if="message.answerInfo?.datasourceId && message.answerInfo.sql"
+                    :message-id="message.id"
+                    :narrative="message.text"
+                    :info="message.answerInfo"
+                    :columns="getMessageColumns(message)"
+                    :rows="getMessageRows(message)"
+                    :chart-type="getMessageChartType(message)"
+                  />
+                </template>
+              </ChartWidget>
             </div>
             <div v-if="message.answerInfo?.traceId" class="answer-feedback">
               <span>{{ message.answerInfo.feedbackScore ? 'Merci pour votre évaluation.' : 'Cette réponse vous a-t-elle aidé ?' }}</span>
@@ -265,7 +277,7 @@
           <div class="info-metrics">
             <div class="info-metric">
               <span>Statut</span>
-              <strong>{{ selectedAnswerInfo.status || 'ok' }}</strong>
+              <strong>{{ STATUS_LABELS[selectedAnswerInfo.status || 'ok'] || selectedAnswerInfo.status }}</strong>
             </div>
             <div class="info-metric">
               <span>Confiance</span>
@@ -459,11 +471,13 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { themeMode } from '@/composables/useAppTheme';
 import { useCopilotStore } from '../../stores/copilot.store';
+import { useDashboardStore } from '../../stores/dashboard.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
 import type { ChatMessage, QueryExecuteResponse, TextToSqlProvider } from '../../types';
 import ChartWidget from '../dashboard/ChartWidget.vue';
 import { chartTypeTitle, type ChartType } from '../../lib/chart';
 import AskMeChatComposer from './AskMeChatComposer.vue';
+import PinChartActions from './PinChartActions.vue';
 import PipelineSteps from './PipelineSteps.vue';
 
 const props = withDefaults(
@@ -480,6 +494,7 @@ const fromWorkflow = computed(() => route?.query?.from === 'workflow');
 const { t, tm } = useI18n();
 const copilot = useCopilotStore();
 const datasource = useDatasourceStore();
+const dashboards = useDashboardStore();
 
 const selectedTextToSqlProvider = computed<TextToSqlProvider>({
   get: () => copilot.textToSqlProvider,
@@ -694,6 +709,7 @@ const formatDate = (isoString?: string) => {
 };
 
 onMounted(async () => {
+  void dashboards.fetchAll(); // état « épinglé » des graphiques et liste des tableaux
   await copilot.loadProviderModelConfig();
   await copilot.loadCurrentSession();
   await copilot.loadSessions();
@@ -735,6 +751,8 @@ const copySql = async () => {
     sqlCopied.value = false;
   }, 1600);
 };
+
+const STATUS_LABELS: Record<string, string> = { ok: 'Réussi', cannot_answer: 'Sans réponse', error: 'Erreur' };
 
 const formatPercent = (value?: number) => {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'N/A';
@@ -1258,23 +1276,22 @@ watch(
 }
 
 .answer-info-card {
-  overflow: hidden;
-  border: 1px solid var(--askme-border);
-  border-radius: 28px !important;
+  border: 0;
+  border-radius: 0;
   color: var(--askme-ink);
   background:
     radial-gradient(circle at 12% 0%, color-mix(in oklch, var(--primary) 18%, transparent), transparent 34%),
     radial-gradient(circle at 90% 12%, color-mix(in oklch, var(--primary) 16%, transparent), transparent 32%),
     var(--askme-surface);
-  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.4);
 }
 
 .answer-info-hero {
   display: flex;
   align-items: flex-start;
+  flex-shrink: 0;
   justify-content: space-between;
   gap: 18px;
-  padding: 24px 26px;
+  padding: 20px 26px;
   border-bottom: 1px solid var(--askme-border);
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.07), color-mix(in oklch, var(--primary) 6%, transparent));
 }

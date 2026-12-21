@@ -145,6 +145,8 @@
             <ChartWidget
               v-else
               class="widget-body"
+              fill
+              :reason="typeof widget.config.chartReason === 'string' ? widget.config.chartReason : undefined"
               :columns="resolveColumns(widget)"
               :rows="resolveRows(widget)"
               :chart-type="widget.type === 'table' ? 'table' : widget.chartType"

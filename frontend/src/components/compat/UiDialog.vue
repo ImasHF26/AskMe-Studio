@@ -7,7 +7,7 @@
       :aria-describedby="undefined"
     >
       <DialogTitle class="sr-only">{{ title || 'Fenêtre' }}</DialogTitle>
-      <div :class="['min-h-0', scrollable ? 'flex flex-1 flex-col overflow-hidden' : 'overflow-y-auto']">
+      <div :class="['min-h-0', scrollable ? SCROLL_BODY : 'overflow-y-auto']">
         <slot />
       </div>
     </DialogContent>
@@ -17,6 +17,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+
+// L'en-tête et le pied restent visibles : seul le texte de la carte défile.
+const SCROLL_BODY =
+  'flex flex-1 flex-col overflow-hidden [&>*]:flex [&>*]:min-h-0 [&>*]:flex-col [&_[data-slot=card-text]]:min-h-0 [&_[data-slot=card-text]]:overflow-y-auto';
 
 const props = defineProps<{ modelValue?: boolean; maxWidth?: string | number; scrollable?: boolean; title?: string }>();
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();

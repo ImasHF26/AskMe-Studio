@@ -1,12 +1,10 @@
 <template>
   <UiSheet
     class="p-4 chart-shell"
-    :class="{ 'chart-fullscreen': isFullscreen }"
+    :class="{ 'chart-fill': fill, 'chart-expanded': expanded }"
     rounded="xl"
     border
   >
-    <div v-if="isFullscreen" class="chart-backdrop" @click="toggleFullscreen" />
-
     <div class="chart-header">
       <div>
         <span class="eyebrow">AskMe Visual</span>
@@ -25,12 +23,13 @@
           :title="showTable ? 'Afficher le graphique' : 'Afficher les données'"
           @click="toggleTable"
         />
+        <slot name="actions" />
         <UiBtn
-          :icon="isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'"
+          :icon="expanded ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'"
           size="x-small"
           variant="text"
-          :title="isFullscreen ? 'Réduire' : 'Plein écran'"
-          @click="toggleFullscreen"
+          :title="expanded ? 'Réduire' : 'Agrandir'"
+          @click="expanded ? emit('close') : (enlarged = true)"
         />
       </div>
     </div>
@@ -55,7 +54,7 @@
       <span class="drill-hint">Cliquez une année ou un trimestre pour détailler.</span>
     </div>
 
-    <div class="chart-body" :class="{ 'chart-body-fullscreen': isFullscreen }">
+    <div ref="bodyEl" class="chart-body">
       <div v-if="!rows.length" class="empty-state">Aucune donnée à afficher.</div>
 
       <div v-else-if="!chartColumns.length" class="empty-state">Les colonnes du résultat sont absentes.</div>
@@ -86,9 +85,14 @@
         v-else
         ref="chartEl"
         class="apex-chart"
-        :style="{ height: `${plotHeight}px`, minHeight: '260px' }"
+        :style="{ height: `${plotHeight}px` }"
       />
     </div>
+
+    <!-- La fenêtre sort de la bulle ou du widget : une position fixe y resterait prisonnière (backdrop-filter, transform). -->
+    <UiDialog v-if="!expanded" v-model="enlarged" max-width="min(1600px, 96vw)" title="Graphique agrandi">
+      <ChartWidget :columns="columns" :rows="rows" :chart-type="chartType" :reason="reason" fill expanded @close="enlarged = false" />
+    </UiDialog>
   </UiSheet>
 </template>
 
@@ -104,14 +108,20 @@ const props = defineProps<{
   chartType: ChartType;
   /** Justification du choix du graphique, donnée par le serveur. */
   reason?: string;
+  /** Le graphique occupe toute la hauteur de son conteneur (widget de tableau de bord, fenêtre agrandie). */
+  fill?: boolean;
+  /** Affichage dans la fenêtre agrandie. */
+  expanded?: boolean;
 }>();
+const emit = defineEmits<{ close: [] }>();
 
 const isDark = computed(() => themeMode.value === 'dark');
 const chartEl = ref<HTMLElement | null>(null);
+const bodyEl = ref<HTMLElement | null>(null);
 const chartInstanceId = `chart_${Math.random().toString(36).slice(2, 9)}`;
 let chart: ApexCharts | null = null;
 const chartHeight = ref(320);
-const isFullscreen = ref(false);
+const enlarged = ref(false);
 const showTable = ref(false);
 const drillPath = ref<{ year: string | null; quarter: string | null }>({ year: null, quarter: null });
 
@@ -178,25 +188,19 @@ const toggleTable = () => {
   void renderChart();
 };
 
-const toggleFullscreen = () => {
-  isFullscreen.value = !isFullscreen.value;
-  if (isFullscreen.value && typeof window !== 'undefined') {
-    chartHeight.value = Math.max(460, window.innerHeight - 160);
-  } else {
-    chartHeight.value = 320;
-  }
-  void renderChart();
-};
-
-const handleWindowResize = () => {
-  if (isFullscreen.value && typeof window !== 'undefined') {
-    const nextH = Math.max(460, window.innerHeight - 160);
-    if (Math.abs(nextH - chartHeight.value) > 10) {
-      chartHeight.value = nextH;
-      void renderChart();
-    }
-  }
-};
+// Le tracé suit la taille réelle de la zone : fenêtre, panneau latéral replié, widget redimensionné, onglet affiché.
+const size = { width: 0, height: 0 };
+let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+const observer = new ResizeObserver(([entry]) => {
+  const { width, height } = entry.contentRect;
+  if (!width || (Math.abs(width - size.width) < 4 && (!props.fill || Math.abs(height - size.height) < 4))) return;
+  const first = !size.width;
+  Object.assign(size, { width, height });
+  if (props.fill) chartHeight.value = Math.max(140, Math.floor(height) - 4);
+  clearTimeout(resizeTimer);
+  if (first) void renderChart();
+  else resizeTimer = setTimeout(() => void renderChart(), 120);
+});
 
 const rollUpTime = (level: 'year' | 'quarter') => {
   if (level === 'year') drillPath.value = { year: null, quarter: null };
@@ -227,8 +231,9 @@ const buildOptions = (): ApexOptions => {
   const palette = isDark.value ? PALETTE.dark : PALETTE.light;
   const surface = isDark.value ? '#191919' : '#ffffff';
   const ink = isDark.value ? '#a1a1aa' : '#52606d';
-  const text = { colors: ink, fontSize: '11px' };
-  const title = (label: string) => ({ text: readable(label), style: { color: ink, fontSize: '11px', fontWeight: 500 } });
+  const fontSize = props.expanded ? '13px' : '11px';
+  const text = { colors: ink, fontSize };
+  const title = (label: string) => ({ text: readable(label), style: { color: ink, fontSize, fontWeight: 500 } });
   const isLine = kind === 'line';
   const isPie = kind === 'pie';
   const multiple = series.length > 1;
@@ -365,7 +370,7 @@ const buildOptions = (): ApexOptions => {
       axisTicks: { show: false }
     },
     yaxis: isHorizontal.value
-      ? { labels: { style: text, maxWidth: 200 } }
+      ? { labels: { style: text, maxWidth: props.expanded ? 320 : 200 } }
       : { labels: values, ...measureTitle }
   };
 };
@@ -391,12 +396,8 @@ const renderChart = async () => {
   }
 };
 
-onMounted(async () => {
-  if (typeof window !== 'undefined') {
-    window.addEventListener('resize', handleWindowResize);
-  }
-  await nextTick();
-  void renderChart();
+onMounted(() => {
+  if (bodyEl.value) observer.observe(bodyEl.value);
 });
 
 watch(
@@ -409,9 +410,8 @@ watch(
 watch([() => JSON.stringify(shaped.value), isDark], () => void renderChart());
 
 onBeforeUnmount(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('resize', handleWindowResize);
-  }
+  observer.disconnect();
+  clearTimeout(resizeTimer);
   if (chart) {
     chart.destroy();
     chart = null;
@@ -433,26 +433,16 @@ onBeforeUnmount(() => {
   position: relative;
 }
 
-.chart-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(8px);
+.chart-shell.chart-expanded {
+  height: 88svh;
+  padding: 20px 24px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
-.chart-shell.chart-fullscreen {
-  position: fixed;
-  top: 20px;
-  left: 20px;
-  right: 20px;
-  bottom: 20px;
-  z-index: 99999;
-  width: auto;
-  max-width: none;
-  height: auto;
-  max-height: none;
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55);
+.chart-expanded .chart-header strong {
+  font-size: 18px;
 }
 
 .chart-header {
@@ -539,13 +529,12 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
-.chart-body-fullscreen {
-  height: calc(100% - 48px);
+.chart-fill .chart-body {
+  min-height: 0;
 }
 
 .apex-chart {
   width: 100%;
-  min-height: 260px;
 }
 
 .table-wrap {
@@ -553,6 +542,10 @@ onBeforeUnmount(() => {
   height: 100%;
   overflow-x: auto;
   max-height: min(55vh, 460px);
+}
+
+.chart-fill .table-wrap {
+  max-height: none;
 }
 
 table {
