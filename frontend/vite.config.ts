@@ -11,6 +11,9 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
+    // Modules préparés au démarrage : sinon la première page attend environ 30 s sur un partage VirtualBox.
+    warmup: { clientFiles: ['./src/main.ts', './src/views/**/*.vue'] },
+    watch: { ignored: ['**/dist/**', '**/assets/images/**'] },
     headers: {
       'Cache-Control': 'no-store'
     },

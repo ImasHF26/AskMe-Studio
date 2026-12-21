@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { apiClient, REFRESH_TOKEN_KEY, SESSION_MESSAGES_PREFIX, TOKEN_KEY } from '../services/api/client';
+import { apiClient, isRejected, REFRESH_TOKEN_KEY, SESSION_MESSAGES_PREFIX, TOKEN_KEY } from '../services/api/client';
 import type { UserRole } from '../types';
 import { useCopilotStore } from './copilot.store';
 import { resetAskMeSessionId } from '../utils/askmeSession';
@@ -60,14 +60,22 @@ export const useAuthStore = defineStore('auth', {
         return;
       }
 
-      try {
-        const response = await apiClient.get<AuthUser>('/auth/me');
-        this.user = response.data;
-      } catch (error) {
-        this.logout();
-      } finally {
-        this.initialized = true;
+      // Seul un refus du serveur (4xx) met fin à la session ; s'il est injoignable ou démarre, on attend.
+      while (!this.user) {
+        try {
+          const response = await apiClient.get<AuthUser>('/auth/me', { timeout: 10000 });
+          this.user = response.data;
+        } catch (error) {
+          if (isRejected(error)) {
+            this.logout();
+            break;
+          }
+          const status = document.querySelector('#app [role=status]');
+          if (status) status.textContent = 'Le serveur AskMe ne répond pas encore, nouvelle tentative…';
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
       }
+      this.initialized = true;
     },
 
     async login(email: string, password: string) {

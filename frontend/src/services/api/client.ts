@@ -29,6 +29,12 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+/** Le serveur a répondu et refuse la demande ; une panne, un délai dépassé ou un 5xx ne dit rien de la session. */
+export const isRejected = (error: unknown) => {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
+
 let isRefreshing = false;
 let failedQueue: Array<{
   resolve: (value?: unknown) => void;
@@ -102,6 +108,7 @@ apiClient.interceptors.response.use(
         return apiClient(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
+        if (!isRejected(refreshError)) return Promise.reject(refreshError);
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(REFRESH_TOKEN_KEY);
         window.dispatchEvent(new Event(AUTH_UNAUTHORIZED_EVENT));
