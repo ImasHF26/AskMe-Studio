@@ -569,7 +569,7 @@ une fois si vide). Détails : `docs/security-architecture.md`.
 | Unitaires (Jest) | Gateway : 32 suites, 262/262 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers, registre IA…). Frontend : 15/15 | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
 | Évaluations Text-to-SQL | 51/51 cas sémantiques (sans LLM réel), 15/15 cas de contrat ; rappel et précision des tables par question | `pnpm --filter @askme/api-gateway run test:evals`, `pnpm test:contracts` |
 | Bout en bout | `scripts/e2e/` : connecteurs 195/195 sur sept moteurs, fichiers 33/33, pipeline 11/11. Aussi : sécurité, utilisateurs, dashboards, conversations, modèles IA | voir `scripts/e2e/README.md` |
-| Navigateur | `scripts/e2e/ui/` : connexion 10/10, sources 19/19, explorateur 11/11, chat 24/24, couche sémantique 9/9, dashboards 17/17, administration 9/9, API pas prête 7/7 | voir `scripts/e2e/README.md` |
+| Navigateur | `scripts/e2e/ui/` : connexion 10/10, sources 19/19, explorateur 11/11, chat 24/24, couche sémantique 9/9, dashboards 18/18, administration 9/9, API pas prête 7/7 | voir `scripts/e2e/README.md` |
 | Accessibilité | axe-core, clavier et mobile : 20/20 en clair, 20/20 en sombre | `scripts/e2e/ui/a11y.ui.mjs` |
 | Typage et build | `tsc`, `vue-tsc`, `vite build` | `pnpm typecheck`, `pnpm build` |
 

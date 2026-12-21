@@ -616,8 +616,7 @@ const saveStudioWidget = async (payload: {
       ...(feedTargetWidget.value?.type === 'kpi'
         ? {
             color: String(feedTargetWidget.value.config.color || feedTargetWidget.value.config.kpiColor || 'sky'),
-            value: resolveKpiValueFromRows(payload.config),
-            caption: resolveKpiCaptionFromPayload(payload.config)
+            value: resolveKpiValueFromRows(payload.config)
           }
         : {}),
       isEmpty: false
@@ -660,14 +659,6 @@ const resolveKpiValueFromRows = (config: Record<string, unknown>) => {
   const numericColumn = columns.find((column) => rows.some((row) => Number.isFinite(Number(row[column]))));
   const raw = rows[0]?.[numericColumn || columns[1] || columns[0] || ''];
   return typeof raw === 'number' || typeof raw === 'string' ? raw : rows.length;
-};
-
-const resolveKpiCaptionFromPayload = (config: Record<string, unknown>) => {
-  if (typeof config.caption === 'string' && config.caption) return config.caption;
-  const executionMs = Number(config.executionMs || 0);
-  if (executionMs > 0) return `${executionMs} ms`;
-  const rows = Array.isArray(config.rows) ? config.rows.length : 0;
-  return rows > 0 ? `${rows} lignes` : 'KPI';
 };
 
 const removeWidget = async (widgetId: string) => {

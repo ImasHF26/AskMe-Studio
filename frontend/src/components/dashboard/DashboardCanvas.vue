@@ -452,13 +452,10 @@ const resolveKpiValue = (widget: DashboardWidget): number => {
 };
 
 const resolveKpiCaption = (widget: DashboardWidget): string => {
-  const ms = widget.config.executionMs;
-  if (typeof ms === 'number' && ms > 0) return `${ms} ms`;
-  if (typeof ms === 'string' && ms) return `${ms} ms`;
   const caption = widget.config.caption;
-  if (typeof caption === 'string' && caption) return caption;
-  const rowCount = resolveRows(widget).length;
-  return rowCount > 0 ? `${rowCount} lignes` : 'Aucune donnée';
+  // D'anciens KPI ont été enregistrés avec leur temps d'exécution (« 1221 ms ») comme légende.
+  if (typeof caption === 'string' && caption && !/^\d+ ms$/.test(caption)) return caption;
+  return widget.config.value !== undefined || resolveRows(widget).length > 0 ? '' : 'Aucune donnée';
 };
 
 const resolveKpiColor = (widget: DashboardWidget) => {
@@ -819,14 +816,9 @@ const normalizeMargin = (value: unknown): [number, number] => {
   bottom: 6px;
   width: 20px;
   height: 20px;
-  border-right: 2px solid #06b6d4;
-  border-bottom: 2px solid #06b6d4;
-  border-radius: 0 0 12px 0;
-  background:
-    linear-gradient(135deg, transparent 0 44%, color-mix(in oklch, var(--primary) 90%, transparent) 44% 56%, transparent 56%),
-    linear-gradient(45deg, transparent 0 44%, color-mix(in oklch, var(--primary) 90%, transparent) 44% 56%, transparent 56%);
-  box-shadow: 0 0 18px color-mix(in oklch, var(--primary) 22%, transparent);
-  opacity: 0.85;
+  /* Deux traits obliques dans le coin : poignée de redimensionnement habituelle. */
+  background: linear-gradient(135deg, transparent 0 56%, var(--primary) 56% 63%, transparent 63% 75%, var(--primary) 75% 82%, transparent 82%);
+  opacity: 0.7;
   cursor: nwse-resize;
 }
 

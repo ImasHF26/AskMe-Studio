@@ -2,7 +2,7 @@
   <div class="kpi-widget" :style="colorStyle">
     <div class="kpi-label">{{ title || 'KPI' }}</div>
     <div class="kpi-value">{{ formattedValue }}</div>
-    <div class="kpi-caption">{{ caption || 'Aucune donnée' }}</div>
+    <div v-if="caption" class="kpi-caption">{{ caption }}</div>
   </div>
 </template>
 

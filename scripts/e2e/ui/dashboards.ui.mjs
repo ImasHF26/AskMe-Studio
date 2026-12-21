@@ -50,6 +50,10 @@ for (const [i, { h, chartType, columns, rows }] of samples.entries()) {
     data: { title: `Test ${i}`, type: 'chart', chartType, position: { x: (i % 2) * 6, y: i < 2 ? 0 : 8, w: 6, h }, query: '', config: { datasourceId: source.id, columns, rows } }
   });
 }
+await page.request.post(`${BASE}/api/v1/dashboards/${dashboardId}/widgets`, {
+  headers,
+  data: { title: 'KPI', type: 'kpi', chartType: 'table', position: { x: 0, y: 16, w: 3, h: 4 }, query: '', config: { datasourceId: source.id, columns: ['total'], rows: [{ total: 60 }], value: 60, executionMs: 7970, caption: '7970 ms' } }
+});
 for (const [width, height] of [[1400, 860], [1845, 867], [1100, 700]]) {
   await page.setViewportSize({ width, height });
   await page.reload();
@@ -66,6 +70,12 @@ for (const [width, height] of [[1400, 860], [1845, 867], [1100, 700]]) {
 }
 await page.setViewportSize({ width: 1400, height: 860 });
 if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dash-widgets.png` });
+
+const kpi = page.locator('.studio-widget', { has: page.locator('.kpi-widget') });
+await kpi.scrollIntoViewIfNeeded();
+const kpiText = await kpi.locator('.kpi-widget').innerText();
+check("KPI : valeur sans temps d'exécution", kpiText.includes('60') && !/\d+ ms/.test(kpiText), kpiText);
+if (process.env.SHOTS) await page.locator('.vue-grid-item', { has: kpi }).screenshot({ path: `${process.env.SHOTS}/dash-kpi.png` });
 
 await page.getByTitle('Alimenter avec AskMe').first().click();
 const need = page.getByLabel('Besoin métier');
