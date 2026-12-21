@@ -46,8 +46,9 @@ export function finish(errors = []) {
 export async function createTestSource(page, token, name) {
   const headers = { authorization: `Bearer ${token}` };
   const existing = await (await page.request.get(`${BASE}/api/v1/datasources`, { headers })).json();
+  const prefix = name.replace(/\d+$/, ''); // restes du même parcours seulement : les parcours peuvent tourner en parallèle
   for (const item of existing.items || existing) {
-    if (/^UI /.test(item.name)) await page.request.delete(`${BASE}/api/v1/datasources/${item.id}`, { headers });
+    if (item.name.startsWith(prefix)) await page.request.delete(`${BASE}/api/v1/datasources/${item.id}`, { headers });
   }
   const response = await page.request.post(`${BASE}/api/v1/datasources`, {
     headers,
@@ -66,6 +67,7 @@ export async function createTestSource(page, token, name) {
   const created = await response.json();
   return {
     id: created.id,
+    name,
     remove: () => page.request.delete(`${BASE}/api/v1/datasources/${created.id}`, { headers })
   };
 }

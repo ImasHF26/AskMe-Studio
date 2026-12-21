@@ -102,7 +102,7 @@
     <UiDialog v-model="createOpen" max-width="480">
       <UiCard title="Nouvel utilisateur">
         <UiCardText>
-          <form ref="createForm" @submit.prevent="createUser">
+          <form @submit.prevent="createUser">
             <UiTextField v-model="draft.fullName" label="Nom complet" :rules="[required]" autocomplete="off" />
             <UiTextField v-model="draft.email" label="Email" type="email" :rules="[required, validEmail]" autocomplete="off" />
             <UiTextField
@@ -192,7 +192,6 @@ const notice = ref('');
 const showPassword = ref(false);
 
 const createOpen = ref(false);
-const createForm = ref<{ validate: () => Promise<{ valid: boolean }> } | null>(null);
 const draft = reactive({ fullName: '', email: '', password: '', role: 'Analyst' as UserRole });
 
 const resetOpen = ref(false);
@@ -230,7 +229,8 @@ function openCreate() {
 }
 
 async function createUser() {
-  if (!(await createForm.value?.validate())?.valid) return;
+  const checks = [required(draft.fullName), required(draft.email), validEmail(draft.email), minPassword(draft.password)];
+  if (checks.some((result) => result !== true)) return;
   saving.value = true;
   try {
     const created = (await apiClient.post<ManagedUser>('/users', { ...draft })).data;
