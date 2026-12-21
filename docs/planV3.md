@@ -342,7 +342,9 @@ divisait les exécutions par les questions).
 | Mesure | Résultat |
 |---|---|
 | Parcours navigateur | connexion 10/10, sources 19/19, explorateur 11/11, chat 10/10, couche sémantique 9/9, tableaux de bord 9/9, administration 9/9 |
-| Jest (gateway) | 219/219 |
+| Jest (gateway) | 221/221 |
+| Évaluations sémantiques | 51/51 ; `generateQuery` p50 1,0 ms, p95 15,5 ms |
+| e2e `pipeline.e2e.mjs` | 11/11 |
 | `vue-tsc --noEmit` | 0 erreur |
 
 ### V3-7 — Retrait de Vuetify (21/12/2026)

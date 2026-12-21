@@ -4,7 +4,12 @@
 // Prérequis : base « connecteurs » PostgreSQL et compte lecteur_cx (scripts/e2e/seed-connectors.mjs postgresql),
 // gateway démarrée avec TEXT_TO_SQL_PROVIDER=static et ADMIN_EMAILS=admin@askme.test.
 //   ASKME_API_URL=http://127.0.0.1:18080/api/v1 E2E_PG_PORT=15432 node scripts/e2e/pipeline.e2e.mjs
-const API = process.env.ASKME_API_URL || 'http://127.0.0.1:8080/api/v1';
+const API = process.env.ASKME_API_URL;
+if (!API) {
+  // Le script crée un compte et une source : jamais sur l'instance réelle par défaut.
+  console.error('ASKME_API_URL est obligatoire (gateway de test).');
+  process.exit(2);
+}
 const PG_PORT = Number(process.env.E2E_PG_PORT || 5432);
 
 const results = [];
