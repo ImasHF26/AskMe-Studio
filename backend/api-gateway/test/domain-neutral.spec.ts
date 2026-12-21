@@ -74,4 +74,15 @@ describe('AskMe ne dépend pas d’un métier', () => {
     expect(generator.sqlMismatch('buts marqués par pays empilé par ligue', partial, football)).toContain('découpage par ligue');
     expect(generator.sqlMismatch('spectateurs par pays', sql, football)).toContain('Spectateurs');
   });
+
+  it('« discount_amount » est un montant : « count » n’y est pas un mot', () => {
+    const column = (technicalName: string, businessName: string) => ({ technicalName, businessName, semanticType: 'measure', dataType: 'numeric' });
+    const sales: any = {
+      tables: [{ technicalName: 'public.ventes', businessName: 'Ventes', tableType: 'fact', columns: [column('discount_amount', 'Remise'), column('item_count', 'Articles')] }],
+      kpis: [], synonyms: [], relationships: []
+    };
+    const sum = (name: string) => `SELECT SUM(public.ventes.${name}) AS total FROM public.ventes LIMIT 1`;
+    expect(generator.sqlMismatch('montant total', sum('discount_amount'), sales)).toBeUndefined();
+    expect(generator.sqlMismatch('montant total', sum('item_count'), sales)).toContain('additionne une quantité');
+  });
 });

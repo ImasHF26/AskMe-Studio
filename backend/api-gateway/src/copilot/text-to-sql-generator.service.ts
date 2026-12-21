@@ -1713,7 +1713,7 @@ export class TextToSqlGeneratorService {
       (item) => item.column.semanticType === 'measure' || /(prix|price|tarif|cout|cost|montant|amount)/i.test(item.column.technicalName)
     );
     const quantityLike = (column: SemanticColumn) =>
-      /(quantit|qty|nombre|count|\bnb\b|volume)/.test(this.normalizeSearchText(`${column.technicalName} ${column.businessName}`));
+      /\b(quantit\w*|qty|qte|nombres?|counts?|nb|volumes?)\b/.test(this.normalizeSearchText(`${column.technicalName} ${column.businessName}`));
     if (asksMoney && measures.length && measures.every((item) => quantityLike(item.column))) {
       return 'La question demande un montant, mais le SQL additionne une quantité.';
     }
