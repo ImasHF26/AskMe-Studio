@@ -19,7 +19,7 @@ Full stack (with local AI models): 12–14 GB of RAM. A lighter stack (`docker-c
 | Utilisateurs et rôles | Page Administration → Utilisateurs ; un compte Admin est créé au lancement de Docker |
 | Text-to-SQL fiabilisé | Boucle de correction, planificateur adapté aux schémas en étoile, origine et confiance affichées |
 | Prévision | Régression linéaire, R² et CAGR calculés par AskMe (pas par le LLM) |
-| Historique | Conversations enregistrées par utilisateur ; « continuer la dernière conversation » |
+| Historique | Conversations enregistrées par utilisateur ; « continuer la dernière conversation » ; historique détaillé de chaque question dans MongoDB (V3) |
 | Registre IA | Fournisseurs et modèles gérés en base et dans l'interface Admin ; liste déroulante dynamique ; bascule automatique sur quota (429) |
 | Ollama dans Docker | `sqlcoder:7b` et `bge-m3` téléchargés au lancement |
 | Recherche hybride | Embeddings bge-m3 (1 024 dimensions, PgVector) + score lexical |
@@ -27,6 +27,7 @@ Full stack (with local AI models): 12–14 GB of RAM. A lighter stack (`docker-c
 | **V3** : pipeline en graphes | Text-to-SQL découpé en trois graphes d'étapes (`generate`, `llm_plan`, `execute`), avec moteur intégré ou LangGraph.js ; étapes affichées en direct dans le chat |
 | **V3** : sources multi-moteurs | MySQL, MariaDB, SQL Server, Oracle, ClickHouse, Snowflake, BigQuery et variantes de PostgreSQL ; import de fichiers CSV et XLSX |
 | **V3** : nouvelle interface | Vuetify remplacé par shadcn-vue et Tailwind CSS 4 ; thèmes clair et sombre ; choix de la source avec les logos des produits |
+| **V3** : cache sémantique | Une question très proche d'une question déjà posée reprend son SQL approuvé sans appeler le modèle ; mêmes années et valeurs filtrées exigées, SQL revalidé |
 | **V3** : tout domaine métier | Les réponses suivent les mesures et dimensions demandées, sans vocabulaire de vente imposé ; le graphique est choisi d'après le résultat |
 | **V3** : tableaux de bord | Un graphique du chat peut être épinglé ou ajouté à un tableau de bord, et agrandi |
 
@@ -39,7 +40,7 @@ L'historique antérieur, avec les preuves, est dans [`JOURNAL_DE_BORD.md`](JOURN
 - Frontend: Vue 3, shadcn-vue (Reka UI), Tailwind CSS 4, Pinia, Vue Router, vue-i18n (French, English, Arabic), ApexCharts, ag-Grid, Vue Flow, Vue Grid Layout, Axios
 - Backend: NestJS modular monolith (API Gateway modules) + 3 real services (metadata, dashboard, datasource) + REST APIs
 - Pipeline: explicit step graphs, run by a built-in engine or by LangGraph.js
-- Core data stores: PostgreSQL 16 with pgvector (application data, semantic vectors, imported files), Redis (conversation memory). MongoDB is deployed for a query history that is not wired yet
+- Core data stores: PostgreSQL 16 with pgvector (application data, semantic vectors, imported files), Redis (conversation memory). MongoDB (detailed history of every question: SQL, model, tokens, estimated cost, status)
 - AI providers: managed in an **AI registry** (Admin → Modèles IA): any OpenAI-compatible API (Groq, OpenRouter, ExperientialLabs…), Ollama Cloud, and **Ollama in Docker** (`sqlcoder:7b`, `bge-m3`)
 - DevOps: Docker + Docker Compose (no Kubernetes)
 
@@ -110,12 +111,13 @@ flowchart LR
 - Hybrid semantic search: dense embeddings (model chosen in the AI registry) + lexical vectors in PgVector, MMR re-ranking
 - AI registry: providers/models stored in DB with encrypted API keys, dynamic model dropdown, automatic fallback on HTTP 429
 - Per-user conversation history (resume the last conversation or start a new one)
+- Semantic query cache: a question very close to one already asked (same user and source, same numbers and filtered values) reuses its approved SQL, which is validated again
 - AI monitoring for question counts, execution reliability, LLM provider/model usage, token totals, estimated cost, and trace history
 
 ## Roadmap
 - Import of SQLite files and flattened MongoDB collections
 - Validation of Snowflake, BigQuery and the cloud PostgreSQL presets on real services
-- Semantic query cache and MongoDB history (code present, not wired)
+- Measure the semantic cache on real user questions and tune its similarity threshold
 
 ## Repository Structure
 ```txt
