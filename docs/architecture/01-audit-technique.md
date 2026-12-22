@@ -46,8 +46,8 @@ Le projet a fait l'objet de plusieurs audits successifs :
 
 Résultats du 21/12/2026 :
 
-- tests unitaires : gateway 269/269, frontend 22/22 ; types sans erreur ;
+- tests unitaires : gateway 273/273, frontend 23/23 ; types sans erreur ;
 - évaluations Text-to-SQL 51/51 (sans LLM réel), contrats 15/15 ;
 - bout en bout : connecteurs 195/195 sur sept moteurs, fichiers 33/33, pipeline 11/11 ;
-- parcours navigateur : 126/126 sur huit parcours ; accessibilité 20/20 en clair et en sombre ;
+- parcours navigateur : 127/127 sur huit parcours ; accessibilité 20/20 en clair et en sombre ;
 - CI GitHub Actions.

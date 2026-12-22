@@ -108,6 +108,15 @@ await page.getByRole('button', { name: 'Épingler ce graphique', exact: true }).
 [pinned] = (await boards()).filter((b) => b.config.pinned);
 check('graphique désépinglé', pinned.widgets.length === 0);
 
+// La prévision garde le format des périodes : elle vient après l'historique, pas en tête de l'axe.
+await page.goto(`${BASE}/workspace`);
+await input.waitFor({ timeout: 15000 });
+await input.fill('évolution du montant des ventes par mois et prévision');
+await input.press('Enter');
+await page.getByText('Historique et prévision distingués par la couleur.').last().waitFor({ timeout: 30000 });
+const axis = await page.locator('.apexcharts-xaxis-texts-g').last().locator('title').allTextContents();
+check('prévision : dernière période de l’axe', axis.length > 2 && axis.at(-1) > axis.at(-2) && !/pr[ée]vision/i.test(axis.join(' ')), axis.slice(-3).join(' | '));
+
 for (const item of await boards()) await page.request.delete(`${BASE}/api/v1/dashboards/${item.id}`, { headers });
 await source.remove();
 await browser.close();

@@ -1464,13 +1464,19 @@ export class TextToSqlGeneratorService {
   ) {
     const normalizedQuestion = this.normalizeSearchText(question);
     const relationships = this.inferSemanticRelationships(layer);
+    // Un synonyme ne connaît que sa colonne (« article » → product_name) : sa table est celle qui la contient.
+    const tablesOfColumn = (name: unknown) =>
+      layer.tables.filter((table) => table.columns.some((column) => column.technicalName === String(name ?? ''))).map((table) => table.technicalName);
     const retrievalTableNames = new Set(
       retrievalHits
-        .map((hit) =>
-          String(
-            hit.metadata.tableTechnicalName ||
-            (hit.entityType === 'table' ? hit.metadata.technicalName || hit.mappedValue : '')
-          )
+        .flatMap((hit) =>
+          hit.metadata.tableTechnicalName
+            ? [String(hit.metadata.tableTechnicalName)]
+            : hit.entityType === 'table'
+              ? [String(hit.metadata.technicalName || hit.mappedValue)]
+              : hit.entityType === 'synonym'
+                ? tablesOfColumn(hit.mappedValue)
+                : []
         )
         .filter(Boolean)
     );

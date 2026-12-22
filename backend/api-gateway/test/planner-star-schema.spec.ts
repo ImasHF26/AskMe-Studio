@@ -61,6 +61,15 @@ describe('Planificateur sur un schéma en étoile (retours utilisateur)', () => 
     expect(generator.buildSemanticQueryPlan('ventes par année', withoutCalendar)).toBeNull();
   });
 
+  it('un synonyme trouvé par la recherche amène sa table : le produit est nommé, pas identifié', () => {
+    const hits = [
+      { entityType: 'synonym', entityId: 's1', entityName: 'article', mappedValue: 'product_name', content: '', score: 0.47, metadata: { term: 'article', mappedValue: 'product_name' } },
+      { entityType: 'table', entityId: 't1', entityName: 'Dim Client', mappedValue: 'public.dim_customer', content: '', score: 0.39, metadata: { technicalName: 'public.dim_customer' } }
+    ];
+    const tables = generator.buildTextToSqlPromptContext('le produit le plus vendu en 2025?', layer, hits).tables.map((table: any) => table.technicalName);
+    expect(tables).toContain('public.dim_product');
+  });
+
   describe('variation entre deux années citées sans le mot « année »', () => {
     const question = 'la variance entre le nombre de vente entre 2024 et 2025';
     const sql =

@@ -117,7 +117,7 @@ scripts/e2e/ui/run.sh auth.ui.mjs
 | `sources.ui.mjs` (grille des types et logos, recherche, formulaire PostgreSQL, schémas, test, ajout, suppression) | 19/19 |
 | `offline.ui.mjs` (API pas encore prête : attente, session conservée ; API simulée) | 7/7 |
 | `datasets.ui.mjs` (tables, graphe Vue Flow, relations, recherche, menu contextuel, aperçu ag-Grid, plein écran) | 11/11 |
-| `chat.ui.mjs` (question, étapes en flux SSE, inspecteur, agrandissement, épinglage, ajout à un tableau) | 24/24 |
+| `chat.ui.mjs` (question, étapes en flux SSE, inspecteur, agrandissement, épinglage, ajout à un tableau, place de la prévision) | 25/25 |
 | `semantic.ui.mjs` (génération sans LLM, sauvegarde, suppression) | 9/9 |
 | `dashboards.ui.mjs` (création, graphiques immobiles au repos, hiérarchie année → mois au clic, couleurs, éditeur qui défile, KPI, palette, copilote de widget, suppression) | 37/37 |
 | `admin.ui.mjs` (utilisateurs, modèles IA, supervision) | 9/9 |

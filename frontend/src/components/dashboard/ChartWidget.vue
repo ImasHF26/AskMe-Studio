@@ -51,6 +51,7 @@
         <UiIcon icon="mdi-chevron-right" size="14" />
         <span>T{{ drillPath.quarter.slice(-1) }}</span>
       </template>
+      <UiBtn size="x-small" variant="text" :disabled="allMonths" @click="allMonths = true">Tous les mois</UiBtn>
       <span class="drill-hint">Cliquez une année ou un trimestre pour détailler.</span>
     </div>
 
@@ -126,7 +127,7 @@
 
     <!-- La fenêtre sort de la bulle ou du widget : une position fixe y resterait prisonnière (backdrop-filter, transform). -->
     <UiDialog v-if="!expanded" v-model="enlarged" max-width="min(1600px, 96vw)" title="Graphique agrandi">
-      <ChartWidget :columns="columns" :rows="rows" :chart-type="chartType" :reason="reason" :colors="colors" fill expanded @close="enlarged = false" />
+      <ChartWidget :columns="columns" :rows="rows" :chart-type="chartType" :reason="reason" :colors="colors" :question="question" fill expanded @close="enlarged = false" />
     </UiDialog>
   </UiSheet>
 </template>
@@ -135,7 +136,7 @@
 import ApexCharts, { type ApexOptions } from 'apexcharts';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { themeMode } from '../../composables/useAppTheme';
-import { chartTypeTitle, colorOf, HEAT_RAMP, isAdditive, MAIN_COLOR, OTHER_COLOR, PALETTE, shapeChart, timeRole, type ChartType, type Row } from '../../lib/chart';
+import { asksMonthly, chartTypeTitle, colorOf, HEAT_RAMP, isAdditive, MAIN_COLOR, OTHER_COLOR, PALETTE, shapeChart, timeRole, type ChartType, type Row } from '../../lib/chart';
 
 const props = defineProps<{
   columns: string[];
@@ -149,6 +150,8 @@ const props = defineProps<{
   fill?: boolean;
   /** Affichage dans la fenêtre agrandie. */
   expanded?: boolean;
+  /** Question posée : « par mois » ouvre la hiérarchie temporelle sur tous les mois. */
+  question?: string;
 }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -161,6 +164,7 @@ const chartHeight = ref(320);
 const enlarged = ref(false);
 const showTable = ref(false);
 const drillPath = ref<{ year: string | null; quarter: string | null }>({ year: null, quarter: null });
+const allMonths = ref(asksMonthly(props.question));
 
 const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
 const full = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
@@ -187,12 +191,14 @@ const hasTimeHierarchy = computed(() => {
 });
 
 const activeTimeLevel = computed<'year' | 'quarter' | 'month'>(() =>
-  !drillPath.value.year ? 'year' : !drillPath.value.quarter ? 'quarter' : 'month'
+  allMonths.value ? 'month' : !drillPath.value.year ? 'year' : !drillPath.value.quarter ? 'quarter' : 'month'
 );
 
 const shaped = computed(() => {
   if (!hasTimeHierarchy.value) return shapeChart(chartColumns.value, props.rows, props.chartType);
   const { year, quarter } = timeColumns.value;
+  // Tous les mois à la suite (« Jan 2023 », « Fév 2023 »…) : seul le trimestre est retiré.
+  if (allMonths.value) return shapeChart(chartColumns.value.filter((column) => column !== quarter), props.rows, props.chartType);
   const level = timeColumns.value[activeTimeLevel.value];
   const rows = props.rows.filter(
     (row) =>
@@ -265,6 +271,7 @@ const observer = new ResizeObserver(([entry]) => {
 });
 
 const rollUpTime = (level: 'year' | 'quarter') => {
+  allMonths.value = false;
   if (level === 'year') drillPath.value = { year: null, quarter: null };
   else drillPath.value = { year: drillPath.value.year, quarter: null };
 };

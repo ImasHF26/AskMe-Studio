@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chartFits, colorKeys, colorOf, MAIN_COLOR, shapeChart } from '../src/lib/chart.ts';
+import { asksMonthly, chartFits, colorKeys, colorOf, MAIN_COLOR, shapeChart } from '../src/lib/chart.ts';
 
 const brands = [
   { brand: 'A', category: 'Bikes', total: 10 },
@@ -183,4 +183,12 @@ test('couleurs au choix : une par série ou par part, une seule sinon', () => {
   assert.deepEqual(keys(['ville', 'total'], cities([5, 20]), 'table'), []);
   // La configuration d'un widget est modifiable à la main : seule une vraie couleur est utilisée.
   assert.deepEqual([colorOf({ a: '#FF0000' }, 'a', 'x'), colorOf({ a: 'url(//x)' }, 'a', 'x'), colorOf(undefined, 'a', 'x'), colorOf({}, 'constructor', 'x')], ['#FF0000', 'x', 'x', 'x']);
+});
+
+test('une question mensuelle ouvre le graphique sur tous les mois', () => {
+  for (const q of ['Montre les ventes mensuelles', 'évolution par mois', 'chiffre d’affaires mensuel 2025', 'monthly sales']) assert.equal(asksMonthly(q), true, q);
+  for (const q of ['ventes par année', 'le produit le plus vendu en 2025', 'moisson de données', undefined]) assert.equal(asksMonthly(q), false, String(q));
+  // Année + mois sans trimestre : une seule courbe continue, mois par mois.
+  const rows = [2023, 2024].flatMap((annee) => [1, 2].map((mois) => ({ annee, mois, total: mois })));
+  assert.deepEqual(shapeChart(['annee', 'mois', 'total'], rows, 'line').categories, ['Jan 2023', 'Fév 2023', 'Jan 2024', 'Fév 2024']);
 });

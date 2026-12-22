@@ -172,6 +172,7 @@
                 :rows="getMessageRows(message)"
                 :chart-type="getMessageChartType(message)"
                 :reason="getMessageResult(message)?.chartReason || message.answerInfo?.chartReason"
+                :question="message.answerInfo?.question"
               >
                 <template #actions>
                   <PinChartActions

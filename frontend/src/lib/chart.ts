@@ -107,6 +107,9 @@ export function timeRole(column: string): 'year' | 'quarter' | 'month' | 'other'
 
 const words = (column: string) => plain(column).replace(/[^a-z0-9%]+/g, ' ');
 
+/** La question demande le détail par mois : le graphique s'ouvre sur tous les mois plutôt que sur les années. */
+export const asksMonthly = (question?: string) => /\b(mois|mensuel(le)?s?|monthly|months?)\b/.test(plain(question));
+
 export const isAdditive = (column: string) => !NOT_ADDITIVE.test(words(column));
 
 const monthIndex = (value: unknown) => {
