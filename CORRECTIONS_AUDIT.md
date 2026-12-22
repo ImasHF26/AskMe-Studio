@@ -143,7 +143,7 @@ Changements apportés par l'équipe depuis le 14/12, relus dans le code :
 | Délai d'attente des appels API porté de 30 s à **90 s**, message clair sur 504 / 408 / dépassement | `frontend/src/services/api/client.ts`, `copilot.store.ts` | ✅ Adapté au modèle local lent sans GPU |
 | `ollama_local` placé en **dernier** pour le SQL (+500 dans le classement) | `src/llm/llm-registry.service.ts` | ✅ Cohérent : sqlcoder:7b ne sert qu'en secours. ⚠️ Même choisi explicitement dans la liste, il passe en tête, mais en mode « Auto » il ne sera presque jamais utilisé. |
 | Délai de 15 s maximum pour les embeddings | `src/llm/llm-registry.service.ts` | ✅ Évite qu'une question attende un lot d'embeddings bloqué |
-| **Cache sémantique des requêtes** (`app_semantic_query_cache`, similarité ≥ 0,92) | `src/copilot/semantic-query-cache.service.ts` | ⚠️ **Déclaré mais jamais appelé** : aucun effet pour l'instant |
+| **Cache sémantique des requêtes** (`app_semantic_query_cache`, similarité ≥ 0,92) | `src/copilot/semantic-query-cache.service.ts` | ✅ Branché (décembre 2026) : SQL approuvé, même utilisateur et même source, mêmes nombres et valeurs filtrées, revalidé |
 | **Historique MongoDB** (`query_history`) | `src/history/mongo-history.*`, dépendance `mongodb` | ✅ Branché : une entrée par question générée (décembre 2026) |
 
 **Points à corriger avant de brancher ces deux services**

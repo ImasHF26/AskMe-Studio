@@ -14,6 +14,7 @@ import { LlmRegistryService, type LlmCandidate } from '../llm/llm-registry.servi
 import { SqlSecurityGuardService, type SqlValidationResult } from './sql-security-guard.service';
 import { QueryExecutionService } from './query-execution.service';
 import { MongoHistoryService } from '../history/mongo-history.service';
+import { SemanticQueryCacheService } from './semantic-query-cache.service';
 import { StatisticalForecastService } from './statistical-forecast.service';
 import {
   ConversationMemoryService,
@@ -112,7 +113,8 @@ export class TextToSqlGeneratorService {
     @Optional() private readonly aiMonitoring?: AIMonitoringService,
     @Optional() private readonly approvedQueries?: ApprovedQueryService,
     @Optional() private readonly llmRegistry?: LlmRegistryService,
-    @Optional() private readonly mongoHistory?: MongoHistoryService
+    @Optional() private readonly mongoHistory?: MongoHistoryService,
+    @Optional() private readonly semanticCache?: SemanticQueryCacheService
   ) {}
 
   private fallbackLlmRegistry?: LlmRegistryService;
@@ -796,6 +798,11 @@ export class TextToSqlGeneratorService {
       },
       llmPlan: (q, layer, hits, provider, inherited, context) =>
         this.buildLlmSemanticQueryPlan(q, layer, hits, provider, inherited, context, onStep),
+      cachedPlan: async (userId, datasourceId, q, layer, hits) => {
+        const sql = await this.semanticCache?.findSimilarCachedQuery(userId, datasourceId, q);
+        return sql ? this.buildSemanticQueryPlanFromSql(q, sql, layer, hits)?.plan ?? null : null;
+      },
+      cacheSql: async (userId, datasourceId, q, sql) => this.semanticCache?.cacheQuery(userId, datasourceId, q, sql),
       datasourceContext: (userId, datasourceId) => this.resolveDatasourceContext(userId, datasourceId),
       validate: (sql, layer, plan) => this.validateSemanticSql(sql, layer, plan),
       saveContext: (state) =>

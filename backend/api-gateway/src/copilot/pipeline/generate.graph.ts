@@ -59,6 +59,9 @@ export interface GeneratePorts {
     inherited: ConversationIntent | undefined,
     context: DatasourceResolvedContext | undefined
   ): Promise<LlmSqlPlanResult>;
+  /** SQL d'une question très proche déjà posée (cache sémantique), revalidé ensuite comme un SQL de modèle. */
+  cachedPlan(userId: string, datasourceId: string, question: string, layer: SemanticLayerResponse, hits: SemanticSearchHit[]): Promise<SemanticQueryPlan | null>;
+  cacheSql(userId: string, datasourceId: string, question: string, sql: string): Promise<void>;
   datasourceContext(userId: string, datasourceId: string): Promise<DatasourceResolvedContext | undefined>;
   validate(sql: string, layer: SemanticLayerResponse, plan: SemanticQueryPlan): SqlValidationResult;
   saveContext(state: GenerateState): Promise<void>;
@@ -99,6 +102,8 @@ export function initialGenerateState(input: Pick<GenerateState, 'user' | 'questi
 
 const SEMANTIC_FALLBACK_WARNING =
   'Le modèle Text-to-SQL n’a pas fourni de SQL exploitable ; AskMe a généré une requête de secours à partir de la couche sémantique.';
+
+const CACHE_NOTICE = 'SQL repris d’une question très proche déjà posée (cache sémantique), puis revalidé.';
 
 export function buildGenerateGraph(ports: GeneratePorts): GraphSpec<GenerateState> {
   const stopIfResult = (next: string) => (state: GenerateState) => (state.result ? END : next);
@@ -154,8 +159,13 @@ export function buildGenerateGraph(ports: GeneratePorts): GraphSpec<GenerateStat
           providerMode === 'static' && ports.preferBusinessPlan(state.effectiveQuestion, layer, state.inheritedIntent)
             ? ports.semanticPlan(state.effectiveQuestion, layer, state.hits)
             : null;
-        const llmPlan: LlmSqlPlanResult = deterministicPlan
-          ? { warnings: [] }
+        // Cache seulement en mode automatique hors suivi : un modèle choisi doit répondre lui-même, un suivi dépend du contexte.
+        const cachedPlan =
+          !deterministicPlan && providerMode === 'auto' && !state.followUp?.isFollowUp
+            ? await ports.cachedPlan(state.user.id, state.datasourceId!, state.effectiveQuestion, layer, state.hits).catch(() => null)
+            : null;
+        const llmPlan: LlmSqlPlanResult = deterministicPlan || cachedPlan
+          ? { warnings: cachedPlan ? [CACHE_NOTICE] : [] }
           : await ports.llmPlan(
               state.effectiveQuestion,
               layer,
@@ -164,8 +174,8 @@ export function buildGenerateGraph(ports: GeneratePorts): GraphSpec<GenerateStat
               state.inheritedIntent,
               await ports.datasourceContext(state.user.id, state.datasourceId!).catch(() => undefined)
             );
-        const plan = deterministicPlan || llmPlan.plan || ports.semanticPlan(state.effectiveQuestion, layer, state.hits);
-        const usedSemanticFallback = providerMode !== 'static' && !deterministicPlan && !llmPlan.plan && Boolean(plan);
+        const plan = deterministicPlan || cachedPlan || llmPlan.plan || ports.semanticPlan(state.effectiveQuestion, layer, state.hits);
+        const usedSemanticFallback = providerMode !== 'static' && !deterministicPlan && !cachedPlan && !llmPlan.plan && Boolean(plan);
         const planningWarnings = Array.from(new Set([...llmPlan.warnings, ...(usedSemanticFallback ? [SEMANTIC_FALLBACK_WARNING] : [])]));
         const monitoringUsage: MonitoringUsage = llmPlan.provider
           ? {
@@ -177,7 +187,9 @@ export function buildGenerateGraph(ports: GeneratePorts): GraphSpec<GenerateStat
               usageReported: llmPlan.usageReported ?? false,
               llmLatencyMs: llmPlan.llmLatencyMs
             }
-          : { provider: 'semantic', model: deterministicPlan ? 'business-intent' : 'semantic-fallback', usageReported: false };
+          : cachedPlan
+            ? { provider: 'semantic-cache', model: 'semantic-cache', usageReported: false }
+            : { provider: 'semantic', model: deterministicPlan ? 'business-intent' : 'semantic-fallback', usageReported: false };
         const next = { ...state, providerMode, deterministicPlan, llmPlan, plan, usedSemanticFallback, planningWarnings, monitoringUsage };
         return plan ? next : { ...next, result: ports.result('no_plan', next) };
       },
@@ -191,6 +203,9 @@ export function buildGenerateGraph(ports: GeneratePorts): GraphSpec<GenerateStat
 
       finalize: async (state) => {
         await ports.saveContext(state);
+        if (state.llmPlan?.plan && !state.followUp?.isFollowUp) {
+          void ports.cacheSql(state.user.id, state.datasourceId!, state.effectiveQuestion, state.llmPlan.plan.sql).catch(() => undefined);
+        }
         return { result: ports.result('ok', state) };
       }
     },

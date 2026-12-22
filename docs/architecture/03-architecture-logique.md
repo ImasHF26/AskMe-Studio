@@ -9,7 +9,7 @@
 | `datasources/` | Sources clientes, chiffrement des identifiants, politique d'hôtes (anti-SSRF), import de fichiers (`file-import/`) |
 | `connectors/` | Catalogue des moteurs (`catalog.ts`), pilotes (`engines/`), traduction du SQL (`dialect/`) |
 | `semantic-layer/` | Couche sémantique, profils de 10 secteurs, enrichissement IA (MCP), recherche hybride |
-| `copilot/` | Text-to-SQL, garde SQL, SQL approuvé, exécution en lecture seule, prévision, choix du graphique, cache sémantique (en préparation) |
+| `copilot/` | Text-to-SQL, garde SQL, SQL approuvé, exécution en lecture seule, prévision, choix du graphique, cache sémantique |
 | `copilot/pipeline/` | Graphes `generate`, `llm_plan` et `execute`, moteur intégré et moteur LangGraph |
 | `conversation/` | Contexte et mémoire de conversation (Redis, repli en mémoire) |
 | `llm/` | Registre des fournisseurs et modèles IA, bascule, embeddings |
@@ -33,7 +33,7 @@
 | `StatisticalForecastService` | `copilot/statistical-forecast.service.ts` | Régression linéaire, R², CAGR |
 | `SemanticVectorService` | `semantic-layer/semantic-vector.service.ts` | Vecteurs lexicaux + denses, recherche hybride, MMR |
 | `LlmRegistryService` | `llm/llm-registry.service.ts` | Fournisseurs, modèles, ordre d'essai, pause sur quota |
-| `SemanticQueryCacheService` | `copilot/semantic-query-cache.service.ts` | Réutilisation du SQL d'une question très proche (en préparation) |
+| `SemanticQueryCacheService` | `copilot/semantic-query-cache.service.ts` | Réutilisation du SQL approuvé d'une question très proche |
 | `MongoHistoryService` | `history/mongo-history.service.ts` | Historique détaillé dans MongoDB (question, SQL, modèle, tokens, coût, statut) |
 
 ## 3. Communication

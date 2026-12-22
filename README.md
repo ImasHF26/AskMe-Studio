@@ -23,7 +23,7 @@ Full stack (with local AI models): 12–14 GB of RAM. A lighter stack (`docker-c
 | Registre IA | Fournisseurs et modèles gérés en base et dans l'interface Admin ; liste déroulante dynamique ; bascule automatique sur quota (429) |
 | Ollama dans Docker | `sqlcoder:7b` et `bge-m3` téléchargés au lancement |
 | Recherche hybride | Embeddings bge-m3 (1 024 dimensions, PgVector) + score lexical |
-| Version 2.2 | Accès depuis une VM via le proxy Vite, délai de 90 s ; **cache sémantique** et **historique MongoDB** préparés (pas encore branchés) |
+| Version 2.2 | Accès depuis une VM via le proxy Vite, délai de 90 s ; **cache sémantique** et **historique MongoDB** préparés (branchés en V3) |
 | **V3** : pipeline en graphes | Text-to-SQL découpé en trois graphes d'étapes (`generate`, `llm_plan`, `execute`), avec moteur intégré ou LangGraph.js ; étapes affichées en direct dans le chat |
 | **V3** : sources multi-moteurs | MySQL, MariaDB, SQL Server, Oracle, ClickHouse, Snowflake, BigQuery et variantes de PostgreSQL ; import de fichiers CSV et XLSX |
 | **V3** : nouvelle interface | Vuetify remplacé par shadcn-vue et Tailwind CSS 4 ; thèmes clair et sombre ; choix de la source avec les logos des produits |
@@ -265,7 +265,7 @@ Last verified results (21/12/2026):
 | Check | Result |
 |---|---|
 | Type checking (gateway, frontend) | 0 errors |
-| Unit tests | gateway 274/274, frontend 24/24 |
+| Unit tests | gateway 278/278, frontend 24/24 |
 | Semantic evaluations / query contracts | 51/51 (without a real LLM) / 15/15 |
 | API end-to-end | connectors 195/195 on seven engines, files 33/33, pipeline 11/11 |
 | Browser flows | sign-in 10/10, sources 19/19, datasets 11/11, chat 25/25, semantic layer 9/9, dashboards 37/37, administration 9/9, API not ready 7/7 |

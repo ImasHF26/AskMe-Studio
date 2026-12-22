@@ -4,6 +4,21 @@ import { LlmRegistryService } from '../llm/llm-registry.service';
 import { ApprovedQueryService } from './approved-query.service';
 import { newId } from '../common/utils/id.utils';
 
+const plainText = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const numbersOf = (value: string) => [...new Set(value.match(/\d+(?:[.,]\d+)?/g) ?? [])].sort().join('|');
+
+/**
+ * Deux questions proches par le sens peuvent différer par une année ou une valeur filtrée
+ * (« en 2024 » / « en 2025 ») : le SQL n'est repris que si leurs nombres sont identiques
+ * et si chaque texte filtré par le SQL figure dans la nouvelle question.
+ */
+export function cacheMatches(question: string, cachedQuestion: string, sql: string): boolean {
+  if (numbersOf(question) !== numbersOf(cachedQuestion)) return false;
+  const asked = plainText(question);
+  const literals = [...sql.matchAll(/'((?:[^']|'')*)'/g)].map((match) => plainText(match[1].replace(/''/g, "'").replace(/%/g, '').trim()));
+  return literals.every((literal) => !literal || /^\d/.test(literal) || asked.includes(literal));
+}
+
 @Injectable()
 export class SemanticQueryCacheService {
   private readonly logger = new Logger('SemanticQueryCache');
@@ -48,7 +63,7 @@ export class SemanticQueryCacheService {
       const currentModel = embedResult.modelId;
 
       const res = await this.database.pool.query(
-        `SELECT sql, 1 - (embedding <=> $1::vector) AS similarity
+        `SELECT question, sql, 1 - (embedding <=> $1::vector) AS similarity
          FROM app_semantic_query_cache
          WHERE user_id = $2 AND datasource_id = $3 AND dense_model = $4 AND embedding IS NOT NULL
          ORDER BY embedding <=> $1::vector ASC
@@ -56,7 +71,7 @@ export class SemanticQueryCacheService {
         [vector, userId, datasourceId, currentModel]
       );
 
-      if (res.rowCount && res.rows[0].similarity >= threshold) {
+      if (res.rowCount && res.rows[0].similarity >= threshold && cacheMatches(question, res.rows[0].question, res.rows[0].sql)) {
         const candidateSql = res.rows[0].sql;
         const isApproved = await this.approvedQueryService.isApproved(userId, datasourceId, candidateSql);
         if (!isApproved) {

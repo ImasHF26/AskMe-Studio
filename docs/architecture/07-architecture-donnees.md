@@ -14,7 +14,7 @@ Les tables sont créées au démarrage (`CREATE TABLE IF NOT EXISTS`).
 | Dashboards | `app_dashboards`, `app_dashboard_widgets` |
 | IA | `app_llm_providers`, `app_llm_models`, `ai_monitoring_events` |
 | Points de sauvegarde (facultatif) | schéma `langgraph`, si `ORCHESTRATOR=langgraph` et `PIPELINE_CHECKPOINTS=postgres` |
-| En préparation | `app_semantic_query_cache` (vecteur 1 024 dimensions) |
+| Cache sémantique | `app_semantic_query_cache` (question, SQL, vecteur, modèle d'embedding) |
 
 ## 2. Autres stockages
 

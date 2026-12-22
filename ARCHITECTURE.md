@@ -199,7 +199,7 @@ backend/api-gateway/src/
 ├── datasources/             Sources clientes, chiffrement des identifiants, politique d'hôtes, file-import/ (CSV, XLSX)
 ├── connectors/              Catalogue des moteurs, engines/ (pilotes), dialect/ (traduction du SQL) — voir §9
 ├── semantic-layer/          Génération / édition de la couche sémantique, vecteurs, enrichissement MCP
-├── copilot/                 Text-to-SQL, garde SQL, exécution, prévision, graphiques, SQL approuvé, cache sémantique (non branché)
+├── copilot/                 Text-to-SQL, garde SQL, exécution, prévision, graphiques, SQL approuvé, cache sémantique
 │   └── pipeline/            Graphes d'étapes et moteurs d'exécution — voir §6
 ├── conversation/            Contexte et mémoire de conversation (Redis + repli mémoire)
 ├── llm/                     Registre des fournisseurs et modèles IA
@@ -520,7 +520,7 @@ granularité temporelle, formules KPI) et le **générateur SQL** déterministe 
 | Dashboards | `app_dashboards`, `app_dashboard_widgets` |
 | IA | `app_llm_providers`, `app_llm_models`, `ai_monitoring_events` |
 | Points de sauvegarde (facultatif) | schéma `langgraph`, avec `ORCHESTRATOR=langgraph` et `PIPELINE_CHECKPOINTS=postgres` |
-| En préparation (non branché) | `app_semantic_query_cache` : question, SQL et embedding 1 024 d, pour réutiliser le SQL d'une question très proche (similarité ≥ 0,92) |
+| Cache sémantique | `app_semantic_query_cache` : question, SQL et embedding, pour réutiliser le SQL d'une question très proche (similarité ≥ 0,92), avec les mêmes nombres et les mêmes valeurs filtrées |
 
 **Base `askme_files`** (même serveur PostgreSQL) : un schéma et un compte lecteur par source importée.
 
@@ -566,7 +566,7 @@ une fois si vide). Détails : `docs/security-architecture.md`.
 
 | Niveau | Contenu | Commande |
 |---|---|---|
-| Unitaires (Jest) | Gateway : 32 suites, 274/274 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers, registre IA…). Frontend : 24/24 | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
+| Unitaires (Jest) | Gateway : 32 suites, 278/278 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers, registre IA…). Frontend : 24/24 | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
 | Évaluations Text-to-SQL | 51/51 cas sémantiques (sans LLM réel), 15/15 cas de contrat ; rappel et précision des tables par question | `pnpm --filter @askme/api-gateway run test:evals`, `pnpm test:contracts` |
 | Bout en bout | `scripts/e2e/` : connecteurs 195/195 sur sept moteurs, fichiers 33/33, pipeline 11/11. Aussi : sécurité, utilisateurs, dashboards, conversations, modèles IA | voir `scripts/e2e/README.md` |
 | Navigateur | `scripts/e2e/ui/` : connexion 10/10, sources 19/19, explorateur 11/11, chat 25/25, couche sémantique 9/9, dashboards 37/37, administration 9/9, API pas prête 7/7 | voir `scripts/e2e/README.md` |
@@ -615,5 +615,5 @@ Après le premier démarrage, les fournisseurs et modèles IA se gèrent dans **
 | En arabe, plusieurs textes du chat restent en français. | Compléter les traductions. |
 | Pas d'interrogation de MongoDB ni de fichiers SQLite. | Import aplati dans PostgreSQL, comme les fichiers CSV. |
 | Plusieurs microservices sont des squelettes. | Extraire progressivement copilot, exécution et narration de la gateway si la charge l'exige. |
-| Cache sémantique et historique MongoDB déclarés mais jamais appelés ; `MongoHistoryService` instancié deux fois. | Garder une seule déclaration ; isoler le cache par utilisateur et par source, ne réutiliser que du SQL approuvé, mémoriser le modèle d'embedding ; ajouter des tests. |
+| ~~Cache sémantique et historique MongoDB déclarés mais jamais appelés ; `MongoHistoryService` instancié deux fois.~~ Corrigé en décembre 2026. | Les deux sont branchés et testés ; le cache est isolé par utilisateur et par source, ne reprend que du SQL approuvé et le revalide. |
 | Le frontend attend jusqu'à 90 s (modèle local lent). | Les étapes s'affichent en direct ; privilégier un modèle cloud par défaut. |

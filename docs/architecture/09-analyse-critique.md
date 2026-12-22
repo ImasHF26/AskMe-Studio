@@ -19,14 +19,14 @@
 - Accessibilité vérifiée avec axe-core, au clavier et sur mobile, mais sans lecteur d'écran ; en arabe, plusieurs textes du chat restent en français.
 - Filtre de périmètre lexical, avant la recherche dense.
 - `sqlcoder:7b` lent sans GPU et surtout entraîné en anglais ; qualité réelle des modèles locaux à mesurer.
-- Cache sémantique préparé mais non branché. L'historique MongoDB est branché depuis décembre 2026, avec une seule instance du service (fournie par `MongoHistoryModule`).
+- Cache sémantique et historique MongoDB branchés en décembre 2026 ; une seule instance de `MongoHistoryService` (fournie par `MongoHistoryModule`). Le cache ajoute un calcul d'embedding à chaque question en mode automatique.
 - Pas de journal d'audit des actions d'administration ; limitation des requêtes appliquée à la connexion seulement.
 - Évaluation par des utilisateurs à mener.
 
 ## 3. Recommandations par priorité
 
 1. **Améliorer le rappel de la recherche sémantique** (synonymes, KPI) et le suivre dans les évaluations.
-2. **Brancher et tester** le cache sémantique et l'historique MongoDB : le cache doit rester limité à l'utilisateur et à la source, et ne réutiliser que du SQL déjà approuvé.
+2. ~~**Brancher et tester** le cache sémantique et l'historique MongoDB~~ : fait (décembre 2026) ; le cache reste limité à l'utilisateur et à la source, et ne réutilise que du SQL déjà approuvé.
 3. Valider Snowflake, BigQuery et les variantes cloud avec un compte réel.
 4. Relancer `scripts/bench` à chaque changement de modèle.
 5. Faire participer le score dense à la décision de périmètre.

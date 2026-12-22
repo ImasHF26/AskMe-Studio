@@ -39,4 +39,4 @@
 
 ## 7. En préparation
 
-- **Cache sémantique** (`SemanticQueryCacheService`) : réutiliser le SQL d'une question dont l'embedding est très proche (similarité ≥ 0,92) d'une question déjà posée. Le service est déclaré mais pas encore appelé.
+- **Cache sémantique** (`SemanticQueryCacheService`) : réutiliser le SQL d'une question dont l'embedding est très proche (similarité ≥ 0,92) d'une question déjà posée. Il est consulté en mode automatique, hors questions de suivi, quand les nombres et les valeurs filtrées sont identiques ; le SQL repris doit être approuvé et repasse la validation. Le SQL produit par un modèle y est ensuite enregistré.
