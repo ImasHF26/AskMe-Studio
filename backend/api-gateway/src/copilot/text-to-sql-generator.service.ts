@@ -1282,7 +1282,7 @@ export class TextToSqlGeneratorService {
       'Filter text values with ILIKE and the wording of the question, because the exact case stored in the database is unknown.',
       'For record listing requests, select the requested non-identifier columns and use LIMIT 100.',
       'If a list request does not name columns, select descriptive dimension/text columns such as name, label, email, or phone.',
-      'For aggregations, prefer saved KPI formulas when relevant.',
+      'For aggregations, prefer saved KPI formulas when relevant. When a metric uses or matches a saved KPI formula, alias it with that KPI name, written as a SQL identifier (for example volume_vendu for "Volume vendu").',
       // Seulement si un taux est demandé : sinon « évolution entre 2023 et 2025 » perdrait sa courbe.
       ...(asksForChange(question) ? [
         'For a change between two periods return one row with three metrics in this order: the earlier value, the later value, and the rate (later - earlier) * 100.0 / NULLIF(earlier, 0) under an alias ending in variation_pct. Compute each period with conditional aggregation, SUM(CASE WHEN period = … THEN measure ELSE 0 END), or THEN 1 ELSE 0 for a count, and filter both periods in WHERE. If a breakdown is also requested, add its column first and GROUP BY it.'
