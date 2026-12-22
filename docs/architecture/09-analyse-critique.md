@@ -19,7 +19,7 @@
 - Accessibilité vérifiée avec axe-core, au clavier et sur mobile, mais sans lecteur d'écran ; en arabe, plusieurs textes du chat restent en français.
 - Filtre de périmètre lexical, avant la recherche dense.
 - `sqlcoder:7b` lent sans GPU et surtout entraîné en anglais ; qualité réelle des modèles locaux à mesurer.
-- Cache sémantique et historique MongoDB préparés mais non branchés. `MongoHistoryService` est à la fois fourni par `MongoHistoryModule` et déclaré dans le module central, ce qui crée **deux instances** du service.
+- Cache sémantique préparé mais non branché. L'historique MongoDB est branché depuis décembre 2026, avec une seule instance du service (fournie par `MongoHistoryModule`).
 - Pas de journal d'audit des actions d'administration ; limitation des requêtes appliquée à la connexion seulement.
 - Évaluation par des utilisateurs à mener.
 

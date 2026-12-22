@@ -13,6 +13,7 @@ import { ApprovedQueryService } from './approved-query.service';
 import { LlmRegistryService, type LlmCandidate } from '../llm/llm-registry.service';
 import { SqlSecurityGuardService, type SqlValidationResult } from './sql-security-guard.service';
 import { QueryExecutionService } from './query-execution.service';
+import { MongoHistoryService } from '../history/mongo-history.service';
 import { StatisticalForecastService } from './statistical-forecast.service';
 import {
   ConversationMemoryService,
@@ -110,7 +111,8 @@ export class TextToSqlGeneratorService {
     @Optional() private readonly statisticalForecast: StatisticalForecastService = new StatisticalForecastService(),
     @Optional() private readonly aiMonitoring?: AIMonitoringService,
     @Optional() private readonly approvedQueries?: ApprovedQueryService,
-    @Optional() private readonly llmRegistry?: LlmRegistryService
+    @Optional() private readonly llmRegistry?: LlmRegistryService,
+    @Optional() private readonly mongoHistory?: MongoHistoryService
   ) {}
 
   private fallbackLlmRegistry?: LlmRegistryService;
@@ -706,6 +708,19 @@ export class TextToSqlGeneratorService {
           ...(sessionId ? { sessionId } : {})
         }
       });
+      await this.mongoHistory?.saveHistory({
+        userId: user.id,
+        sessionId,
+        datasourceId,
+        timestamp: new Date(),
+        prompt: question,
+        generatedSql: result.sql || undefined,
+        modelUsed: monitoringUsage?.model || 'not-applicable',
+        tokensUsed: { promptTokens: monitoringUsage?.inputTokens, completionTokens: monitoringUsage?.outputTokens, totalTokens: monitoringUsage?.totalTokens },
+        costUsd: this.aiMonitoring?.calculateEstimatedCost(monitoringUsage?.provider || '', monitoringUsage?.model || '', monitoringUsage?.inputTokens, monitoringUsage?.outputTokens),
+        status: result.status === 'ok' ? 'success' : 'cannot_answer',
+        metadata: { traceId, provider: monitoringUsage?.provider || 'semantic', canExecute: result.canExecute, responseTimeMs: Date.now() - startedAt }
+      });
       return { ...result, traceId };
     } catch (error) {
       await this.recordMonitoringEvent({
@@ -719,6 +734,16 @@ export class TextToSqlGeneratorService {
         responseTimeMs: Date.now() - startedAt,
         errorCategory: 'generation_error',
         metadata: { datasourceId: datasourceId || null, steps, ...(sessionId ? { sessionId } : {}) }
+      });
+      await this.mongoHistory?.saveHistory({
+        userId: user.id,
+        sessionId,
+        datasourceId,
+        timestamp: new Date(),
+        prompt: question,
+        status: 'error',
+        errorDetail: error instanceof Error ? error.message.slice(0, 500) : 'unknown error',
+        metadata: { traceId }
       });
       throw error;
     }

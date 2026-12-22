@@ -9,7 +9,7 @@ L'architecture suit trois niveaux :
 3. **Données et IA** :
    - PostgreSQL 16 + PgVector (base applicative, vecteurs et fichiers importés) ;
    - Redis (mémoire courte des conversations) ;
-   - MongoDB (source de démonstration et, en préparation, historique détaillé) ;
+   - MongoDB (source de démonstration et historique détaillé des questions) ;
    - Ollama (modèles locaux) et fournisseurs cloud (Groq, OpenRouter, ExperientialLabs, Ollama Cloud, ou toute API compatible OpenAI ajoutée par l'Admin) ;
    - sources de l'entreprise : bases SQL, entrepôts et fichiers CSV / XLSX.
 

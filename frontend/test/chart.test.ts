@@ -192,3 +192,14 @@ test('une question mensuelle ouvre le graphique sur tous les mois', () => {
   const rows = [2023, 2024].flatMap((annee) => [1, 2].map((mois) => ({ annee, mois, total: mois })));
   assert.deepEqual(shapeChart(['annee', 'mois', 'total'], rows, 'line').categories, ['Jan 2023', 'Fév 2023', 'Jan 2024', 'Fév 2024']);
 });
+
+test('des périodes au 1er janvier s’affichent en années', () => {
+  const chart = shapeChart(['periode', 'total_montant', 'Type'], [
+    { periode: '2024-01-01', total_montant: 104000, Type: 'Historique' },
+    { periode: '2025-01-01', total_montant: 96000, Type: 'Historique' },
+    { periode: '2026-01-01', total_montant: 88000, Type: 'Prévision' }
+  ], 'bar');
+  assert.deepEqual(chart.categories, ['2024', '2025', '2026']);
+  assert.deepEqual(chart.forecast, [false, false, true]);
+  assert.deepEqual(chart.keys, [['2024-01-01'], ['2025-01-01'], ['2026-01-01']]);
+});

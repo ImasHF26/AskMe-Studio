@@ -18,7 +18,6 @@ import { AIMonitoringService } from '../monitoring/ai-monitoring.service';
 import { ApprovedQueryService } from '../copilot/approved-query.service';
 import { SemanticQueryCacheService } from '../copilot/semantic-query-cache.service';
 import { LlmRegistryService } from '../llm/llm-registry.service';
-import { MongoHistoryService } from '../history/mongo-history.service';
 
 @Module({
   imports: [ConversationModule, MongoHistoryModule],
@@ -39,7 +38,6 @@ import { MongoHistoryService } from '../history/mongo-history.service';
     AIMonitoringService,
     ApprovedQueryService,
     LlmRegistryService,
-    MongoHistoryService,
     SemanticQueryCacheService
   ],
   exports: [
@@ -59,8 +57,8 @@ import { MongoHistoryService } from '../history/mongo-history.service';
     AIMonitoringService,
     ApprovedQueryService,
     LlmRegistryService,
-    MongoHistoryService,
-    SemanticQueryCacheService
+    SemanticQueryCacheService,
+    MongoHistoryModule
   ]
 })
 export class ApiGatewayCoreModule {}

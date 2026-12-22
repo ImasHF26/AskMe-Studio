@@ -14,7 +14,7 @@
 | `conversation/` | Contexte et mémoire de conversation (Redis, repli en mémoire) |
 | `llm/` | Registre des fournisseurs et modèles IA, bascule, embeddings |
 | `monitoring/` | Coûts, latences, tokens, qualité (Admin) |
-| `history/` | Historique détaillé dans MongoDB (en préparation, pas encore appelé) |
+| `history/` | Historique détaillé dans MongoDB, alimenté à chaque génération |
 
 ## 2. Composants clés
 
@@ -34,7 +34,7 @@
 | `SemanticVectorService` | `semantic-layer/semantic-vector.service.ts` | Vecteurs lexicaux + denses, recherche hybride, MMR |
 | `LlmRegistryService` | `llm/llm-registry.service.ts` | Fournisseurs, modèles, ordre d'essai, pause sur quota |
 | `SemanticQueryCacheService` | `copilot/semantic-query-cache.service.ts` | Réutilisation du SQL d'une question très proche (en préparation) |
-| `MongoHistoryService` | `history/mongo-history.service.ts` | Historique détaillé dans MongoDB (en préparation) |
+| `MongoHistoryService` | `history/mongo-history.service.ts` | Historique détaillé dans MongoDB (question, SQL, modèle, tokens, coût, statut) |
 
 ## 3. Communication
 

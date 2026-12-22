@@ -17,7 +17,7 @@ Le code de la gateway est copié dans son image ; après une modification : `doc
 | `datasource-service` | interne | Test de connexion à PostgreSQL et MongoDB |
 | `postgres` | 15432 → 5432 | `pgvector/pgvector:pg16` : base applicative, vecteurs, base `askme_files` des fichiers importés |
 | `redis` | 63179 | Mémoire de conversation |
-| `mongodb` | 17017 → 27017 | Source de démonstration ; historique détaillé en préparation |
+| `mongodb` | 17017 → 27017 | Source de démonstration ; historique détaillé des questions |
 | `ollama` | 11435 → 11434 | Modèles locaux, volume `ollama-data`, limite 8 Go |
 | `ollama-init` | — | Télécharge `bge-m3` et `sqlcoder:7b` au lancement |
 

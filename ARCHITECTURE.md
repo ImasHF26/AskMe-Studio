@@ -104,7 +104,7 @@ flowchart TB
 | `datasource-service` | `backend/services/datasource-service` | interne | Test de connexion à PostgreSQL et MongoDB |
 | `postgres` | `pgvector/pgvector:pg16` | 15432 → 5432 | Base applicative, vecteurs et base `askme_files` des fichiers importés |
 | `redis` | `redis:7-alpine` | 63179 | Mémoire courte des conversations |
-| `mongodb` | `mongo:7` | 17017 → 27017 | Source de données de démonstration (type MongoDB) ; collection `query_history` prévue pour l'historique détaillé (non branché) |
+| `mongodb` | `mongo:7` | 17017 → 27017 | Source de données de démonstration (type MongoDB) ; collection `query_history` : historique détaillé de chaque question |
 | `ollama` | `ollama/ollama` | 11435 → 11434 | Modèles locaux (volume `ollama-data`, limite 8 Go) |
 | `ollama-init` | `ollama/ollama` | — | `ollama pull` de `OLLAMA_LOCAL_EMBEDDING` et `OLLAMA_LOCAL_SQL_MODEL` au lancement |
 
@@ -204,7 +204,7 @@ backend/api-gateway/src/
 ├── conversation/            Contexte et mémoire de conversation (Redis + repli mémoire)
 ├── llm/                     Registre des fournisseurs et modèles IA
 ├── monitoring/              Événements IA, coûts, performances (Admin)
-├── history/                 Historique détaillé dans MongoDB (non branché)
+├── history/                 Historique détaillé dans MongoDB (chaque question générée)
 ├── text-to-sql/, dashboards/  Contrôleurs REST
 ├── config/                  Paramètres IA, recherche sémantique, validation de l'environnement
 └── common/                  Base de données, chiffrement, utilitaires
@@ -527,7 +527,7 @@ granularité temporelle, formules KPI) et le **générateur SQL** déterministe 
 Schéma de référence : `docs/database-schema.sql`.
 
 **Redis** : mémoire courte des conversations (repli en mémoire si Redis est indisponible).
-**MongoDB** (non branché) : collection `query_history` (question, SQL, modèle, tokens, coût, statut), via `MONGODB_URL`.
+**MongoDB** : collection `query_history` (question, SQL, modèle, tokens, coût estimé, statut), une entrée par question générée, via `MONGODB_URL`. MongoDB indisponible : l'historique détaillé est ignoré, la réponse n'est pas bloquée.
 **Sources clientes** : jamais modifiées ; accès recommandé via un compte en lecture seule
 (création décrite pour chaque moteur dans `docs/connecteurs/`).
 
@@ -566,7 +566,7 @@ une fois si vide). Détails : `docs/security-architecture.md`.
 
 | Niveau | Contenu | Commande |
 |---|---|---|
-| Unitaires (Jest) | Gateway : 32 suites, 273/273 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers, registre IA…). Frontend : 23/23 | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
+| Unitaires (Jest) | Gateway : 32 suites, 274/274 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers, registre IA…). Frontend : 24/24 | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
 | Évaluations Text-to-SQL | 51/51 cas sémantiques (sans LLM réel), 15/15 cas de contrat ; rappel et précision des tables par question | `pnpm --filter @askme/api-gateway run test:evals`, `pnpm test:contracts` |
 | Bout en bout | `scripts/e2e/` : connecteurs 195/195 sur sept moteurs, fichiers 33/33, pipeline 11/11. Aussi : sécurité, utilisateurs, dashboards, conversations, modèles IA | voir `scripts/e2e/README.md` |
 | Navigateur | `scripts/e2e/ui/` : connexion 10/10, sources 19/19, explorateur 11/11, chat 25/25, couche sémantique 9/9, dashboards 37/37, administration 9/9, API pas prête 7/7 | voir `scripts/e2e/README.md` |

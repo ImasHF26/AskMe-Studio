@@ -9,6 +9,7 @@ import { QueryExecutionService } from '../src/copilot/query-execution.service';
 import { ConversationMemoryService } from '../src/conversation/conversation-memory.service';
 import { ConversationContextResolver } from '../src/conversation/conversation-context-resolver.service';
 import type { AIMonitoringService } from '../src/monitoring/ai-monitoring.service';
+import type { MongoHistoryService } from '../src/history/mongo-history.service';
 import { DatasourceCryptoService } from '../src/common/crypto/datasource-crypto.service';
 import { DatasourceConnectionService } from '../src/datasources/datasource-connection.service';
 import type { AuthUser } from '../src/auth/auth.service';
@@ -278,6 +279,29 @@ describe('TextToSqlGeneratorService (Unit Tests)', () => {
         userId: mockUser.id,
         eventType: 'text_to_sql',
         status: 'cannot_answer'
+      })
+    );
+  });
+
+  it('enregistre chaque question dans l’historique détaillé MongoDB', async () => {
+    const saveHistory = jest.fn().mockResolvedValue(undefined);
+    const withHistory = new TextToSqlGeneratorService(
+      mockDatabase, datasourceManager, semanticModeling, semanticVector, sqlGuard, queryExecution,
+      conversationMemory, contextResolver, undefined,
+      { recordEvent: recordMonitoringEvent, calculateEstimatedCost: () => undefined } as unknown as AIMonitoringService,
+      undefined, undefined,
+      { saveHistory } as unknown as MongoHistoryService
+    );
+    const result = await withHistory.generateQuery(mockUser, 'Combien de ventes ?', undefined, undefined, 'sess_1');
+
+    expect(saveHistory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: mockUser.id,
+        sessionId: 'sess_1',
+        prompt: 'Combien de ventes ?',
+        status: 'cannot_answer',
+        modelUsed: 'not-applicable',
+        metadata: expect.objectContaining({ traceId: result.traceId })
       })
     );
   });

@@ -331,6 +331,8 @@ export function shapeChart(allColumns: string[], rows: Row[], wanted: ChartType)
   };
 
   shaped.categories = ordered.map((group) => group.label);
+  // Des dates toutes au 1er janvier sont des années : on affiche « 2024 », pas « 2024-01-01 ».
+  if (shaped.temporal && shaped.categories.every((label) => /^\d{4}-01-01$/.test(label))) shaped.categories = shaped.categories.map((label) => label.slice(0, 4));
   if (hiddenGroups.length) shaped.categories.push('Autres catégories');
   shaped.keys = ordered.map((group) => group.key);
   shaped.forecast = ordered.map((group) => group.forecast);

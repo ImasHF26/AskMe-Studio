@@ -20,7 +20,7 @@ Les tables sont créées au démarrage (`CREATE TABLE IF NOT EXISTS`).
 
 - **Base `askme_files`** (même serveur PostgreSQL, `FILES_DB_NAME`) : tables issues des fichiers importés, avec un schéma et un compte lecteur par source.
 - **Redis** : mémoire courte des conversations.
-- **MongoDB** : source de démonstration ; collection `query_history` prévue pour l'historique détaillé (service en préparation, variable `MONGODB_URL`).
+- **MongoDB** : source de démonstration ; collection `query_history`, historique détaillé de chaque question générée : SQL, modèle, tokens, coût estimé, statut (variable `MONGODB_URL`).
 
 ## 3. Sources de l'entreprise
 

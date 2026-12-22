@@ -265,7 +265,7 @@ Last verified results (21/12/2026):
 | Check | Result |
 |---|---|
 | Type checking (gateway, frontend) | 0 errors |
-| Unit tests | gateway 273/273, frontend 23/23 |
+| Unit tests | gateway 274/274, frontend 24/24 |
 | Semantic evaluations / query contracts | 51/51 (without a real LLM) / 15/15 |
 | API end-to-end | connectors 195/195 on seven engines, files 33/33, pipeline 11/11 |
 | Browser flows | sign-in 10/10, sources 19/19, datasets 11/11, chat 25/25, semantic layer 9/9, dashboards 37/37, administration 9/9, API not ready 7/7 |
