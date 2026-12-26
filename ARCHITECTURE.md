@@ -282,6 +282,9 @@ sequenceDiagram
     GW->>GW: context, classify : relance éventuelle, intention, périmètre
     GW->>SEM: retrieve : recherche hybride (dense + lexicale + MMR)
     SEM-->>GW: Tables, colonnes, KPI, synonymes pertinents
+    opt question très proche déjà posée (mode Auto, hors suivi)
+        GW->>GW: cache sémantique : SQL approuvé repris, sans appel au modèle
+    end
     loop plan (llm_plan) : par modèle, puis par correction
         GW->>REG: Prompt borné à la couche sémantique
         REG-->>GW: SQL candidat (bascule si 429 / panne)
@@ -291,7 +294,8 @@ sequenceDiagram
     alt aucun SQL fiable
         GW->>GW: Planificateur déterministe (confiance ≤ 0,5) ou refus expliqué
     end
-    GW->>GW: validate, finalize : SQL approuvé (sha256)
+    GW->>GW: validate, finalize : SQL approuvé (sha256), mis en cache
+    GW->>GW: historique détaillé (MongoDB) : SQL, modèle, jetons, coût
     GW-->>FE: SQL, confiance, origine, provenance
     FE->>GW: POST /copilot/query/execute/stream
     GW->>GW: guard … authorize : SQL approuvé et revalidé
@@ -389,7 +393,8 @@ flowchart TB
         end
         N2 --> R2
         R4 --> P0["plan"]
-        P0 --> L1
+        P0 -->|question très proche déjà posée| C1["cache sémantique<br/>SQL approuvé repris"]
+        P0 -->|sinon| L1
         subgraph LP["Graphe llm_plan"]
             L1["init<br/>modèles SQL par priorité"] --> L2["generate<br/>prompt borné → SQL"]
             L2 --> L3["check<br/>garde SQL, conformité, essai à blanc"]
@@ -400,7 +405,8 @@ flowchart TB
         end
         L4 -->|plus de modèle| F0["Planificateur déterministe<br/>confiance ≤ 0,5"]
         L3 -->|SQL valide| V1["validate"]
-        F0 --> V1 --> V2["finalize<br/>puis SQL approuvé (sha256)"]
+        C1 --> V1
+        F0 --> V1 --> V2["finalize<br/>SQL approuvé (sha256), mis en cache ;<br/>historique MongoDB"]
     end
     subgraph G2["Graphe execute"]
         E1["guard, classify,<br/>retrieve, authorize"] --> E2["run<br/>SQL traduit, lecture seule"]
@@ -414,7 +420,7 @@ flowchart TB
     classDef code fill:#f3f4f6,stroke:#6b7280,color:#111827
     class R2,L2,E4 ia
     class PG,SRC db
-    class N1,N2,R1,R3,R4,P0,L1,L3,L4,F0,V1,V2,E1,E2,E3,E5 code
+    class N1,N2,R1,R3,R4,P0,C1,L1,L3,L4,F0,V1,V2,E1,E2,E3,E5 code
 ```
 
 Le schéma suit le mode normal. En mode `static`, `plan` n'appelle aucun modèle. Chaque refus (hors périmètre, aucun plan,
