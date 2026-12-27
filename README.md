@@ -11,6 +11,16 @@ Current version: **V3** (branch `main`). The previous version stays available on
 
 Full stack (with local AI models): 12–14 GB of RAM. A lighter stack (`docker-compose.lite.yml`) runs without Ollama.
 
+## Trois versions
+
+| Version | Architecture | Ce que l'expérience a apporté |
+|---|---|---|
+| V1 | Neuf microservices | Six services sans logique métier (environ 600 Mo de RAM) et un fichier central de 8 072 lignes |
+| Version 2.2 | Monolithe modulaire : API Gateway NestJS en modules + 3 services | Un seul déploiement ; fichier central ramené à environ 1 270 lignes |
+| V3.0 | Même monolithe ; Text-to-SQL en trois graphes d'agents | Étapes visibles et testables ; interface shadcn-vue |
+
+Le travail a été mené en huit sprints suivis dans Jira : 58 tickets terminés sur 73 (relevé du 26/12/2026, sous-tâches non comptées).
+
 ## Quoi de neuf ? (décembre 2026)
 
 | Évolution | En une phrase |
@@ -33,7 +43,7 @@ Full stack (with local AI models): 12–14 GB of RAM. A lighter stack (`docker-c
 
 Le plan de la V3 et ses mesures sont dans [`docs/planV3.md`](docs/planV3.md).
 
-L'historique antérieur, avec les preuves, est dans [`JOURNAL_DE_BORD.md`](JOURNAL_DE_BORD.md) et [`CORRECTIONS_AUDIT.md`](CORRECTIONS_AUDIT.md).
+L'historique antérieur, avec les preuves, est dans [`JOURNAL_DE_BORD.md`](JOURNAL_DE_BORD.md).
 
 ## Product Scope (V3)
 - Data sources: relational databases, warehouses and CSV/XLSX files (see [Data Sources](#data-sources))
