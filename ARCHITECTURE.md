@@ -7,6 +7,14 @@
 Ce document décrit l'architecture **telle qu'elle est dans le code** (version 3, 21 décembre 2026).
 La version 2.2 reste disponible sur la branche `v2.2` ; le plan et les mesures de la V3 sont dans [`docs/planV3.md`](docs/planV3.md).
 
+**Évolution de l'architecture, en trois versions :**
+
+| Version | Architecture | Ce que l'expérience a apporté |
+|---|---|---|
+| V1 | Neuf microservices | Six services sans logique métier (environ 600 Mo de RAM) et un fichier central de 8 072 lignes |
+| Version 2.2 | Monolithe modulaire : API Gateway NestJS en modules + 3 services (§5, §10) | Un seul déploiement ; fichier central ramené à environ 1 270 lignes |
+| V3.0 | Même monolithe ; Text-to-SQL en trois graphes d'agents (§6) | Étapes visibles et testables ; interface shadcn-vue (§4) |
+
 Équipe : **HFIDH Sami, NAOUADIR Moussa, KRIBICHE Ayoube** — Master IGOV-TAM (S3), Faculté des Sciences de Rabat — encadrante : **Pr. Kawtar IMGHARENE**.
 Les diagrammes sont en Mermaid (affichés directement par GitHub, GitLab et VS Code).
 
