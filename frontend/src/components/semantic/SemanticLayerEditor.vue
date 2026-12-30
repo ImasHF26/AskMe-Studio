@@ -453,41 +453,11 @@
 
             <!-- ────────── TAB: RELATIONSHIPS ────────── -->
             <UiWindowItem value="relationships">
-              <div v-if="relationshipsToShow.length" class="relationship-grid">
-                <article
-                  v-for="rel in relationshipsToShow"
-                  :key="relationshipKey(rel)"
-                  class="relationship-card"
-                >
-                  <div class="relationship-card-head">
-                    <div>
-                      <p class="eyebrow">Jointure</p>
-                      <h3>{{ rel.cardinality }}</h3>
-                    </div>
-                    <UiChip size="x-small" color="teal" variant="tonal">{{ rel.joinType.toUpperCase() }}</UiChip>
-                  </div>
-                  <div class="relationship-path">
-                    <div class="relationship-side">
-                      <small>De</small>
-                      <strong>{{ tableLabel(rel.fromTableTechnicalName) }}</strong>
-                      <code>{{ rel.fromColumnTechnicalName }}</code>
-                    </div>
-                    <UiIcon size="20" color="var(--askme-muted)">mdi-arrow-right-thin</UiIcon>
-                    <div class="relationship-side">
-                      <small>Vers</small>
-                      <strong>{{ tableLabel(rel.toTableTechnicalName) }}</strong>
-                      <code>{{ rel.toColumnTechnicalName }}</code>
-                    </div>
-                  </div>
-                  <div class="relationship-footer">
-                    <UiProgressLinear :model-value="Math.round(rel.confidence * 100)" color="teal" height="4" rounded />
-                    <span>{{ Math.round(rel.confidence * 100) }}% de confiance</span>
-                  </div>
-                </article>
-              </div>
-              <UiAlert v-else type="info" variant="tonal" density="compact">
-                Aucune relation sémantique détectée.
-              </UiAlert>
+              <SemanticRelationships
+                :tables="currentSemanticLayer.tables"
+                :relationships="relationshipsToShow"
+                empty-text="Aucune relation détectée entre les tables de cette source."
+              />
             </UiWindowItem>
 
             <!-- ────────── TAB: SYNONYMS ────────── -->
@@ -707,35 +677,11 @@
                 </UiWindowItem>
 
                 <UiWindowItem value="relationships">
-                  <div v-if="semantic.layer.relationships.length" class="relationship-grid">
-                    <article v-for="rel in semantic.layer.relationships" :key="relationshipKey(rel)" class="relationship-card">
-                      <div class="relationship-card-head">
-                        <div>
-                          <p class="eyebrow">Jointure</p>
-                          <h3>{{ rel.cardinality }}</h3>
-                        </div>
-                        <UiChip size="x-small" color="teal" variant="tonal">{{ rel.joinType.toUpperCase() }}</UiChip>
-                      </div>
-                      <div class="relationship-path">
-                        <div class="relationship-side">
-                          <small>De</small>
-                          <strong>{{ tableLabel(rel.fromTableTechnicalName) }}</strong>
-                          <code>{{ rel.fromColumnTechnicalName }}</code>
-                        </div>
-                        <UiIcon size="20">mdi-arrow-right-thin</UiIcon>
-                        <div class="relationship-side">
-                          <small>Vers</small>
-                          <strong>{{ tableLabel(rel.toTableTechnicalName) }}</strong>
-                          <code>{{ rel.toColumnTechnicalName }}</code>
-                        </div>
-                      </div>
-                      <div class="relationship-footer">
-                        <UiProgressLinear :model-value="Math.round(rel.confidence * 100)" color="teal" height="4" rounded />
-                        <span>{{ Math.round(rel.confidence * 100) }}% confidence</span>
-                      </div>
-                    </article>
-                  </div>
-                  <UiAlert v-else type="info" variant="tonal" density="compact">Aucune relation sauvegardée.</UiAlert>
+                  <SemanticRelationships
+                    :tables="semantic.layer.tables"
+                    :relationships="semantic.layer.relationships"
+                    empty-text="Aucune relation sauvegardée pour cette source."
+                  />
                 </UiWindowItem>
 
                 <UiWindowItem value="synonyms">
@@ -830,6 +776,7 @@ import { useCopilotStore } from '../../stores/copilot.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
 import { useSemanticStore } from '../../stores/semantic.store';
 import { apiClient } from '../../services/api/client';
+import SemanticRelationships from './SemanticRelationships.vue';
 import SemanticInsightPanel from './SemanticInsightPanel.vue';
 import type {
   McpEnrichColumnResult,
@@ -842,7 +789,6 @@ import type {
   SemanticKpiProposal,
   SemanticLayerLanguage,
   SemanticProposal,
-  SemanticRelationship,
   SemanticTableType,
   SemanticType
 } from '../../types';
@@ -1428,13 +1374,6 @@ const isKpiValid = (formula: string) => {
   return identifiers.map((id) => id.split('.').pop() || id).filter((id) => !keywords.has(id.toLowerCase())).every((id) => existingColumnNames.value.has(id));
 };
 
-const relationshipKey = (r: SemanticRelationship) => [r.fromTableTechnicalName, r.fromColumnTechnicalName, r.toTableTechnicalName, r.toColumnTechnicalName].join('::');
-
-const tableLabel = (techName: string) => {
-  const table = currentSemanticLayer.value.tables.find((t) => t.technicalName === techName);
-  return table ? `${table.businessName} (${table.technicalName})` : techName;
-};
-
 const createLocalId = (prefix: string) => {
   const uuid = globalThis.crypto?.randomUUID?.();
   return uuid ? `${prefix}-${uuid}` : `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
@@ -1682,18 +1621,6 @@ h2, h3 { margin: 0; color: var(--askme-ink); }
 }
 
 .add-kpi-tile:hover { background: color-mix(in oklch, var(--primary) 6%, transparent); border-color: var(--askme-primary); }
-
-/* ─── Relationships ──────────────────────────────────────────────────────── */
-.relationship-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
-.relationship-card { padding: 14px; border: 1px solid var(--askme-border); border-radius: 8px; background: var(--askme-panel-gradient); display: grid; gap: 12px; }
-.relationship-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.relationship-path { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }
-.relationship-side { padding: 10px; border: 1px solid var(--askme-border); border-radius: 6px; background: rgba(255,255,255,0.035); }
-.relationship-side small, .relationship-side strong, .relationship-side code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.relationship-side small { color: var(--askme-muted); font-size: 0.68rem; font-weight: 700; text-transform: uppercase; }
-.relationship-side strong { margin-top: 3px; color: var(--askme-ink); }
-.relationship-side code { margin-top: 5px; color: var(--askme-code-ink); background: var(--askme-code-bg); border-radius: 5px; padding: 3px 6px; font-size: 0.78rem; }
-.relationship-footer { display: grid; gap: 6px; color: var(--askme-muted); font-size: 0.78rem; }
 
 /* ─── Synonyms ───────────────────────────────────────────────────────────── */
 .synonym-add-bar { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }

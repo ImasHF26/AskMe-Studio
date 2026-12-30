@@ -101,17 +101,17 @@
         <span class="welcome-copy">
           {{ t('chat.welcomeCopy') }}
         </span>
-        <div v-if="lastSession" class="resume-choice">
-          <p>Reprendre votre dernière conversation ou poser une nouvelle question ci-dessous :</p>
-          <div class="resume-actions">
-            <UiBtn color="primary" variant="tonal" size="small" prepend-icon="mdi-history" @click="selectSession(lastSession.id)">
-              Continuer « {{ lastSession.title }} »
-            </UiBtn>
-            <UiBtn v-if="copilot.sessions.length > 1" variant="text" size="small" @click="openSessionsDialog">
-              Toutes mes conversations ({{ copilot.sessions.length }})
-            </UiBtn>
-          </div>
-        </div>
+        <WelcomeHome
+          :source="datasource.selected"
+          :stats="sourceLayer ? layerStats(sourceLayer) : null"
+          :loading="sourceLayerLoading"
+          :sessions="recentSessions"
+          :total-sessions="copilot.sessions.filter((s) => s.messageCount > 0).length"
+          :pinned="pinnedWidgets"
+          :pinned-board-id="pinnedBoard?.id"
+          @resume="selectSession"
+          @all-sessions="openSessionsDialog"
+        />
 
       </div>
 
@@ -474,7 +474,11 @@ import { themeMode } from '@/composables/useAppTheme';
 import { useCopilotStore } from '../../stores/copilot.store';
 import { useDashboardStore } from '../../stores/dashboard.store';
 import { useDatasourceStore } from '../../stores/datasource.store';
-import type { ChatMessage, QueryExecuteResponse, TextToSqlProvider } from '../../types';
+import type { ChatMessage, QueryExecuteResponse, SemanticLayer, TextToSqlProvider } from '../../types';
+import { apiClient } from '../../services/api/client';
+import { isPinnedBoard } from '../../lib/pinned-chart';
+import { layerStats, sourceSuggestions } from '../../lib/welcome';
+import WelcomeHome from './WelcomeHome.vue';
 import ChartWidget from '../dashboard/ChartWidget.vue';
 import { chartTypeTitle, type ChartType } from '../../lib/chart';
 import AskMeChatComposer from './AskMeChatComposer.vue';
@@ -492,7 +496,7 @@ const props = withDefaults(
 
 const route = useRoute();
 const fromWorkflow = computed(() => route?.query?.from === 'workflow');
-const { t, tm } = useI18n();
+const { t, tm, locale } = useI18n();
 const copilot = useCopilotStore();
 const datasource = useDatasourceStore();
 const dashboards = useDashboardStore();
@@ -526,7 +530,36 @@ const logoSrc = computed(() =>
     : '/assets/images/icon_charte_graphique_light.png'
 );
 
-const presets = computed(() => tm('chat.suggestions') as string[]);
+// Couche sémantique de la source active : suggestions de l'accueil et carte « Votre source ».
+const sourceLayer = ref<SemanticLayer | null>(null);
+const sourceLayerLoading = ref(false);
+watch(
+  () => datasource.selectedId,
+  async (id) => {
+    sourceLayer.value = null;
+    if (!id) return;
+    sourceLayerLoading.value = true;
+    try {
+      const { data } = await apiClient.get<SemanticLayer>(`/semantic/${id}`);
+      if (datasource.selectedId === id) sourceLayer.value = data;
+    } catch {
+      // Sans couche lisible, l'accueil garde les suggestions générales.
+    } finally {
+      if (datasource.selectedId === id) sourceLayerLoading.value = false;
+    }
+  },
+  { immediate: true }
+);
+
+const presets = computed(() => {
+  const fromSource = sourceLayer.value ? sourceSuggestions(sourceLayer.value, String(locale.value)) : [];
+  return fromSource.length ? fromSource : (tm('chat.suggestions') as string[]);
+});
+const recentSessions = computed(() =>
+  copilot.sessions.filter((session) => session.id !== copilot.currentSessionId && session.messageCount > 0).slice(0, 3)
+);
+const pinnedBoard = computed(() => dashboards.items.find((board) => isPinnedBoard(board, datasource.selectedId)));
+const pinnedWidgets = computed(() => (pinnedBoard.value?.widgets || []).slice(-3).reverse().map((w) => ({ id: w.id, title: w.title })));
 
 const displayedMessages = computed(() => copilot.messages);
 const datasourceLabel = computed(() => datasource.selected?.name || t('chat.selectDatasource'));
@@ -675,8 +708,6 @@ const confirmDeleteSession = async (sessionId: string) => {
   await copilot.deleteSession(sessionId);
 };
 
-// Dernière conversation de l'utilisateur connecté (liste serveur triée par date de mise à jour).
-const lastSession = computed(() => copilot.sessions.find((session) => session.id !== copilot.currentSessionId && session.messageCount > 0));
 
 const answerSourceLabel = (source?: string) =>
   source === 'llm'
@@ -963,24 +994,6 @@ watch(
 .chat-thread.empty {
   display: grid;
   place-items: center;
-}
-
-.resume-choice {
-  margin-top: 20px;
-  text-align: center;
-}
-
-.resume-choice p {
-  font-size: 13px;
-  opacity: 0.75;
-  margin-bottom: 8px;
-}
-
-.resume-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
 }
 
 .welcome-state {
