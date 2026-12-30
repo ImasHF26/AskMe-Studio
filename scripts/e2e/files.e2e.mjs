@@ -158,6 +158,43 @@ check('historique : 2 imports', history.data?.length === 2 && history.data[0].or
 const replaceOther = await upload(`/datasources/${csvId}/files`, 'codes.csv', fixture('codes.csv'), {}, tokenB);
 check('nouvelle version par un autre utilisateur → 403', replaceOther.status === 403, `HTTP ${replaceOther.status}`);
 
+// --- EDA : fichier brut nettoyé, rôles transmis à la couche sémantique ----------------
+const raw = await upload('/datasources/files', 'ventes_brutes.csv', fixture('ventes_brutes.csv'), {}, tokenA);
+const rawId = raw.data?.datasource?.id;
+const rawSchema = rawId ? schemaOf(rawId) : 'x';
+const rawTable = raw.data?.report?.tables?.[0];
+const roleOf = (name) => rawTable?.columns?.find((c) => c.name === name)?.role;
+check('EDA : import du fichier brut', raw.status === 201 && rawTable?.rowCount === 37, `HTTP ${raw.status} ${rawTable?.rowCount}`);
+check('EDA : lignes de total absentes de la table',
+  psql(`SELECT count(*) FROM ${rawSchema}.ventes_brutes;`) === '37' &&
+  psql(`SELECT count(*) FROM ${rawSchema}.ventes_brutes WHERE region ILIKE '%total%';`) === '0');
+check('EDA : N/A et « - » chargés comme NULL, colonnes restées numériques',
+  psql(`SELECT count(*) FILTER (WHERE montant IS NULL) || ',' || count(*) FILTER (WHERE quantite IS NULL) || ',' || pg_typeof(min(montant)) FROM ${rawSchema}.ventes_brutes;`) === '1,1,numeric');
+check('EDA : libellés harmonisés (4 régions)',
+  psql(`SELECT string_agg(DISTINCT region, ',' ORDER BY region) FROM ${rawSchema}.ventes_brutes;`) === 'Casablanca,Fès,Marrakech,Rabat');
+check('EDA : espaces normalisés', psql(`SELECT count(*) FROM ${rawSchema}.ventes_brutes WHERE produit = 'Cahier à spirale';`) === '1');
+check('EDA : doublon et valeur aberrante comptés',
+  rawTable?.eda?.duplicateRows === 1 && rawTable?.columns?.find((c) => c.name === 'montant')?.profile?.outliers === 1,
+  JSON.stringify([rawTable?.eda, rawTable?.columns?.find((c) => c.name === 'montant')?.profile?.outliers]));
+check('EDA : rôles du rapport', roleOf('agence') === 'dimension' && roleOf('montant') === 'measure' && roleOf('date_col') === 'date',
+  JSON.stringify(rawTable?.columns?.map((c) => [c.name, c.role])));
+const rawLayer = await call('POST', `/semantic/${rawId}/generate`, {}, tokenA);
+const rawColumns = (rawLayer.data?.tables || []).flatMap((t) => t.columns || []);
+const semType = (name) => rawColumns.find((c) => c.technicalName === name)?.semanticType;
+check('EDA : la couche sémantique reprend les rôles (agence = dimension)',
+  semType('agence') === 'dimension' && semType('montant') === 'measure' && rawLayer.data?.tables?.[0]?.tableType === 'fact',
+  `HTTP ${rawLayer.status} ${JSON.stringify(rawColumns.map((c) => [c.technicalName, c.semanticType]))}`.slice(0, 300));
+
+const flat = await upload('/datasources/files', 'mesures_seules.csv', fixture('mesures_seules.csv'), {}, tokenA);
+const flatId = flat.data?.datasource?.id;
+const flatSchema = flatId ? schemaOf(flatId) : 'x';
+check('EDA : dimension « tranche » produite et remplie',
+  flat.status === 201 &&
+  psql(`SELECT count(DISTINCT tranche_montant) || ',' || count(*) FILTER (WHERE tranche_montant IS NULL) FROM ${flatSchema}.mesures_seules;`) === '4,0',
+  `HTTP ${flat.status}`);
+await call('DELETE', `/datasources/${rawId}`, null, tokenA);
+await call('DELETE', `/datasources/${flatId}`, null, tokenA);
+
 // --- 7. Suppression ---------------------------------------------------------------
 const del = await call('DELETE', `/datasources/${csvId}`, null, adminToken);
 check('suppression de la source', del.status === 200, `HTTP ${del.status}`);

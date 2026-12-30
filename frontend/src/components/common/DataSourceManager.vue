@@ -230,6 +230,10 @@
             Table <code class="font-mono text-xs">{{ table.name }}</code>
             <span v-if="table.sourceName !== table.name"> (« {{ table.sourceName }} »)</span> :
             {{ table.rowCount.toLocaleString() }} ligne(s)
+            <span v-if="table.eda?.totalRowsExcluded" class="text-muted-foreground">
+              · {{ table.eda.totalRowsExcluded }} ligne(s) de total écartée(s)
+            </span>
+            <span v-if="table.eda?.duplicateRows" class="text-muted-foreground"> · {{ table.eda.duplicateRows }} doublon(s)</span>
           </p>
           <Table>
             <TableHeader>
@@ -237,6 +241,8 @@
                 <TableHead>Colonne d'origine</TableHead>
                 <TableHead>Nom SQL</TableHead>
                 <TableHead>Type</TableHead>
+                <TableHead>Rôle</TableHead>
+                <TableHead class="text-right">Vides</TableHead>
                 <TableHead>Exemple</TableHead>
               </TableRow>
             </TableHeader>
@@ -245,6 +251,16 @@
                 <TableCell>{{ column.originalName }}</TableCell>
                 <TableCell><code class="font-mono text-xs">{{ column.name }}</code></TableCell>
                 <TableCell>{{ column.type }}</TableCell>
+                <TableCell>
+                  <Badge v-if="column.role" :variant="column.derivedFrom ? 'default' : 'secondary'">
+                    {{ ROLE_LABELS[column.role] }}{{ column.derivedFrom ? ' produite' : '' }}
+                  </Badge>
+                  <span v-else>—</span>
+                  <span v-if="column.profile?.outliers" class="ml-1 text-xs text-muted-foreground">
+                    {{ column.profile.outliers }} aberrante(s)
+                  </span>
+                </TableCell>
+                <TableCell class="text-right tabular-nums">{{ column.profile ? column.profile.empty.toLocaleString() : '—' }}</TableCell>
                 <TableCell>{{ column.example ?? '—' }}</TableCell>
               </TableRow>
             </TableBody>
@@ -324,6 +340,7 @@ const delimiter = ref('auto');
 const hasHeader = ref(true);
 const uploadProgress = ref(0);
 const importReport = ref<FileImportReport | null>(null);
+const ROLE_LABELS = { dimension: 'Dimension', measure: 'Mesure', date: 'Date', identifier: 'Identifiant', attribute: 'Attribut' } as const;
 /** Étape de l'écran : liste des sources, choix du type (grille de logos), puis formulaire. */
 const stage = ref<'list' | 'pick' | 'form'>('list');
 const delimiterItems = [

@@ -31,7 +31,7 @@ const BOOLEANS: Record<string, boolean> = { true: true, false: false, vrai: true
 const THOUSANDS = /[ \u00a0\u202f]/g;
 
 /** Texte → nombre normalisé (« 1 234,5 » → « 1234.5 »), ou undefined. Les codes « 00123 » restent du texte. */
-function parseNumberText(raw: string): { value: string; integer: boolean } | undefined {
+export function parseNumberText(raw: string): { value: string; integer: boolean } | undefined {
   const s = raw.trim().replace(THOUSANDS, '');
   if (/^[-+]?0\d/.test(s)) return undefined;
   if (/^[-+]?\d+$/.test(s)) return { value: s.replace(/^\+/, ''), integer: true };
@@ -69,9 +69,17 @@ function dateToIso(d: Date): { value: string; hasTime: boolean } {
     : { value: day, hasTime };
 }
 
-/** Valeur vide (→ NULL) : null, undefined, chaîne blanche. */
+// Marqueurs de valeur manquante usuels (pandas, Excel, rapports français) ; comparés en minuscules.
+const MISSING_MARKERS = new Set(['n/a', 'na', '#n/a', 'n.a.', 'null', 'nan', 'none', 'n.d.', '-', '--', '—', '–', '?', '#div/0!', '#valeur!', '#value!', '#ref!', '#nombre!', '#num!']);
+
+/** « N/A », « - », « #N/A »… : la cellule ne contient pas de valeur. */
+export function isMissingMarker(value: unknown): boolean {
+  return typeof value === 'string' && MISSING_MARKERS.has(value.trim().toLowerCase());
+}
+
+/** Valeur vide (→ NULL) : null, undefined, chaîne blanche ou marqueur de valeur manquante. */
 export function isEmptyCell(value: unknown): boolean {
-  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
+  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '') || isMissingMarker(value);
 }
 
 /** Types qu'une valeur non vide peut prendre (du plus précis au moins précis). */
@@ -134,9 +142,10 @@ export class ColumnTypeTracker {
   }
 }
 
-function displayValue(value: unknown): string {
+/** Texte affichable : espaces de début et de fin retirés, espaces internes ramenés à un seul. */
+export function displayValue(value: unknown): string {
   if (value instanceof Date) return dateToIso(value).value;
-  return String(value).trim();
+  return String(value).trim().replace(/\s+/g, ' ');
 }
 
 /** Valeur prête à passer en paramètre PostgreSQL pour le type détecté. */

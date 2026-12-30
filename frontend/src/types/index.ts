@@ -42,7 +42,17 @@ export interface FileImportReport {
     name: string;
     sourceName: string;
     rowCount: number;
-    columns: Array<{ name: string; originalName: string; type: string; example: string | null }>;
+    columns: Array<{
+      name: string;
+      originalName: string;
+      type: string;
+      example: string | null;
+      /** Rôle mesuré par l'EDA (absent des imports antérieurs). */
+      role?: 'dimension' | 'measure' | 'date' | 'identifier' | 'attribute';
+      profile?: { empty: number; missingMarkers: number; distinct: number; distinctCapped: boolean; outliers?: number };
+      derivedFrom?: { column: string; kind: 'tranche'; edges: number[] };
+    }>;
+    eda?: { totalRowsExcluded: number; duplicateRows?: number; derivedColumns: string[] };
   }>;
   warnings: string[];
 }

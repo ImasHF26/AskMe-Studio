@@ -12,6 +12,7 @@ import { profileWithConnector } from '../connectors';
 import { LlmRegistryService, parseModelJson, type LlmCandidate } from '../llm/llm-registry.service';
 import { SemanticVectorService } from './semantic-vector.service';
 import { newId } from '../common/utils/id.utils';
+import { edaSemanticHints, type EdaSemanticHints } from '../datasources/file-import/eda';
 import type { AuthUser, UserRole } from '../auth/auth.service';
 import {
   BUSINESS_SECTOR_PROFILES,
@@ -332,7 +333,8 @@ export class SemanticModelingService {
     const semanticLanguage = this.normalizeSemanticLayerLanguage(input.semanticLanguage);
     const businessSector = this.normalizeBusinessSector(input.businessSector);
     const metadata = await this.extractSemanticMetadata(user, datasourceId, sampleSize);
-    const proposal = this.buildHeuristicSemanticProposal(datasourceId, metadata, semanticLanguage, businessSector);
+    const edaHints = await this.fileEdaHints(datasourceId);
+    const proposal = this.buildHeuristicSemanticProposal(datasourceId, metadata, semanticLanguage, businessSector, edaHints);
 
     if (input.useAI) {
       return this.enrichSemanticProposalWithAI(proposal, metadata, semanticLanguage, businessSector);
@@ -932,11 +934,21 @@ export class SemanticModelingService {
     return tables;
   }
 
+  /** Source de fichier importé : rôles des colonnes tirés du dernier rapport d'EDA (aucun pour les autres sources). */
+  private async fileEdaHints(datasourceId: string): Promise<EdaSemanticHints | undefined> {
+    if (!this.database.dbReady || !this.database.pool) return undefined;
+    const result = await this.database.pool
+      .query(`SELECT report FROM app_file_imports WHERE datasource_id = $1 AND status = 'ok' ORDER BY created_at DESC LIMIT 1`, [datasourceId])
+      .catch(() => undefined);
+    return result?.rows[0] ? edaSemanticHints(result.rows[0].report) : undefined;
+  }
+
   public buildHeuristicSemanticProposal(
     datasourceId: string,
     metadata: MetadataTable[],
     semanticLanguage: SemanticLayerLanguage = 'en',
-    businessSector: SemanticBusinessSector = 'general'
+    businessSector: SemanticBusinessSector = 'general',
+    edaHints?: EdaSemanticHints
   ): SemanticProposalResponse {
     const warnings: string[] = [];
     const rowCounts = metadata.map((table) => table.rowCount).filter((count) => count > 0).sort((a, b) => a - b);
@@ -949,8 +961,13 @@ export class SemanticModelingService {
       }
       for (const warning of table.warnings || []) warnings.push(warning);
 
+      const tableKey = this.unqualifyName(table.name).toLowerCase();
       const proposed = table.columns.map((column) => {
-        const classification = this.classifyColumn(column);
+        // Fichier importé : le rôle mesuré par l'EDA sur toutes les lignes l'emporte sur l'heuristique de nom.
+        const edaRole = edaHints?.columns.get(`${tableKey}.${column.name.toLowerCase()}`);
+        const classification = edaRole
+          ? { semanticType: edaRole as SemanticType, confidence: 0.9, warnings: [] as string[] }
+          : this.classifyColumn(column);
         warnings.push(...classification.warnings);
         const columnWarnings = [...classification.warnings];
         const proposal: SemanticColumnProposal = {
@@ -974,7 +991,9 @@ export class SemanticModelingService {
 
     const tables = metadata.map((table) => {
       const classifiedColumns = tableColumns.get(table.name) || [];
-      const classification = this.classifyTable(table, classifiedColumns, medianRows);
+      const classification = edaHints?.factTables.has(this.unqualifyName(table.name).toLowerCase())
+        ? { tableType: 'fact' as TableType, confidence: 0.88 }
+        : this.classifyTable(table, classifiedColumns, medianRows);
       const labelColumn = this.findDimensionLabelColumn(classifiedColumns);
       const joinKeyColumns = this.findJoinKeyColumns(table, classifiedColumns);
       return {

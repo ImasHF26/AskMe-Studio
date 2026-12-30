@@ -12,7 +12,8 @@ import type { AuthUser } from '../../auth/auth.service';
 import { DatasourceCryptoService } from '../../common/crypto/datasource-crypto.service';
 import { DatabaseService } from '../../common/database/database.service';
 import { newId } from '../../common/utils/id.utils';
-import { ColumnTypeTracker, convertCell, isEmptyCell, toSqlIdentifier, type ImportColumnType } from './column-types';
+import { ColumnTypeTracker, convertCell, isEmptyCell, toSqlIdentifier } from './column-types';
+import { ColumnProfiler, preferredMeasure, rowExclusion, TableAudit, trancheEdges, trancheLabel, type EdaColumn, type TableEda } from './eda';
 import { detectImportFormat, openSheets, type ImportFormat } from './file-readers';
 
 /** Types de source alimentés par import : jamais créés par `POST /datasources`. */
@@ -37,18 +38,16 @@ export interface ImportOptions {
   header?: boolean;
 }
 
-export interface ImportedColumn {
-  name: string;
-  originalName: string;
-  type: ImportColumnType;
-  example: string | null;
-}
+/** Colonne importée, avec son rôle et son profil EDA (eda.ts). */
+export type ImportedColumn = EdaColumn;
 
 export interface ImportedTable {
   name: string;
   sourceName: string;
+  /** Lignes de données chargées (totaux et lignes vides écartés). */
   rowCount: number;
   columns: ImportedColumn[];
+  eda: TableEda;
 }
 
 export interface ImportReport {
@@ -235,7 +234,7 @@ export class FileImportService {
     }
   }
 
-  /** Première lecture : tables, colonnes, types et nombre de lignes, sans rien écrire. */
+  /** Première lecture : tables, colonnes, types, nombre de lignes et EDA, sans rien écrire. */
   async analyze(path: string, format: ImportFormat, fileName: string, options: ImportOptions): Promise<ImportReport> {
     const warnings: string[] = [];
     const baseName = basename(fileName, extname(fileName));
@@ -247,9 +246,11 @@ export class FileImportService {
     for await (const sheet of opened.sheets) {
       let header: unknown[] | undefined;
       const trackers: ColumnTypeTracker[] = [];
+      const profilers: ColumnProfiler[] = [];
       let rowCount = 0;
       let width = 0;
       let ragged = 0;
+      let totals = 0;
 
       for await (const cells of sheet.rows) {
         assertRowLimits(cells, sheet.name);
@@ -257,10 +258,18 @@ export class FileImportService {
           header = cells;
           continue;
         }
+        const excluded = rowExclusion(cells);
+        if (excluded) {
+          if (excluded === 'total') totals += 1;
+          continue;
+        }
         // XLSX : les cellules vides en fin de ligne sont omises, ce n'est pas une anomalie.
         if (format === 'csv' && header && cells.length !== header.length) ragged += 1;
         width = Math.max(width, cells.length);
-        cells.forEach((value, i) => (trackers[i] ??= new ColumnTypeTracker()).observe(value));
+        cells.forEach((value, i) => {
+          (trackers[i] ??= new ColumnTypeTracker()).observe(value);
+          (profilers[i] ??= new ColumnProfiler()).observe(value);
+        });
         rowCount += 1;
         totalRows += 1;
         if (totalRows > IMPORT_LIMITS.rows) {
@@ -274,16 +283,23 @@ export class FileImportService {
       }
       width = Math.max(width, header?.length ?? 0);
       const taken = new Set<string>();
+      const samples: number[][] = [];
       const columns = Array.from({ length: width }, (_, i): ImportedColumn => {
         const fallback = `colonne_${i + 1}`;
         const originalName = header && !isEmptyCell(header[i]) ? String(convertCell(header[i], 'text')) : fallback;
-        return {
-          name: toSqlIdentifier(originalName, taken, fallback),
-          originalName,
-          type: trackers[i]?.type ?? 'text',
-          example: trackers[i]?.example ?? null
-        };
+        const name = toSqlIdentifier(originalName, taken, fallback);
+        const type = trackers[i]?.type ?? 'text';
+        const profiler = profilers[i] ?? new ColumnProfiler();
+        profiler.empty += rowCount - profiler.empty - profiler.filled; // cellules absentes en fin de ligne
+        const { role, profile, sorted } = profiler.finish(name, type);
+        samples[i] = sorted;
+        const example = trackers[i]?.example ?? null;
+        const to = profile.variants?.find((v) => example !== null && v.from.includes(example))?.to;
+        return { name, originalName, type, example: to ?? example, role, profile };
       });
+      const eda: TableEda = { totalRowsExcluded: totals, derivedColumns: [] };
+      this.addTrancheIfNoDimension(sheet.name, columns, samples, taken, eda, warnings);
+      edaWarnings(sheet.name, columns, totals, warnings);
       if (ragged) {
         warnings.push(`« ${sheet.name} » : ${ragged} ligne(s) n'ont pas le même nombre de colonnes que l'en-tête ; elles sont complétées par des vides.`);
       }
@@ -291,7 +307,8 @@ export class FileImportService {
         name: toSqlIdentifier(sheet.name, takenTables, `table_${tables.length + 1}`),
         sourceName: sheet.name,
         rowCount,
-        columns
+        columns,
+        eda
       });
     }
 
@@ -299,7 +316,43 @@ export class FileImportService {
     return { format, fileName, encoding: opened.encoding, delimiter: opened.delimiter, tables, warnings };
   }
 
-  /** Seconde lecture : crée les tables et insère les lignes converties, par lots paramétrés. */
+  /**
+   * Sans dimension, un fichier plat ne se découpe sur aucun axe : on en produit une,
+   * les quartiles d'une mesure (« tranche_montant » : 1. ≤ q1 … 4. > q3).
+   */
+  private addTrancheIfNoDimension(
+    sheetName: string,
+    columns: ImportedColumn[],
+    samples: number[][],
+    taken: Set<string>,
+    eda: TableEda,
+    warnings: string[]
+  ) {
+    if (columns.some((c) => c.role === 'dimension')) return;
+    const measure = preferredMeasure(columns);
+    const sorted = measure ? samples[columns.indexOf(measure)] : undefined;
+    const edges = sorted && trancheEdges(sorted);
+    if (!measure || !edges) {
+      warnings.push(`« ${sheetName} » : aucune dimension détectée ; les analyses par catégorie ne seront pas possibles sur cette table.`);
+      return;
+    }
+    const name = toSqlIdentifier(`tranche_${measure.name}`, taken, `tranche_${columns.length + 1}`);
+    columns.push({
+      name,
+      originalName: `Tranche de ${measure.originalName}`,
+      type: 'text',
+      example: trancheLabel(sorted[Math.floor(sorted.length / 2)], edges),
+      role: 'dimension',
+      profile: { empty: measure.profile.empty, missingMarkers: 0, distinct: edges.length + 1, distinctCapped: false },
+      derivedFrom: { column: measure.name, kind: 'tranche', edges }
+    });
+    eda.derivedColumns.push(name);
+    warnings.push(
+      `« ${sheetName} » : aucune dimension détectée ; la dimension « ${name} » a été ajoutée (quartiles de « ${measure.originalName} » : ${edges.join(' ; ')}).`
+    );
+  }
+
+  /** Seconde lecture : crée les tables et insère les lignes préparées par l'EDA, par lots paramétrés. */
   private async load(
     client: PoolClient,
     schema: string,
@@ -334,16 +387,21 @@ export class FileImportService {
         batch = [];
       };
 
+      const audit = new TableAudit(table);
       let skipHeader = options.header !== false;
       for await (const cells of sheet.rows) {
         if (skipHeader) {
           skipHeader = false;
           continue;
         }
-        batch.push(columns.map((column, i) => convertCell(cells[i], column.type)));
+        if (rowExclusion(cells)) continue; // mêmes lignes écartées qu'à l'analyse
+        const row = audit.prepare(cells);
+        audit.observe(row);
+        batch.push(row);
         if (batch.length >= batchSize) await flush();
       }
       await flush();
+      report.warnings.push(...audit.finish());
     }
   }
 
@@ -449,6 +507,24 @@ function assertRowLimits(cells: unknown[], sheetName: string) {
     if (typeof cell === 'string' && cell.length > IMPORT_LIMITS.cellChars) {
       throw new BadRequestException(`« ${sheetName} » : une cellule dépasse ${IMPORT_LIMITS.cellChars} caractères.`);
     }
+  }
+}
+
+/** Avertissements de l'analyse : totaux écartés, valeurs manquantes, libellés harmonisés. */
+function edaWarnings(sheetName: string, columns: ImportedColumn[], totals: number, warnings: string[]) {
+  if (totals) {
+    warnings.push(`« ${sheetName} » : ${totals} ligne(s) de total ou de sous-total écartée(s) : elles compteraient deux fois dans les sommes.`);
+  }
+  const markers = columns.filter((c) => c.profile.missingMarkers);
+  if (markers.length) {
+    const detail = markers.map((c) => `« ${c.originalName} » (${c.profile.missingMarkers})`).join(', ');
+    warnings.push(`« ${sheetName} » : valeurs notées « N/A », « - »… lues comme vides dans ${detail}.`);
+  }
+  for (const column of columns) {
+    if (!column.profile.variants) continue;
+    const shown = column.profile.variants.slice(0, 3).map((v) => `${v.from.map((f) => `« ${f} »`).join(', ')} → « ${v.to} »`);
+    const more = column.profile.variants.length > 3 ? ` et ${column.profile.variants.length - 3} autre(s)` : '';
+    warnings.push(`« ${sheetName} » : libellés harmonisés dans « ${column.originalName} » : ${shown.join(' ; ')}${more}.`);
   }
 }
 

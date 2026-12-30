@@ -1,0 +1,40 @@
+Région;Produit;Agence;Montant;Quantité;Date
+Casablanca;Stylo;1;100,00;1;01/03/2025
+Rabat;Cahier;2;137,10;2;02/03/2025
+Marrakech;Classeur;3;174,20;3;03/03/2025
+Fès;Stylo;4;121,30;4;04/03/2025
+Casablanca;Cahier;1;158,40;5;05/03/2025
+casablanca;Classeur;2;105,50;1;06/03/2025
+Marrakech;Stylo;3;142,60;2;07/03/2025
+Fès;Cahier   à  spirale;4;179,70;3;08/03/2025
+Casablanca;Classeur;1;126,80;4;09/03/2025
+Marrakech;Classeur;3;174,20;3;03/03/2025
+  CASABLANCA ;Stylo;2;163,90;5;10/03/2025
+Marrakech;Cahier;3;110,00;1;11/03/2025
+Fès;Classeur;4;147,10;-;12/03/2025
+Casablanca;Stylo;1;184,20;3;13/03/2025
+Fes;Cahier;2;131,30;4;14/03/2025
+Marrakech;Classeur;3;168,40;5;15/03/2025
+Fès;Stylo;4;115,50;1;16/03/2025
+Casablanca;Cahier;1;152,60;2;17/03/2025
+Rabat;Classeur;2;189,70;3;18/03/2025
+Marrakech;Stylo;3;136,80;4;19/03/2025
+Fès;Cahier;4;173,90;5;20/03/2025
+Casablanca;Classeur;1;N/A;1;21/03/2025
+Rabat;Stylo;2;157,10;2;22/03/2025
+Marrakech;Cahier;3;104,20;3;23/03/2025
+Fès;Classeur;4;141,30;4;24/03/2025
+Casablanca;Stylo;1;178,40;5;25/03/2025
+Rabat;Cahier;2;125,50;1;26/03/2025
+Marrakech;Classeur;3;162,60;2;27/03/2025
+Fès;Stylo;4;109,70;3;28/03/2025
+Casablanca;Cahier;1;146,80;4;01/03/2025
+Rabat;Classeur;2;183,90;5;02/03/2025
+Marrakech;Stylo;3;99 999,00;1;03/03/2025
+Fès;Cahier;4;167,10;2;04/03/2025
+Casablanca;Classeur;1;114,20;3;05/03/2025
+Rabat;Stylo;2;151,30;4;06/03/2025
+Marrakech;Cahier;3;188,40;5;07/03/2025
+Fès;Classeur;4;135,50;1;08/03/2025
+Sous-total Casablanca;;;1 234,00;20;
+TOTAL;;;5 000,00;99;

@@ -3,6 +3,7 @@ import { SemanticVectorService } from '../src/semantic-layer/semantic-vector.ser
 import { LlmRegistryService } from '../src/llm/llm-registry.service';
 import type { DatabaseService } from '../src/common/database/database.service';
 import type { MetadataTable, SemanticBusinessSector } from '../src/semantic-layer/semantic.types';
+import { edaSemanticHints } from '../src/datasources/file-import/eda';
 
 const database = { dbReady: false, pool: null, semanticVectorReady: false } as unknown as DatabaseService;
 const modeling = new SemanticModelingService(database, {} as never, new SemanticVectorService(database));
@@ -36,6 +37,19 @@ describe('Couche sémantique proposée, tout domaine', () => {
     const found = types(table('patients', { code_postal: 'integer', birth_year: 'integer', telephone: 'varchar', numero_chambre: 'integer' }));
     expect(Object.values(found)).not.toContain('measure');
     expect(found.birth_year).toBe('date');
+  });
+
+  it('fichier importé : les rôles de l’EDA priment sur les heuristiques de nom', () => {
+    const meta = { ...table('ventes_brutes', { agence: 'bigint', montant: 'numeric', region: 'text', tranche_montant: 'text' }), inferredTableRole: 'unknown' } as MetadataTable;
+    const roles = { agence: 'dimension', montant: 'measure', region: 'dimension', tranche_montant: 'dimension' } as const;
+    const hints = edaSemanticHints({
+      tables: [{ name: 'ventes_brutes', columns: Object.entries(roles).map(([name, role]) => ({ name, role })) }]
+    });
+    const proposal = modeling.buildHeuristicSemanticProposal('d', [meta], 'fr', 'general', hints);
+    expect(Object.fromEntries(proposal.columns.map((c) => [c.technicalName, c.semanticType]))).toEqual(roles);
+    expect(proposal.tables[0].tableType).toBe('fact');
+    // Sans indication : l'heuristique prend « agence » pour une mesure.
+    expect(types(meta).agence).toBe('measure');
   });
 
   it('hors commerce, un total ne s’appelle pas « Chiffre d’affaires »', () => {

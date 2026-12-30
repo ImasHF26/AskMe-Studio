@@ -43,7 +43,8 @@ describe('Import de fichiers — noms et types (§9.5, §9.6)', () => {
     expect(typesOf(['01000', '00123', '10000'])).toBe('text'); // codes : zéros conservés
     expect(typesOf(['0', '1', '1'])).toBe('bigint'); // 0/1 n'est pas un booléen
     expect(typesOf(['31/02/2025'])).toBe('text'); // date impossible
-    expect(typesOf(['12', 'n/a'])).toBe('text');
+    expect(typesOf(['12', 'n/a'])).toBe('bigint'); // n/a : valeur manquante, pas du texte
+    expect(typesOf(['12', 'Nord'])).toBe('text');
     expect(typesOf(['', null, undefined])).toBe('text');
     expect(typesOf([3, 4.5])).toBe('numeric');
     expect(typesOf([new Date(Date.UTC(2025, 0, 1)), new Date(Date.UTC(2025, 0, 1, 9, 30))])).toBe('timestamp');
