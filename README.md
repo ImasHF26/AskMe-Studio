@@ -29,7 +29,7 @@ Le travail a été mené en huit sprints suivis dans Jira : 58 tickets terminés
 | Utilisateurs et rôles | Page Administration → Utilisateurs ; un compte Admin est créé au lancement de Docker |
 | Text-to-SQL fiabilisé | Boucle de correction, planificateur adapté aux schémas en étoile, origine et confiance affichées |
 | Prévision | Régression linéaire, R² et CAGR calculés par AskMe (pas par le LLM) |
-| Historique | Conversations enregistrées par utilisateur ; « continuer la dernière conversation » ; historique détaillé de chaque question dans MongoDB (V3) |
+| Historique | Conversations enregistrées par utilisateur ; historique détaillé de chaque question dans MongoDB (V3) |
 | Registre IA | Fournisseurs et modèles gérés en base et dans l'interface Admin ; liste déroulante dynamique ; bascule automatique sur quota (429) |
 | Ollama dans Docker | `sqlcoder:7b` et `bge-m3` téléchargés au lancement |
 | Recherche hybride | Embeddings bge-m3 (1 024 dimensions, PgVector) + score lexical |
@@ -40,6 +40,9 @@ Le travail a été mené en huit sprints suivis dans Jira : 58 tickets terminés
 | **V3** : cache sémantique | Une question très proche d'une question déjà posée reprend son SQL approuvé sans appeler le modèle ; mêmes années et valeurs filtrées exigées, SQL revalidé |
 | **V3** : tout domaine métier | Les réponses suivent les mesures et dimensions demandées, sans vocabulaire de vente imposé ; le graphique est choisi d'après le résultat |
 | **V3** : tableaux de bord | Un graphique du chat peut être épinglé ou ajouté à un tableau de bord, et agrandi |
+| **V3** : accueil guidé par la source | Suggestions de questions tirées de la couche sémantique de la source active (KPI, dimensions, dates, prévision) ; carte de la source ; rangée « Reprendre » avec les dernières conversations et les graphiques épinglés |
+| **V3** : relations lisibles | Onglet Relations de la couche sémantique : schéma en étoile filtrable par table, bouton « Agrandir » (plein écran, zoom, mini-carte), tableau avec cardinalité en clair, jointure et confiance |
+| **V3** : page de connexion animée | Carte d'exemple qui rejoue le parcours (question, SQL, graphique), halos et liseré lumineux ; tout reste fixe si l'utilisateur réduit les animations |
 
 Le plan de la V3 et ses mesures sont dans [`docs/planV3.md`](docs/planV3.md).
 
@@ -120,7 +123,8 @@ flowchart LR
 - Narrative BI summaries (sensitive columns masked) and statistical forecasting (linear regression, R², CAGR)
 - Hybrid semantic search: dense embeddings (model chosen in the AI registry) + lexical vectors in PgVector, MMR re-ranking
 - AI registry: providers/models stored in DB with encrypted API keys, dynamic model dropdown, automatic fallback on HTTP 429
-- Per-user conversation history (resume the last conversation or start a new one)
+- Per-user conversation history; the empty workspace offers questions built from the active source's semantic layer, a summary card of the source, and a "Reprendre" row (recent conversations, pinned charts)
+- Semantic layer relationships shown as a filterable star diagram that opens full screen, next to an accessible table
 - Semantic query cache: a question very close to one already asked (same user and source, same numbers and filtered values) reuses its approved SQL, which is validated again
 - AI monitoring for question counts, execution reliability, LLM provider/model usage, token totals, estimated cost, and trace history
 
@@ -277,7 +281,7 @@ Last verified results (21/12/2026):
 | Check | Result |
 |---|---|
 | Type checking (gateway, frontend) | 0 errors |
-| Unit tests | gateway 278/278, frontend 24/24 |
+| Unit tests | gateway 278/278, frontend 36/36 (30/12/2026) |
 | Semantic evaluations / query contracts | 51/51 (without a real LLM) / 15/15 |
 | API end-to-end | connectors 195/195 on seven engines, files 33/33, pipeline 11/11 |
 | Browser flows | sign-in 10/10, sources 19/19, datasets 11/11, chat 25/25, semantic layer 9/9, dashboards 37/37, administration 9/9, API not ready 7/7 |
