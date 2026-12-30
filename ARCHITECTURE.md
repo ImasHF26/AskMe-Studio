@@ -194,6 +194,22 @@ aussi en direct pendant la réponse.
 
 Un graphique du chat peut être **agrandi**, **épinglé** ou **ajouté à un tableau de bord** (`PinChartActions.vue`, `lib/pinned-chart.ts`).
 
+**Accueil de l'espace de travail** (`WelcomeHome.vue`, `lib/welcome.ts`) : quand aucune conversation n'est ouverte, le chat
+lit la couche sémantique de la source active (`GET semantic/:id`). Il en tire :
+
+- des **suggestions de questions** construites à partir des KPI, des dimensions et des dates : évolution mensuelle, top 5, répartition, prévision si une date existe. Sans couche, ou en cas d'erreur, ce sont les suggestions générales qui s'affichent ;
+- une **carte de la source** : moteur, nombre de tables, de KPI, de synonymes et de relations, avec un lien vers la couche ;
+- une rangée **« Reprendre »** : les trois dernières conversations et les derniers graphiques épinglés de la source.
+
+**Relations de la couche sémantique** (`SemanticRelationships.vue`, `lib/relations.ts`) : un seul composant sert à la
+proposition de l'IA et à la couche enregistrée. La table la plus reliée est placée au centre d'un schéma en étoile (Vue Flow),
+et chaque lien part du côté qui fait face à l'autre table. Un filtre par table met ses liens en avant, et le bouton **Agrandir**
+ouvre le schéma en plein écran, avec zoom et mini-carte. Un tableau donne la même information (colonnes, cardinalité en clair,
+jointure, confiance) pour le clavier et les lecteurs d'écran.
+
+**Connexion** (`AuthLayout.vue`) : une carte d'exemple rejoue le parcours (question, SQL, graphique), sur un fond de halos et
+de graphiques en filigrane. Tout reste fixe si l'utilisateur a demandé au système de réduire les animations (`prefers-reduced-motion`).
+
 ---
 
 ## 5. API Gateway (NestJS)
@@ -580,7 +596,7 @@ une fois si vide). Détails : `docs/security-architecture.md`.
 
 | Niveau | Contenu | Commande |
 |---|---|---|
-| Unitaires (Jest) | Gateway : 32 suites, 278/278 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers, registre IA…). Frontend : 24/24 | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
+| Unitaires (Jest) | Gateway : 32 suites, 278/278 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers, registre IA…). Frontend : 36/36, dont les suggestions de l'accueil et le schéma des relations | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
 | Évaluations Text-to-SQL | 51/51 cas sémantiques (sans LLM réel), 15/15 cas de contrat ; rappel et précision des tables par question | `pnpm --filter @askme/api-gateway run test:evals`, `pnpm test:contracts` |
 | Bout en bout | `scripts/e2e/` : connecteurs 195/195 sur sept moteurs, fichiers 33/33, pipeline 11/11. Aussi : sécurité, utilisateurs, dashboards, conversations, modèles IA | voir `scripts/e2e/README.md` |
 | Navigateur | `scripts/e2e/ui/` : connexion 10/10, sources 19/19, explorateur 11/11, chat 25/25, couche sémantique 9/9, dashboards 37/37, administration 9/9, API pas prête 7/7 | voir `scripts/e2e/README.md` |

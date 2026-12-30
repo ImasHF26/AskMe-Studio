@@ -63,6 +63,25 @@
         <div class="form-glow form-glow-a" />
         <div class="form-glow form-glow-b" />
         <div class="form-grid absolute inset-0" />
+        <!-- Graphiques en filigrane, un par coin pour ne jamais passer sous le formulaire. -->
+        <svg class="ghost ghost-line" viewBox="0 0 220 120" fill="none">
+          <path d="M4 112H216M4 112V6" class="ghost-axis" />
+          <path pathLength="1" class="ghost-draw" d="M10 96 L42 78 L72 86 L104 52 L136 60 L168 30 L210 18" />
+          <path d="M10 96 L42 78 L72 86 L104 52 L136 60 L168 30 L210 18 L210 112 L10 112 Z" class="ghost-area" />
+        </svg>
+        <svg class="ghost ghost-donut" viewBox="0 0 120 120" fill="none">
+          <circle cx="60" cy="60" r="44" class="ghost-ring" stroke-dasharray="150 277" />
+          <circle cx="60" cy="60" r="44" class="ghost-ring ghost-ring-soft" stroke-dasharray="80 277" stroke-dashoffset="-158" />
+          <circle cx="60" cy="60" r="44" class="ghost-ring ghost-ring-faint" stroke-dasharray="30 277" stroke-dashoffset="-245" />
+        </svg>
+        <svg class="ghost ghost-bars" viewBox="0 0 200 120" fill="none">
+          <path d="M4 114H196" class="ghost-axis" />
+          <rect v-for="(h, i) in [46, 72, 58, 96, 80, 104]" :key="i" :x="12 + i * 31" :y="112 - h" width="20" :height="h" rx="3" class="ghost-bar" :style="{ '--i': i }" />
+        </svg>
+        <svg class="ghost ghost-scatter" viewBox="0 0 180 120" fill="none">
+          <path d="M4 114H176M4 114V6" class="ghost-axis" />
+          <circle v-for="([x, y], i) in [[20, 92], [38, 80], [52, 88], [66, 64], [84, 70], [98, 50], [116, 56], [132, 34], [150, 40], [166, 22]]" :key="i" :cx="x" :cy="y" r="4" class="ghost-dot" />
+        </svg>
       </div>
       <div class="reveal beam w-full max-w-md rounded-2xl p-px" style="--d: 120ms">
         <div class="space-y-6 rounded-[calc(1rem-1px)] bg-card p-8 shadow-xl shadow-black/5">
@@ -219,6 +238,49 @@ onBeforeUnmount(() => clearTimeout(timer));
   mask-image: radial-gradient(ellipse at center, black 20%, transparent 70%);
 }
 
+.ghost {
+  position: absolute;
+  color: var(--primary);
+  opacity: 0.22;
+  animation: float 9s ease-in-out infinite alternate;
+}
+.ghost-line { top: 7%; left: 6%; width: 15rem; }
+.ghost-donut { top: 9%; right: 8%; width: 8rem; animation-delay: -3s; }
+.ghost-bars { bottom: 8%; right: 7%; width: 13rem; animation-delay: -5s; }
+.ghost-scatter { bottom: 10%; left: 7%; width: 12rem; animation-delay: -7s; }
+.ghost-axis { stroke: currentColor; stroke-width: 1.5; opacity: 0.5; }
+.ghost-draw {
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 2.4s 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.ghost-area { fill: currentColor; opacity: 0.15; }
+.ghost-ring { stroke: currentColor; stroke-width: 14; transform: rotate(-90deg); transform-origin: center; }
+.ghost-ring-soft { opacity: 0.55; }
+.ghost-ring-faint { opacity: 0.3; }
+.ghost-bar {
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(0.3s + var(--i) * 90ms);
+}
+.ghost-dot { fill: currentColor; }
+@keyframes float {
+  from { transform: translateY(0); }
+  to { transform: translateY(-10px); }
+}
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes grow {
+  from { transform: scaleY(0); }
+}
+
 /* Liseré lumineux qui fait le tour de la carte du formulaire. */
 @property --beam-angle {
   syntax: '<angle>';
@@ -237,7 +299,8 @@ onBeforeUnmount(() => clearTimeout(timer));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora, .reveal, .shimmer, .caret, .form-glow, .beam { animation: none; }
+  .aurora, .reveal, .shimmer, .caret, .form-glow, .beam, .ghost, .ghost-bar { animation: none; }
+  .ghost-draw { animation: none; stroke-dashoffset: 0; }
   .sql, .bar { transition: none; }
 }
 </style>
