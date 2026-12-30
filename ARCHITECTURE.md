@@ -458,6 +458,10 @@ et `narrate` ; les autres sont des règles.
   vectoriels différents. Si le modèle change ou était absent à l'indexation, les vecteurs sont recalculés à partir du
   texte déjà indexé ; la question attend au plus `SEMANTIC_DENSE_WAIT_MS`, sinon réponse lexicale.
 - Vecteurs non finis (NaN) refusés avant l'indexation.
+- Synonymes proposés à la génération : rapprochés sur des **mots entiers** du nom de colonne (pluriel accepté) ; « agence »
+  ne reçoit plus « âge », ni « capacity » les synonymes de « city ».
+- Un indicateur remonté par la recherche n'est repris que s'il agrège comme la question le demande : « nombre de… » reste un
+  `COUNT`, « … moyenne » un `AVG`. Le résultat porte le nom de la colonne agrégée (`total_montant`), pas un nom de vente.
 
 ---
 
@@ -512,6 +516,13 @@ Une construction que le traducteur ne sait pas rendre est refusée.
   CockroachDB a été vérifié de bout en bout ; Redshift et YugabyteDB sont signalés comme non vérifiés dans le catalogue.
 - **CSV / XLSX** : chaque fichier devient des tables PostgreSQL dans la base `askme_files` (`FILES_DB_NAME`), avec un schéma et un
   compte lecteur par source. Limites : `FILE_UPLOAD_MAX_MB` (50 Mo par défaut), 1 000 000 lignes, 200 colonnes, 20 feuilles.
+  Avant le chargement, une **analyse exploratoire** (`file-import/eda.ts`) lit le fichier deux fois : la première écarte les lignes
+  de total et de sous-total, lit « N/A », « - », « #N/A »… comme des vides, ramène les variantes d'un libellé (casse, accents,
+  espaces) à la plus fréquente et calcule les bornes des valeurs aberrantes (IQR de Tukey) ; la seconde charge les lignes et compte
+  doublons et valeurs aberrantes, signalés sans être supprimés. Chaque colonne reçoit un rôle d'après ses valeurs (dimension, mesure,
+  date, identifiant, attribut) : un code de 1 à 4 est une dimension, pas une somme. Sans aucune dimension, la colonne
+  `tranche_<mesure>` (quartiles) est produite. Le rapport d'import garde ces rôles ; la couche sémantique d'une source de fichier
+  les reprend avant ses heuristiques de nom.
 - **MongoDB** : profilage seulement, pas d'interrogation depuis le chat.
 - **Profilage** : fait par le connecteur dans la gateway, sauf PostgreSQL et MongoDB, confiés à `metadata-service`.
 
@@ -596,9 +607,9 @@ une fois si vide). Détails : `docs/security-architecture.md`.
 
 | Niveau | Contenu | Commande |
 |---|---|---|
-| Unitaires (Jest) | Gateway : 32 suites, 278/278 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers, registre IA…). Frontend : 36/36, dont les suggestions de l'accueil et le schéma des relations | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
+| Unitaires (Jest) | Gateway : 34 suites, 296/296 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers et EDA, nom des mesures, registre IA…). Frontend : 36/36, dont les suggestions de l'accueil et le schéma des relations | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
 | Évaluations Text-to-SQL | 51/51 cas sémantiques (sans LLM réel), 15/15 cas de contrat ; rappel et précision des tables par question | `pnpm --filter @askme/api-gateway run test:evals`, `pnpm test:contracts` |
-| Bout en bout | `scripts/e2e/` : connecteurs 195/195 sur sept moteurs, fichiers 33/33, pipeline 11/11. Aussi : sécurité, utilisateurs, dashboards, conversations, modèles IA | voir `scripts/e2e/README.md` |
+| Bout en bout | `scripts/e2e/` : connecteurs 195/195 sur sept moteurs, fichiers 42/42 (dont l'EDA), pipeline 11/11. Aussi : sécurité, utilisateurs, dashboards, conversations, modèles IA | voir `scripts/e2e/README.md` |
 | Navigateur | `scripts/e2e/ui/` : connexion 10/10, sources 19/19, explorateur 11/11, chat 25/25, couche sémantique 9/9, dashboards 37/37, administration 9/9, API pas prête 7/7 | voir `scripts/e2e/README.md` |
 | Accessibilité | axe-core, clavier et mobile : 20/20 en clair, 20/20 en sombre | `scripts/e2e/ui/a11y.ui.mjs` |
 | Typage et build | `tsc`, `vue-tsc`, `vite build` | `pnpm typecheck`, `pnpm build` |
