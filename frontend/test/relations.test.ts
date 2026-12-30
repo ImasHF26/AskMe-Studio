@@ -53,3 +53,19 @@ test('filtrer par table garde les relations où elle apparaît, de chaque côté
 test('aucune relation : schéma vide', () => {
   assert.deepEqual(relationGraph(tables, []), { nodes: [], edges: [] });
 });
+
+test('chaque lien part du côté qui fait face à l’autre table', () => {
+  const g = relationGraph(tables, [rel('fact_sales', 'dim_product'), rel('fact_sales', 'dim_region'), rel('dim_unused', 'fact_sales')]);
+  const pos = Object.fromEntries(g.nodes.map((n) => [n.id, n.position]));
+  assert.deepEqual(pos.fact_sales, { x: 0, y: 0 });
+  for (const e of g.edges) {
+    const dx = pos[e.target].x - pos[e.source].x;
+    const dy = pos[e.target].y - pos[e.source].y;
+    const [s, t] = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? ['right', 'left'] : ['left', 'right']) : dy > 0 ? ['bottom', 'top'] : ['top', 'bottom'];
+    assert.equal(e.sourceHandle, `s-${s}`, e.id);
+    assert.equal(e.targetHandle, `t-${t}`, e.id);
+  }
+  // Le produit, placé au-dessus du centre, est rejoint par le haut du fait.
+  assert.equal(g.edges[0].sourceHandle, 's-top');
+  assert.equal(g.edges[0].targetHandle, 't-bottom');
+});

@@ -19,6 +19,10 @@ const RADIUS = 260;
  * shortcut: un flocon profond (dimensions de dimensions) reste lisible mais pas optimal ; passer à un vrai algorithme
  * de placement (dagre, elk) si des sources à plusieurs niveaux apparaissent.
  */
+export type Side = 'top' | 'right' | 'bottom' | 'left';
+const facing = (dx: number, dy: number): [Side, Side] =>
+  Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? ['right', 'left'] : ['left', 'right']) : dy > 0 ? ['bottom', 'top'] : ['top', 'bottom'];
+
 export function relationGraph(tables: Array<{ technicalName: string; businessName: string }>, relationships: SemanticRelationship[]) {
   const degree = new Map<string, number>();
   for (const r of relationships) {
@@ -31,11 +35,20 @@ export function relationGraph(tables: Array<{ technicalName: string; businessNam
     const position = i === 0 ? { x: 0, y: 0 } : { x: Math.round(RADIUS * Math.cos(angle)), y: Math.round(RADIUS * Math.sin(angle)) };
     return { id, label: label(id), position };
   });
-  const edges = relationships.map((r, i) => ({
-    id: `r${i}`,
-    source: r.fromTableTechnicalName,
-    target: r.toTableTechnicalName,
-    label: cardinalityLabel(r.cardinality)
-  }));
+  const pos = new Map(nodes.map((n) => [n.id, n.position]));
+  const edges = relationships.map((r, i) => {
+    const a = pos.get(r.fromTableTechnicalName)!;
+    const b = pos.get(r.toTableTechnicalName)!;
+    const [from, to] = facing(b.x - a.x, b.y - a.y);
+    return {
+      id: `r${i}`,
+      source: r.fromTableTechnicalName,
+      target: r.toTableTechnicalName,
+      // Côtés qui se font face : sans cela, un lien vers une table placée au-dessus fait une boucle.
+      sourceHandle: `s-${from}`,
+      targetHandle: `t-${to}`,
+      label: cardinalityLabel(r.cardinality)
+    };
+  });
   return { nodes, edges };
 }
