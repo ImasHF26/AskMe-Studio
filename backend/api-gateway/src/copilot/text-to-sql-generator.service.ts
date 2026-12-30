@@ -2114,20 +2114,36 @@ export class TextToSqlGeneratorService {
       (col) => col.semanticType === 'identifier' && this.isLikelyKeyColumn(col.technicalName)
     ) || metricTable.columns.find((col) => col.semanticType === 'identifier');
 
-    const metricFormula = matchedKpi
-      ? matchedKpi.sqlFormula
-      : wantsCount
-        ? (factIdColumn ? `COUNT(${this.quoteSqlIdentifier(factIdColumn.technicalName)})` : 'COUNT(*)')
-        : measureColumn
-          ? `SUM(${this.quoteSqlIdentifier(measureColumn.technicalName)})`
-          : 'COUNT(*)';
+    // « quantité moyenne » : une moyenne, même si un indicateur de somme porte sur la même colonne.
+    const wantsAverage = !wantsCount && this.asksForAverage(normalized);
+    // Un indicateur n'est repris que s'il agrège comme la question le demande (« nombre de… » : un comptage).
+    const formulaKpi = matchedKpi && (!wantsCount || /^\s*COUNT\s*\(/i.test(matchedKpi.sqlFormula)) ? matchedKpi : undefined;
+    const kpiSumArgument = formulaKpi?.sqlFormula.trim().match(/^SUM\((.+)\)$/i)?.[1];
+    const averageArgument = wantsAverage
+      ? measureColumn
+        ? this.quoteSqlIdentifier(measureColumn.technicalName)
+        : kpiSumArgument
+      : undefined;
+    const appliedKpi = averageArgument ? undefined : formulaKpi;
+    const measureLabel = measureColumn ? measureColumn.businessName || this.toBusinessName(measureColumn.technicalName) : undefined;
+    const metricFormula = averageArgument
+      ? `AVG(${averageArgument})`
+      : formulaKpi
+        ? formulaKpi.sqlFormula
+        : wantsCount
+          ? (factIdColumn ? `COUNT(${this.quoteSqlIdentifier(factIdColumn.technicalName)})` : 'COUNT(*)')
+          : measureColumn
+            ? `SUM(${this.quoteSqlIdentifier(measureColumn.technicalName)})`
+            : 'COUNT(*)';
     const metricAlias = this.toSqlAlias(
-      matchedKpi?.name ||
-      (wantsCount
-        ? 'Nombre de ventes'
-        : measureColumn
-          ? `Total ${measureColumn.businessName || this.toBusinessName(measureColumn.technicalName)}`
-          : 'Record Count')
+      averageArgument
+        ? `Moyenne ${measureLabel || this.toBusinessName(kpiSumArgument!.replace(/"/g, ''))}`
+        : formulaKpi?.name ||
+          (wantsCount
+            ? `Nombre ${metricTable.businessName || this.toBusinessName(this.unqualifyName(metricTable.technicalName))}`
+            : measureLabel
+              ? `Total ${measureLabel}`
+              : 'Record Count')
     );
 
     const forecastRequested = this.statisticalForecast.isForecastQuestion(question);
@@ -2257,9 +2273,9 @@ export class TextToSqlGeneratorService {
 
     const reasoningParts = [
       `Utilisation de la table de la couche sémantique "${metricTable.businessName}" (${metricTable.technicalName}).`,
-      matchedKpi
-        ? `KPI correspondant : "${matchedKpi.name}".`
-        : measureColumn
+      appliedKpi
+        ? `KPI correspondant : "${appliedKpi.name}".`
+        : measureColumn && !wantsCount
           ? `Mesure correspondante : "${measureColumn.businessName}" (${measureColumn.technicalName}).`
           : 'Aucune mesure explicite trouvée ; utilisation du nombre de lignes.',
       missingTimeAxis
@@ -2288,7 +2304,7 @@ export class TextToSqlGeneratorService {
       table: metricTable,
       metricAlias,
       metricFormula,
-      matchedKpi,
+      matchedKpi: appliedKpi,
       measureColumn,
       dimensionTable,
       dimensionColumn: joinedDimension?.labelColumn || dimensionColumn,
@@ -2530,12 +2546,7 @@ export class TextToSqlGeneratorService {
       metric = 'montant_total';
     }
 
-    if (
-      !wantsCount && (
-        this.hasAny(normalized, ['moyenne', 'average', 'en moyenne']) ||
-        (this.hasAny(normalized, ['moyen']) && !this.hasAny(normalized, ['moyen de paiement', 'moyens de paiement']))
-      )
-    ) {
+    if (!wantsCount && this.asksForAverage(normalized)) {
       aggregation = 'avg';
     }
 
@@ -3176,6 +3187,14 @@ export class TextToSqlGeneratorService {
       promotion: ['dim promotion', 'dim_promotion', 'promotion', 'promo']
     };
     return (dictionary[entity] || [entity]).map((value) => this.normalizeSearchText(value));
+  }
+
+  /** « moyenne », « en moyenne », « average », « moyen » (sauf « moyen de paiement »). */
+  private asksForAverage(normalized: string): boolean {
+    return (
+      this.hasAny(normalized, ['moyenne', 'average', 'en moyenne']) ||
+      (this.hasAny(normalized, ['moyen']) && !this.hasAny(normalized, ['moyen de paiement', 'moyens de paiement']))
+    );
   }
 
   /**
