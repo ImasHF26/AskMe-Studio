@@ -45,7 +45,7 @@ describe('Import de fichiers — EDA (nettoyage)', () => {
 
 describe('Import de fichiers — EDA sur un fichier brut', () => {
   it('écarte les totaux, garde les types malgré N/A et « - », harmonise les libellés', async () => {
-    const report = await analyzeFixture('ventes_brutes.csv');
+    const report = await analyzeFixture('fichier_brut.csv');
     const [table] = report.tables;
     expect(table.rowCount).toBe(37);
     expect(table.eda.totalRowsExcluded).toBe(2);
@@ -91,7 +91,7 @@ describe('Import de fichiers — EDA sur un fichier brut', () => {
 
 describe('Import de fichiers — EDA au chargement', () => {
   it('compte les valeurs aberrantes, les doublons et calcule la tranche', async () => {
-    const report = await analyzeFixture('ventes_brutes.csv');
+    const report = await analyzeFixture('fichier_brut.csv');
     const [table] = report.tables;
     const audit = new TableAudit(table);
     const montant = table.columns.findIndex((c) => c.name === 'montant');
@@ -109,7 +109,7 @@ describe('Import de fichiers — EDA au chargement', () => {
   });
 
   it('remplace une variante par le libellé retenu', async () => {
-    const report = await analyzeFixture('ventes_brutes.csv');
+    const report = await analyzeFixture('fichier_brut.csv');
     const audit = new TableAudit(report.tables[0]);
     const row = audit.prepare(['  CASABLANCA ', 'Stylo', '1', '120', '2', '01/03/2025']);
     expect(row[0]).toBe('Casablanca');

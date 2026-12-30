@@ -124,7 +124,7 @@
     "question": "Quels sont les produits les plus vendus ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_produit", "nom_produit", "SUM", "quantite", "sk_produit", "GROUP BY", "ORDER BY", "DESC", "LIMIT 10"],
     "expectedSqlExcludes": ["cout_achat_total", "marge_brute", "montant_total"],
-    "expectedMetricAlias": "quantite_vendue",
+    "expectedMetricAlias": "total_quantite",
     "expectedMetricColumn": "quantite",
     "expectedDimensionColumn": "nom_produit"
   },
@@ -133,7 +133,7 @@
     "businessIntentOnly": true,
     "question": "Quels clients génèrent le plus de chiffre d'affaires ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_client", "nom_client", "prenom_client", "SUM", "montant_total", "sk_client", "GROUP BY", "ORDER BY", "DESC", "LIMIT 10"],
-    "expectedMetricAlias": "chiffre_affaires",
+    "expectedMetricAlias": "chiffre_d_affaires",
     "expectedMetricColumn": "montant_total",
     "expectedDimensionColumn": "nom_client"
   },
@@ -142,7 +142,7 @@
     "businessIntentOnly": true,
     "question": "Quel est le client ayant le plus grand chiffre d’affaires ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_client", "nom_client", "prenom_client", "SUM", "montant_total", "sk_client", "GROUP BY", "ORDER BY", "DESC", "LIMIT 1"],
-    "expectedMetricAlias": "chiffre_affaires",
+    "expectedMetricAlias": "chiffre_d_affaires",
     "expectedMetricColumn": "montant_total",
     "expectedDimensionColumn": "nom_client"
   },
@@ -158,7 +158,7 @@
     "businessIntentOnly": true,
     "question": "Quelles régions vendent le moins ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_geographie", "region", "SUM", "quantite", "sk_geographie", "GROUP BY", "ORDER BY", "ASC", "LIMIT 10"],
-    "expectedMetricAlias": "quantite_vendue",
+    "expectedMetricAlias": "total_quantite",
     "expectedMetricColumn": "quantite",
     "expectedDimensionColumn": "region"
   },
@@ -433,7 +433,7 @@
     "question": "Quel est le chiffre d'affaires par magasin ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_magasin", "nom_magasin", "SUM", "montant_total", "sk_magasin", "GROUP BY", "ORDER BY", "DESC", "LIMIT 20"],
     "expectedSqlExcludes": ["quantite", "marge_brute"],
-    "expectedMetricAlias": "chiffre_affaires",
+    "expectedMetricAlias": "chiffre_d_affaires",
     "expectedMetricColumn": "montant_total",
     "expectedDimensionColumn": "nom_magasin"
   },
@@ -442,7 +442,7 @@
     "businessIntentOnly": true,
     "question": "Quel employé génère le plus de chiffre d'affaires ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_employe", "nom_employe", "SUM", "montant_total", "sk_employe", "GROUP BY", "ORDER BY", "DESC", "LIMIT 1"],
-    "expectedMetricAlias": "chiffre_affaires",
+    "expectedMetricAlias": "chiffre_d_affaires",
     "expectedMetricColumn": "montant_total",
     "expectedDimensionColumn": "nom_employe"
   },
@@ -452,7 +452,7 @@
     "question": "Quelle est la marge brute par catégorie de produit ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_produit", "categorie", "SUM", "marge_brute", "sk_produit", "GROUP BY", "ORDER BY", "DESC", "LIMIT 10"],
     "expectedSqlExcludes": ["quantite", "montant_remise"],
-    "expectedMetricAlias": "marge_totale",
+    "expectedMetricAlias": "total_marge_brute",
     "expectedMetricColumn": "marge_brute",
     "expectedDimensionColumn": "categorie"
   },
@@ -461,7 +461,7 @@
     "businessIntentOnly": true,
     "question": "Quelle est la répartition des ventes par moyen de paiement ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_moyen_paiement", "moyen_paiement", "SUM", "montant_total", "sk_moyen_paiement", "GROUP BY", "ORDER BY", "DESC", "LIMIT 20"],
-    "expectedMetricAlias": "chiffre_affaires",
+    "expectedMetricAlias": "chiffre_d_affaires",
     "expectedMetricColumn": "montant_total",
     "expectedDimensionColumn": "moyen_paiement"
   },
@@ -470,7 +470,7 @@
     "businessIntentOnly": true,
     "question": "Quelle est l'évolution du chiffre d'affaires par mois ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_temps", "nom_mois", "annee", "SUM", "montant_total", "sk_temps", "GROUP BY", "ORDER BY", "LIMIT 24"],
-    "expectedMetricAlias": "chiffre_affaires",
+    "expectedMetricAlias": "chiffre_d_affaires",
     "expectedMetricColumn": "montant_total",
     "expectedDimensionColumn": "nom_mois"
   },
@@ -480,7 +480,7 @@
     "question": "Quel est l'effet des promotions sur le volume des ventes ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_promotion", "nom_promotion", "SUM", "quantite", "sk_promotion", "GROUP BY", "ORDER BY", "DESC", "LIMIT 10"],
     "expectedSqlExcludes": ["montant_total", "marge_brute"],
-    "expectedMetricAlias": "quantite_vendue",
+    "expectedMetricAlias": "total_quantite",
     "expectedMetricColumn": "quantite",
     "expectedDimensionColumn": "nom_promotion"
   },
@@ -489,7 +489,7 @@
     "businessIntentOnly": true,
     "question": "Quelle est la répartition du chiffre d'affaires entre magasins physiques et en ligne ?",
     "expectedSqlIncludes": ["dw", "f_ventes", "dim_magasin", "type_magasin", "SUM", "montant_total", "sk_magasin", "GROUP BY", "ORDER BY", "DESC", "LIMIT 20"],
-    "expectedMetricAlias": "chiffre_affaires",
+    "expectedMetricAlias": "chiffre_d_affaires",
     "expectedMetricColumn": "montant_total",
     "expectedDimensionColumn": "type_magasin"
   },
@@ -671,7 +671,7 @@
 //     "question": "Quels sont les produits les plus vendus ?",
 //     "expectedSqlIncludes": ["dw", "f_ventes", "dim_produit", "nom_produit", "SUM", "quantite", "sk_produit", "GROUP BY", "ORDER BY", "DESC", "LIMIT 10"],
 //     "expectedSqlExcludes": ["cout_achat_total", "marge_brute", "montant_total"],
-//     "expectedMetricAlias": "quantite_vendue",
+//     "expectedMetricAlias": "total_quantite",
 //     "expectedMetricColumn": "quantite",
 //     "expectedDimensionColumn": "nom_produit"
 //   },
@@ -680,7 +680,7 @@
 //     "businessIntentOnly": true,
 //     "question": "Quels clients génèrent le plus de chiffre d'affaires ?",
 //     "expectedSqlIncludes": ["dw", "f_ventes", "dim_client", "nom_client", "prenom_client", "SUM", "montant_total", "sk_client", "GROUP BY", "ORDER BY", "DESC", "LIMIT 10"],
-//     "expectedMetricAlias": "chiffre_affaires",
+//     "expectedMetricAlias": "chiffre_d_affaires",
 //     "expectedMetricColumn": "montant_total",
 //     "expectedDimensionColumn": "nom_client"
 //   },
@@ -689,7 +689,7 @@
 //     "businessIntentOnly": true,
 //     "question": "Quel est le client ayant le plus grand chiffre d’affaires ?",
 //     "expectedSqlIncludes": ["dw", "f_ventes", "dim_client", "nom_client", "prenom_client", "SUM", "montant_total", "sk_client", "GROUP BY", "ORDER BY", "DESC", "LIMIT 1"],
-//     "expectedMetricAlias": "chiffre_affaires",
+//     "expectedMetricAlias": "chiffre_d_affaires",
 //     "expectedMetricColumn": "montant_total",
 //     "expectedDimensionColumn": "nom_client"
 //   },
@@ -705,7 +705,7 @@
 //     "businessIntentOnly": true,
 //     "question": "Quelles régions vendent le moins ?",
 //     "expectedSqlIncludes": ["dw", "f_ventes", "dim_geographie", "region", "SUM", "quantite", "sk_geographie", "GROUP BY", "ORDER BY", "ASC", "LIMIT 10"],
-//     "expectedMetricAlias": "quantite_vendue",
+//     "expectedMetricAlias": "total_quantite",
 //     "expectedMetricColumn": "quantite",
 //     "expectedDimensionColumn": "region"
 //   },

@@ -2621,7 +2621,7 @@ export class TextToSqlGeneratorService {
         : aggregation === 'avg'
           ? `AVG(${this.quoteQualifiedColumn(measureSelection.table, measureSelection.column)})`
           : `SUM(${this.quoteQualifiedColumn(measureSelection.table, measureSelection.column)})`;
-    const metricAlias = this.businessIntentMetricAlias(intent);
+    const metricAlias = this.businessIntentMetricAlias(intent, measureSelection.column, measureSelection.table);
     const dimensions = dimensionSelections.flatMap(({ entity, selection }) => {
       if (!selection) return [];
       const dimensionIntent = { ...intent, entity };
@@ -3178,17 +3178,22 @@ export class TextToSqlGeneratorService {
     return (dictionary[entity] || [entity]).map((value) => this.normalizeSearchText(value));
   }
 
-  private businessIntentMetricAlias(intent: BusinessIntent) {
+  /**
+   * Nom du résultat d'après ce qui est réellement agrégé, sous son nom métier dans la couche sémantique
+   * (« total_montant », « moyenne_quantite », « nombre_ventes ») : l'intention seule supposait un cas de vente
+   * (« chiffre_affaires » pour toute somme, même d'une quantité).
+   */
+  private businessIntentMetricAlias(intent: BusinessIntent, column?: SemanticColumnLike, table?: SemanticTable) {
     if (intent.aggregation === 'count' || intent.metric === 'count') {
       if (intent.entity === 'client') return 'nombre_clients';
       if (intent.entity === 'produit') return 'nombre_produits';
-      if (intent.entity === 'moyen_paiement') return 'nombre_ventes';
-      return 'nombre_ventes';
+      const rows = table ? this.toSqlAlias(table.businessName || this.unqualifyName(table.technicalName)) : 'lignes';
+      return `nombre_${rows}`;
     }
-    if (intent.metric === 'quantite') return 'quantite_vendue';
-    if (intent.metric === 'marge_brute') return 'marge_totale';
-    if (intent.metric === 'montant_total') return 'chiffre_affaires';
-    return this.toSqlAlias(`${intent.aggregation || 'sum'} ${intent.metric || 'metric'}`);
+    const name = this.toSqlAlias(column?.businessName || column?.technicalName || intent.metric || 'valeur');
+    if (intent.aggregation === 'avg') return `moyenne_${name}`;
+    // Un nom qui désigne déjà un total (« montant_total », « chiffre_d_affaires ») n'est pas préfixé.
+    return /(^|_)(total|somme|sum|chiffre_d_affaires|ca)(_|$)/.test(name) ? name : `total_${name}`;
   }
 
   private quoteQualifiedColumn(table: SemanticTable, column: SemanticColumnLike) {

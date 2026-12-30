@@ -40,10 +40,10 @@ describe('Couche sémantique proposée, tout domaine', () => {
   });
 
   it('fichier importé : les rôles de l’EDA priment sur les heuristiques de nom', () => {
-    const meta = { ...table('ventes_brutes', { agence: 'bigint', montant: 'numeric', region: 'text', tranche_montant: 'text' }), inferredTableRole: 'unknown' } as MetadataTable;
+    const meta = { ...table('fichier_brut', { agence: 'bigint', montant: 'numeric', region: 'text', tranche_montant: 'text' }), inferredTableRole: 'unknown' } as MetadataTable;
     const roles = { agence: 'dimension', montant: 'measure', region: 'dimension', tranche_montant: 'dimension' } as const;
     const hints = edaSemanticHints({
-      tables: [{ name: 'ventes_brutes', columns: Object.entries(roles).map(([name, role]) => ({ name, role })) }]
+      tables: [{ name: 'fichier_brut', columns: Object.entries(roles).map(([name, role]) => ({ name, role })) }]
     });
     const proposal = modeling.buildHeuristicSemanticProposal('d', [meta], 'fr', 'general', hints);
     expect(Object.fromEntries(proposal.columns.map((c) => [c.technicalName, c.semanticType]))).toEqual(roles);

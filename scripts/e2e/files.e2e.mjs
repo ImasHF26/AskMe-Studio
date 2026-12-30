@@ -159,20 +159,20 @@ const replaceOther = await upload(`/datasources/${csvId}/files`, 'codes.csv', fi
 check('nouvelle version par un autre utilisateur → 403', replaceOther.status === 403, `HTTP ${replaceOther.status}`);
 
 // --- EDA : fichier brut nettoyé, rôles transmis à la couche sémantique ----------------
-const raw = await upload('/datasources/files', 'ventes_brutes.csv', fixture('ventes_brutes.csv'), {}, tokenA);
+const raw = await upload('/datasources/files', 'fichier_brut.csv', fixture('fichier_brut.csv'), {}, tokenA);
 const rawId = raw.data?.datasource?.id;
 const rawSchema = rawId ? schemaOf(rawId) : 'x';
 const rawTable = raw.data?.report?.tables?.[0];
 const roleOf = (name) => rawTable?.columns?.find((c) => c.name === name)?.role;
 check('EDA : import du fichier brut', raw.status === 201 && rawTable?.rowCount === 37, `HTTP ${raw.status} ${rawTable?.rowCount}`);
 check('EDA : lignes de total absentes de la table',
-  psql(`SELECT count(*) FROM ${rawSchema}.ventes_brutes;`) === '37' &&
-  psql(`SELECT count(*) FROM ${rawSchema}.ventes_brutes WHERE region ILIKE '%total%';`) === '0');
+  psql(`SELECT count(*) FROM ${rawSchema}.fichier_brut;`) === '37' &&
+  psql(`SELECT count(*) FROM ${rawSchema}.fichier_brut WHERE region ILIKE '%total%';`) === '0');
 check('EDA : N/A et « - » chargés comme NULL, colonnes restées numériques',
-  psql(`SELECT count(*) FILTER (WHERE montant IS NULL) || ',' || count(*) FILTER (WHERE quantite IS NULL) || ',' || pg_typeof(min(montant)) FROM ${rawSchema}.ventes_brutes;`) === '1,1,numeric');
+  psql(`SELECT count(*) FILTER (WHERE montant IS NULL) || ',' || count(*) FILTER (WHERE quantite IS NULL) || ',' || pg_typeof(min(montant)) FROM ${rawSchema}.fichier_brut;`) === '1,1,numeric');
 check('EDA : libellés harmonisés (4 régions)',
-  psql(`SELECT string_agg(DISTINCT region, ',' ORDER BY region) FROM ${rawSchema}.ventes_brutes;`) === 'Casablanca,Fès,Marrakech,Rabat');
-check('EDA : espaces normalisés', psql(`SELECT count(*) FROM ${rawSchema}.ventes_brutes WHERE produit = 'Cahier à spirale';`) === '1');
+  psql(`SELECT string_agg(DISTINCT region, ',' ORDER BY region) FROM ${rawSchema}.fichier_brut;`) === 'Casablanca,Fès,Marrakech,Rabat');
+check('EDA : espaces normalisés', psql(`SELECT count(*) FROM ${rawSchema}.fichier_brut WHERE produit = 'Cahier à spirale';`) === '1');
 check('EDA : doublon et valeur aberrante comptés',
   rawTable?.eda?.duplicateRows === 1 && rawTable?.columns?.find((c) => c.name === 'montant')?.profile?.outliers === 1,
   JSON.stringify([rawTable?.eda, rawTable?.columns?.find((c) => c.name === 'montant')?.profile?.outliers]));
