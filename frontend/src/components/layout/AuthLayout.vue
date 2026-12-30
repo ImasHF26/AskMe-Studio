@@ -57,10 +57,18 @@
       <p class="reveal relative text-sm text-zinc-400" style="--d: 750ms">De la donnée brute à la décision assistée par l'IA</p>
     </aside>
 
-    <main class="flex items-center justify-center p-6 sm:p-10">
-      <div class="reveal w-full max-w-sm space-y-6" style="--d: 120ms">
-        <img :src="iconSrc" alt="AskMe Studio" class="size-10 lg:hidden" />
-        <slot />
+    <main class="relative isolate flex items-center justify-center overflow-hidden p-6 sm:p-10">
+      <!-- Décor discret : halo de la couleur de marque et grille de points, sous le formulaire. -->
+      <div class="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+        <div class="form-glow form-glow-a" />
+        <div class="form-glow form-glow-b" />
+        <div class="form-grid absolute inset-0" />
+      </div>
+      <div class="reveal beam w-full max-w-md rounded-2xl p-px" style="--d: 120ms">
+        <div class="space-y-6 rounded-[calc(1rem-1px)] bg-card p-8 shadow-xl shadow-black/5">
+          <img :src="iconSrc" alt="AskMe Studio" class="size-10 lg:hidden" />
+          <slot />
+        </div>
       </div>
     </main>
   </div>
@@ -195,8 +203,41 @@ onBeforeUnmount(() => clearTimeout(timer));
 }
 .bar.is-on { transform: none; opacity: 1; }
 
+.form-glow {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(90px);
+  background: var(--primary);
+  opacity: 0.14;
+  animation: drift 24s ease-in-out infinite alternate;
+}
+.form-glow-a { width: 26rem; height: 26rem; top: -10rem; right: -8rem; }
+.form-glow-b { width: 20rem; height: 20rem; bottom: -8rem; left: -6rem; opacity: 0.1; animation-delay: -10s; }
+.form-grid {
+  background-image: radial-gradient(color-mix(in oklch, var(--foreground) 10%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse at center, black 20%, transparent 70%);
+}
+
+/* Liseré lumineux qui fait le tour de la carte du formulaire. */
+@property --beam-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+.beam {
+  background:
+    conic-gradient(from var(--beam-angle), transparent 0 70%, color-mix(in oklch, var(--primary) 80%, transparent) 85%, transparent 100%),
+    var(--border);
+  animation: beam 6s linear infinite, reveal 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: 0s, var(--d, 0ms);
+}
+@keyframes beam {
+  to { --beam-angle: 360deg; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .aurora, .reveal, .shimmer, .caret { animation: none; }
+  .aurora, .reveal, .shimmer, .caret, .form-glow, .beam { animation: none; }
   .sql, .bar { transition: none; }
 }
 </style>
