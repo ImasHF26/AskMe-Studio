@@ -52,6 +52,16 @@ describe('Couche sémantique proposée, tout domaine', () => {
     expect(types(meta).agence).toBe('measure');
   });
 
+  it('un synonyme vise un mot entier du nom : « agence » n’est pas un âge, « capacity » pas une ville', () => {
+    const { synonyms } = propose(table('sites', { agence: 'varchar', capacity: 'integer', age_client: 'integer', city: 'varchar', customers: 'varchar' }));
+    const targets = (term: string) => synonyms.filter((x) => x.term === term).map((x) => x.mappedValue);
+    expect(targets('âge')).toEqual(['age_client']);
+    expect(targets('ville')).toEqual(['city']);
+    expect(synonyms.some((x) => x.mappedValue === 'agence' && /age/i.test(x.term))).toBe(false);
+    expect(synonyms.some((x) => x.mappedValue === 'capacity')).toBe(false);
+    expect(synonyms.some((x) => x.mappedValue === 'customers')).toBe(true); // pluriel accepté
+  });
+
   it('hors commerce, un total ne s’appelle pas « Chiffre d’affaires »', () => {
     expect(JSON.stringify(propose(table('matchs', { total_goals: 'integer', ticket_price: 'numeric' })))).not.toMatch(/chiffre d|vente/i);
   });

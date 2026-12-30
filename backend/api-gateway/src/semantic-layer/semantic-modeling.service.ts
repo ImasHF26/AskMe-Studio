@@ -1525,9 +1525,10 @@ export class SemanticModelingService {
 
     for (const column of allowedColumns) {
       if (businessSector === 'sales_distribution' && this.isSalesReliableSynonymCoveredColumn(column.technicalName)) continue;
-      const lower = column.technicalName.toLowerCase();
+      // Mots entiers du nom (pluriel accepté) : « agence » contient « age », « capacity » contient « city ».
+      const words = `_${column.technicalName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_`;
       for (const [needle, terms] of Object.entries(dictionary)) {
-        if (!lower.includes(needle)) continue;
+        if (!new RegExp(`_${needle}(?:e?s)?_`).test(words)) continue;
         if (!existingValues.has(column.technicalName)) continue;
         // Un montant n'est une vente que dans un contexte commercial.
         const neutral = businessSector === 'sales_distribution' ? terms : terms.filter((term) => !/vente|sales|chiffre d|^ca$|recette|revenu|commande/i.test(term));
