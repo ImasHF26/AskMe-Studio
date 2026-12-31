@@ -182,7 +182,7 @@ une API proche de Vuetify au-dessus de shadcn-vue ; Vuetify lui-même est retir�
 
 **Stores Pinia principaux**
 
-- `auth.store` : jetons d'accès et de rafraîchissement, profil, déconnexion (révocation + purge du cache de chat).
+- `auth.store` : jetons d'accès et de rafraîchissement, profil, déconnexion (révocation + remise à zéro de tous les stores de données du compte, recensés par `stores/reset.ts` : le compte suivant ne voit ni les sources, ni les couches, ni les tableaux de bord du précédent).
   Si l'API n'est pas encore prête, la session est gardée et l'appel est retenté ; seul un refus du serveur déconnecte.
 - `copilot.store` : questions/réponses, sessions de conversation, **liste déroulante des modèles** alimentée par
   `GET /api/v1/copilot/providers`, confiance affichée = min(génération, exécution).
@@ -197,7 +197,7 @@ Un graphique du chat peut être **agrandi**, **épinglé** ou **ajouté à un ta
 **Accueil de l'espace de travail** (`WelcomeHome.vue`, `lib/welcome.ts`) : quand aucune conversation n'est ouverte, le chat
 lit la couche sémantique de la source active (`GET semantic/:id`). Il en tire :
 
-- des **suggestions de questions** construites à partir des KPI, des dimensions et des dates : évolution mensuelle, top 5, répartition, prévision si une date existe. Sans couche, ou en cas d'erreur, ce sont les suggestions générales qui s'affichent ;
+- des **suggestions de questions** : d'abord celles que l'IA a proposées pour la couche et qui sont enregistrées avec elle (§7) ; sinon des questions construites à partir des KPI, des dimensions et des dates (évolution mensuelle, top 5, répartition, prévision si une date existe). Sans couche, ou en cas d'erreur, des questions neutres, valables pour tout domaine (« Combien de lignes contient chaque table ? ») ;
 - une **carte de la source** : moteur, nombre de tables, de KPI, de synonymes et de relations, avec un lien vers la couche ;
 - une rangée **« Reprendre »** : les trois dernières conversations et les derniers graphiques épinglés de la source.
 
@@ -462,6 +462,13 @@ et `narrate` ; les autres sont des règles.
   ne reçoit plus « âge », ni « capacity » les synonymes de « city ».
 - Un indicateur remonté par la recherche n'est repris que s'il agrège comme la question le demande : « nombre de… » reste un
   `COUNT`, « … moyenne » un `AVG`. Le résultat porte le nom de la colonne agrégée (`total_montant`), pas un nom de vente.
+- Un seul KPI par formule : un KPI de l'IA qui reprend la formule d'un KPI existant le remplace et prend son nom ; un second
+  nom proposé par l'IA devient un synonyme. Les synonymes suivent toujours le nom en vigueur, sinon l'enregistrement serait refusé.
+- Pas de total pour une mesure non additive (âge, taux, ratio, score, mesure physiologique) : seule la moyenne est proposée.
+  Sans IA, le nom de la colonne en décide (mots entiers) ; avec IA, l'étape des KPI renvoie `nonAdditiveColumns`, dont les
+  `SUM` et leurs synonymes sont retirés. Un montant ou une quantité garde son total.
+- Questions suggérées : l'étape de validation IA propose 4 à 6 questions auxquelles la couche permet de répondre ; nettoyées
+  (sans doublon, 200 caractères et 6 questions au plus), enregistrées dans `app_semantic_questions` et proposées à l'accueil (§4).
 
 ---
 
@@ -556,7 +563,7 @@ granularité temporelle, formules KPI) et le **générateur SQL** déterministe 
 |---|---|
 | Comptes | `app_users` (rôle, `is_active`, `tokens_valid_after`), `app_refresh_tokens` |
 | Sources | `app_datasources` (identifiants chiffrés), `app_file_imports` (historique des imports) |
-| Couche sémantique | `app_semantic_tables`, `app_semantic_columns`, `app_semantic_kpis`, `app_semantic_synonyms`, `app_semantic_relationships`, `app_semantic_search_entries` (vecteurs) |
+| Couche sémantique | `app_semantic_tables`, `app_semantic_columns`, `app_semantic_kpis`, `app_semantic_synonyms`, `app_semantic_relationships`, `app_semantic_questions`, `app_semantic_search_entries` (vecteurs) |
 | Copilot | `app_chat_sessions`, `app_query_history`, `app_approved_queries` |
 | Dashboards | `app_dashboards`, `app_dashboard_widgets` |
 | IA | `app_llm_providers`, `app_llm_models`, `ai_monitoring_events` |
@@ -607,7 +614,7 @@ une fois si vide). Détails : `docs/security-architecture.md`.
 
 | Niveau | Contenu | Commande |
 |---|---|---|
-| Unitaires (Jest) | Gateway : 34 suites, 296/296 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers et EDA, nom des mesures, registre IA…). Frontend : 36/36, dont les suggestions de l'accueil et le schéma des relations | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
+| Unitaires (Jest) | Gateway : 34 suites, 301/301 (auth, sécurité, graphes, dialectes, choix du graphique, import de fichiers et EDA, nom des mesures, registre IA…). Frontend : 38/38, dont les suggestions de l'accueil, le schéma des relations et la remise à zéro des stores à la déconnexion | `pnpm --filter @askme/api-gateway test`, `pnpm --filter @askme/frontend test` |
 | Évaluations Text-to-SQL | 51/51 cas sémantiques (sans LLM réel), 15/15 cas de contrat ; rappel et précision des tables par question | `pnpm --filter @askme/api-gateway run test:evals`, `pnpm test:contracts` |
 | Bout en bout | `scripts/e2e/` : connecteurs 195/195 sur sept moteurs, fichiers 42/42 (dont l'EDA), pipeline 11/11. Aussi : sécurité, utilisateurs, dashboards, conversations, modèles IA | voir `scripts/e2e/README.md` |
 | Navigateur | `scripts/e2e/ui/` : connexion 10/10, sources 19/19, explorateur 11/11, chat 25/25, couche sémantique 9/9, dashboards 37/37, administration 9/9, API pas prête 7/7 | voir `scripts/e2e/README.md` |
