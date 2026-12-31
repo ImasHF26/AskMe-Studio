@@ -296,6 +296,8 @@ export interface SemanticLayer {
   kpis: SemanticKpi[];
   synonyms: SemanticSynonym[];
   relationships: SemanticRelationship[];
+  /** Questions suggérées par l'IA à partir de la couche ; l'accueil du copilote les propose. */
+  questions?: string[];
 }
 
 export interface SemanticTableProposal {
@@ -345,6 +347,7 @@ export interface SemanticProposal {
   synonyms: SemanticSynonymProposal[];
   relationships: SemanticRelationship[];
   warnings: string[];
+  questions?: string[];
 }
 
 export type DashboardWidgetType = 'kpi' | 'chart' | 'table' | 'text';

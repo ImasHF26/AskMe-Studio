@@ -47,6 +47,11 @@ export function sourceSuggestions(layer: SemanticLayer, locale: string): string[
   return [...new Set(out)];
 }
 
+/** Accueil : les questions que l'IA a tirées de la couche, sinon des modèles remplis avec ses mesures et dimensions. */
+export function welcomeSuggestions(layer: SemanticLayer, locale: string): string[] {
+  return layer.questions?.length ? layer.questions.slice(0, 4) : sourceSuggestions(layer, locale);
+}
+
 export const layerStats = (layer: SemanticLayer) => ({
   tables: layer.tables.length,
   kpis: layer.kpis.length,

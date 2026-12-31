@@ -86,6 +86,8 @@ export interface SemanticLayerResponse {
   kpis: SemanticKpi[];
   synonyms: SemanticSynonym[];
   relationships?: SemanticRelationship[];
+  /** Questions suggérées par l'IA à partir de la couche. */
+  questions?: string[];
 }
 
 export type SemanticSearchEntityType = 'table' | 'column' | 'kpi' | 'synonym';
@@ -156,6 +158,7 @@ export interface SaveSemanticLayerInput {
   kpis?: SemanticKpiProposal[];
   synonyms?: SemanticSynonymProposal[];
   relationships?: SemanticRelationship[];
+  questions?: string[];
   overwriteExisting?: boolean;
 }
 
@@ -168,6 +171,7 @@ export interface SemanticProposalResponse {
   synonyms: SemanticSynonymProposal[];
   relationships: SemanticRelationship[];
   warnings: string[];
+  questions?: string[];
 }
 
 export interface ColumnProfile {

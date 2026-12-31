@@ -99,6 +99,7 @@ export const useSemanticStore = defineStore('semantic', {
           kpis: this.proposal.kpis,
           synonyms: this.proposal.synonyms,
           relationships: this.proposal.relationships,
+          questions: this.proposal.questions,
           overwriteExisting
         });
         this.layer = response.data;

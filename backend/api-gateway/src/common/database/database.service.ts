@@ -195,6 +195,18 @@ export class DatabaseService implements OnModuleInit {
         );
       `);
 
+      // Questions suggérées par l'IA à partir de la couche : l'accueil du copilote les propose.
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS app_semantic_questions (
+          id TEXT PRIMARY KEY,
+          datasource_id TEXT NOT NULL REFERENCES app_datasources(id) ON DELETE CASCADE,
+          user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          question TEXT NOT NULL,
+          position INT NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+      `);
+
       await this.pool.query(`
         CREATE TABLE IF NOT EXISTS app_semantic_relationships (
           id TEXT PRIMARY KEY,

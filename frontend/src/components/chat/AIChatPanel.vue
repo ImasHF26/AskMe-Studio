@@ -477,7 +477,7 @@ import { useDatasourceStore } from '../../stores/datasource.store';
 import type { ChatMessage, QueryExecuteResponse, SemanticLayer, TextToSqlProvider } from '../../types';
 import { apiClient } from '../../services/api/client';
 import { isPinnedBoard } from '../../lib/pinned-chart';
-import { layerStats, sourceSuggestions } from '../../lib/welcome';
+import { layerStats, welcomeSuggestions } from '../../lib/welcome';
 import WelcomeHome from './WelcomeHome.vue';
 import ChartWidget from '../dashboard/ChartWidget.vue';
 import { chartTypeTitle, type ChartType } from '../../lib/chart';
@@ -552,7 +552,7 @@ watch(
 );
 
 const presets = computed(() => {
-  const fromSource = sourceLayer.value ? sourceSuggestions(sourceLayer.value, String(locale.value)) : [];
+  const fromSource = sourceLayer.value ? welcomeSuggestions(sourceLayer.value, String(locale.value)) : [];
   return fromSource.length ? fromSource : (tm('chat.suggestions') as string[]);
 });
 const recentSessions = computed(() =>

@@ -129,6 +129,12 @@ export class SaveSemanticLayerDto {
   @IsArray()
   relationships?: SemanticRelationship[];
 
+  @ApiPropertyOptional({ description: 'Questions suggérées par l’IA' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  questions?: string[];
+
   @ApiPropertyOptional({ example: true, description: 'Écraser la configuration existante' })
   @IsOptional()
   @IsBoolean()

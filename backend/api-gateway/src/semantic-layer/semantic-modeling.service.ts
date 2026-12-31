@@ -45,6 +45,13 @@ import type {
   MetadataTable
 } from './semantic.types';
 
+// Mots d'un nom de colonne qui désignent une grandeur non additive (lus mot à mot : « agence » ne contient pas « age »).
+const NON_ADDITIVE_WORDS = new Set([
+  'age', 'ages', 'imc', 'bmi', 'ratio', 'rate', 'taux', 'pct', 'percent', 'pourcentage', 'score', 'indice', 'index', 'note',
+  'rating', 'temperature', 'temp', 'pression', 'pressure', 'niveau', 'level', 'latitude', 'longitude', 'lat', 'lon', 'lng',
+  'moyenne', 'avg', 'mean', 'annee', 'year', 'rang', 'rank'
+]);
+
 @Injectable()
 export class SemanticModelingService {
   public readonly inMemorySemantic: Record<string, SemanticLayerResponse> = {};
@@ -192,6 +199,11 @@ export class SemanticModelingService {
         [user.id, datasourceId]
       );
 
+      const questionsRes = await this.database.pool.query(
+        'SELECT question FROM app_semantic_questions WHERE user_id = $1 AND datasource_id = $2 ORDER BY position ASC',
+        [user.id, datasourceId]
+      );
+
       const relationshipsRes = await this.database.pool.query(
         `SELECT id, from_table_id, from_column_id, to_table_id, to_column_id, join_type, cardinality, confidence
          FROM app_semantic_relationships
@@ -240,7 +252,8 @@ export class SemanticModelingService {
           term: row.term,
           mappedValue: row.mapped_value
         })),
-        relationships
+        relationships,
+        questions: questionsRes.rows.map((row) => String(row.question))
       };
     }
 
@@ -324,6 +337,7 @@ export class SemanticModelingService {
             source: 'user'
           })),
           relationships: (existing.relationships || []).map((relationship) => ({ ...relationship })),
+          questions: existing.questions || [],
           warnings: ['Existing semantic layer returned because overwriteExisting is false.']
         };
       }
@@ -356,6 +370,8 @@ export class SemanticModelingService {
     const kpis = (input.kpis || []).map((kpi) => this.normalizeKpiProposal(kpi));
     const synonyms = (input.synonyms || []).map((synonym) => this.normalizeSynonymProposal(synonym));
     this.validateSemanticLayerPayload(tables, columns, kpis, synonyms);
+    // Absentes de la requête : les questions déjà enregistrées restent.
+    const questions = Array.isArray(input.questions) ? this.cleanSuggestedQuestions(input.questions) : undefined;
 
     if (this.database.dbReady && this.database.pool) {
       const client = await this.database.pool.connect();
@@ -553,6 +569,15 @@ export class SemanticModelingService {
           relationships: input.relationships?.length ? input.relationships : this.inferSemanticRelationships(persistedLayerBase)
         };
         await this.persistSemanticRelationships(client, user.id, datasourceId, persistedLayer);
+        if (questions) {
+          await client.query('DELETE FROM app_semantic_questions WHERE datasource_id = $1 AND user_id = $2', [datasourceId, user.id]);
+          for (const [position, question] of questions.entries()) {
+            await client.query(
+              'INSERT INTO app_semantic_questions (id, datasource_id, user_id, question, position) VALUES ($1, $2, $3, $4, $5)',
+              [this.newId('sqn'), datasourceId, user.id, question, position]
+            );
+          }
+        }
 
         await client.query('COMMIT');
       } catch (error) {
@@ -614,7 +639,8 @@ export class SemanticModelingService {
     };
     const layer: SemanticLayerResponse = {
       ...layerBase,
-      relationships: input.relationships?.length ? input.relationships : this.inferSemanticRelationships(layerBase)
+      relationships: input.relationships?.length ? input.relationships : this.inferSemanticRelationships(layerBase),
+      questions: questions ?? this.inMemorySemantic[this.semanticKey(user.id, datasourceId)]?.questions ?? []
     };
     this.inMemorySemantic[this.semanticKey(user.id, datasourceId)] = layer;
     return layer;
@@ -628,6 +654,7 @@ export class SemanticModelingService {
       const client = await this.database.pool.connect();
       try {
         await client.query('BEGIN');
+        await client.query('DELETE FROM app_semantic_questions WHERE datasource_id = $1 AND user_id = $2', [datasourceId, user.id]);
         await client.query('DELETE FROM app_semantic_synonyms WHERE datasource_id = $1 AND user_id = $2', [
           datasourceId,
           user.id
@@ -1217,6 +1244,8 @@ export class SemanticModelingService {
       // Un nom d'indicateur ne désigne qu'une seule formule : la première colonne trouvée le garde.
       const metricAlias = alias && !proposals.some((kpi) => kpi.name === alias.totalName) ? alias : undefined;
       const isRate = /^taux_/i.test(lower);
+      // Un âge, un taux, un ratio ou un score ne s'additionnent pas : seule la moyenne a un sens.
+      const averageOnly = isRate || this.isNonAdditiveMeasureName(lower);
       const isUnitPrice = /prix_?unitaire/i.test(lower);
       const isCurrency =
         !isRate &&
@@ -1226,7 +1255,7 @@ export class SemanticModelingService {
       const totalName = metricAlias?.totalName || this.localizedKpiName('total', metricName, semanticLanguage);
       const averageName = metricAlias?.averageName || this.localizedKpiName('average', metricName, semanticLanguage);
 
-      const candidates = isRate
+      const candidates = averageOnly
         ? [
             {
               name: averageName,
@@ -1234,7 +1263,7 @@ export class SemanticModelingService {
               description:
                 metricAlias?.averageDescription ||
                 this.localizedKpiDescription('average', metricName, column.tableTechnicalName, semanticLanguage),
-              formatting: 'percent'
+              formatting: isRate ? 'percent' : metricAlias?.formatting || 'number'
             }
           ]
         : [
@@ -1853,7 +1882,8 @@ export class SemanticModelingService {
     );
     const ai = await this.callSemanticLayerLlmStep(llmCandidates, 'generateKPIs', {
       task:
-        'Refine KPI names and descriptions. You may suggest additional KPIs only if formulas use available columns exactly. Prefer domain KPI rules.',
+        'Refine KPI names and descriptions. You may suggest additional KPIs only if formulas use available columns exactly. Prefer domain KPI rules. ' +
+        'Also return nonAdditiveColumns: technical names of measure columns whose SUM has no business meaning (ages, rates, ratios, scores, indexes, unit prices, physiological or physical measurements such as blood pressure, glucose, cholesterol, temperature); only their average makes sense.',
       targetLanguage: this.semanticLanguageName(semanticLanguage),
       selectedBusinessSubject: businessContext,
       availableColumns: proposal.columns
@@ -1867,7 +1897,46 @@ export class SemanticModelingService {
         })),
       currentKpis: proposal.kpis
     });
-    return this.applyValidatedAiSuggestions(proposal, ai);
+    return this.dropNonAdditiveTotals(this.applyValidatedAiSuggestions(proposal, ai), this.asStringArray(ai.nonAdditiveColumns));
+  }
+
+  /** Questions suggérées : texte non vide, sans doublon, 200 caractères au plus, 6 au plus. */
+  private cleanSuggestedQuestions(values: unknown[]): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const value of values) {
+      if (typeof value !== 'string') continue;
+      const question = value.replace(/\s+/g, ' ').trim();
+      const key = question.toLowerCase();
+      if (!question || question.length > 200 || seen.has(key)) continue;
+      seen.add(key);
+      out.push(question);
+      if (out.length === 6) break;
+    }
+    return out;
+  }
+
+  private isNonAdditiveMeasureName(technicalName: string) {
+    const words = technicalName.toLowerCase().split(/[^a-z0-9]+/);
+    return words.some((word) => NON_ADDITIVE_WORDS.has(word));
+  }
+
+  /** Retire les totaux (SUM) des mesures non additives, et les synonymes qui y menaient. */
+  private dropNonAdditiveTotals(proposal: SemanticProposalResponse, columns: string[]): SemanticProposalResponse {
+    const names = new Set(columns.map((column) => column.trim().toLowerCase()).filter(Boolean));
+    if (!names.size) return proposal;
+    const dropped = proposal.kpis.filter((kpi) => {
+      const match = /^\s*sum\s*\(\s*([a-z0-9_]+)\s*\)\s*$/i.exec(kpi.sqlFormula);
+      return Boolean(match && names.has(match[1].toLowerCase()));
+    });
+    if (!dropped.length) return proposal;
+    const droppedNames = new Set(dropped.map((kpi) => kpi.name));
+    return {
+      ...proposal,
+      kpis: proposal.kpis.filter((kpi) => !droppedNames.has(kpi.name)),
+      synonyms: proposal.synonyms.filter((synonym) => !droppedNames.has(synonym.mappedValue)),
+      warnings: [...proposal.warnings, ...dropped.map((kpi) => `KPI ${kpi.name} retiré : la somme de cette mesure n'a pas de sens.`)]
+    };
   }
 
   private async generateSynonyms(
@@ -1905,7 +1974,8 @@ export class SemanticModelingService {
   ) {
     const ai = await this.callSemanticLayerLlmStep(llmCandidates, 'validateSemanticLayer', {
       task:
-        'Validate coherence. Return JSON with optional warnings only, plus optional corrected kpis/synonyms that obey all constraints.',
+        'Validate coherence. Return JSON with optional warnings only, plus optional corrected kpis/synonyms that obey all constraints. ' +
+        'Also return suggestedQuestions: 4 to 6 short analytical questions, in the target language, that a business user would ask about this data and that can be answered with the KPIs and dimension columns of this layer only (no data the layer lacks).',
       targetLanguage: this.semanticLanguageName(semanticLanguage),
       selectedBusinessSubject: businessContext,
       summary: {
@@ -1916,9 +1986,15 @@ export class SemanticModelingService {
         warnings: proposal.warnings.slice(0, 30)
       },
       kpis: proposal.kpis,
+      dimensions: proposal.columns
+        .filter((column) => ['dimension', 'date', 'boolean_flag'].includes(column.semanticType))
+        .slice(0, 60)
+        .map((column) => ({ technicalName: column.technicalName, businessName: column.businessName, semanticType: column.semanticType })),
       synonyms: proposal.synonyms.slice(0, 90)
     });
     const next = this.applyValidatedAiSuggestions(proposal, ai);
+    const questions = this.cleanSuggestedQuestions(Array.isArray(ai.suggestedQuestions) ? ai.suggestedQuestions : []);
+    if (questions.length) next.questions = questions;
     const aiWarnings = Array.isArray(ai.warnings) ? ai.warnings.map(String) : [];
     next.warnings = Array.from(new Set([...next.warnings, ...aiWarnings]));
     return next;
@@ -1957,7 +2033,8 @@ export class SemanticModelingService {
       'You are a Senior Business Intelligence Semantic Architect.',
       'Enrich a semantic layer from detected database metadata for Natural Language to SQL generation, BI, KPI generation, semantic search, and dashboard generation.',
       'Return strict JSON only.',
-      'For this API, allowed top-level keys are: tables, columns, kpis, synonyms, warnings.',
+      'For this API, allowed top-level keys are: tables, columns, kpis, synonyms, warnings, nonAdditiveColumns, suggestedQuestions.',
+      'nonAdditiveColumns lists technical names of measure columns that must never be summed; suggestedQuestions lists short business questions answerable with this layer.',
       'Tables may include: technicalName, businessName, description, tableType, confidence.',
       'Columns may include: tableTechnicalName, technicalName, businessName, semanticType, confidence.',
       'KPIs may include: name, description, sqlFormula or sql_formula, aggregationType or aggregation_type, formatting, confidence.',
@@ -2314,6 +2391,10 @@ export class SemanticModelingService {
     }
     if (normalizedName.includes('prix unitaire') && /\bsum\s*\(/i.test(sqlFormula)) {
       return { ok: false, reason: 'unit price must not be summed' };
+    }
+    const summed = /\bsum\s*\(\s*([a-z0-9_]+)\s*\)/gi;
+    for (let match = summed.exec(sqlFormula); match; match = summed.exec(sqlFormula)) {
+      if (this.isNonAdditiveMeasureName(match[1])) return { ok: false, reason: `${match[1]} is not additive and must not be summed` };
     }
     if (/taux[_\s](marge|remise|tva)/i.test(sqlFormula) && /\bsum\s*\(/i.test(sqlFormula)) {
       return { ok: false, reason: 'rate columns must not be summed' };

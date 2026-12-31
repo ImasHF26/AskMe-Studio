@@ -20,6 +20,37 @@ const propose = (meta: MetadataTable, sector: SemanticBusinessSector = 'general'
 const types = (meta: MetadataTable) => Object.fromEntries(propose(meta).columns.map((c) => [c.technicalName, c.semanticType]));
 
 describe('Couche sémantique proposée, tout domaine', () => {
+  it('la validation par l’IA ajoute des questions suggérées à la couche, nettoyées', async () => {
+    const proposal = propose(table('diabetes_brut', { glu: 'numeric', sexe: 'varchar' }));
+    const ai = { suggestedQuestions: ['Glycémie moyenne par sexe ?', ' glycémie moyenne par sexe ? ', '', 42, 'x'.repeat(300), 'Q1 ?', 'Q2 ?', 'Q3 ?', 'Q4 ?', 'Q5 ?', 'Q6 ?'] };
+    const stub = Object.create(modeling);
+    stub.callSemanticLayerLlmStep = async () => ai;
+    const next = await stub.validateSemanticLayer(proposal, 'fr', {}, [{}]);
+    expect(next.questions).toEqual(['Glycémie moyenne par sexe ?', 'Q1 ?', 'Q2 ?', 'Q3 ?', 'Q4 ?', 'Q5 ?']);
+  });
+
+  it('aucun total pour un âge, un IMC ou un taux : seule la moyenne a un sens ; un montant garde son total', () => {
+    const { kpis } = propose(table('patients', { age: 'numeric', imc: 'numeric', ratio_ct_hdl: 'numeric', montant_facture: 'numeric', sexe: 'varchar' }));
+    const formulas = kpis.map((k) => k.sqlFormula);
+    for (const column of ['age', 'imc', 'ratio_ct_hdl']) {
+      expect(formulas).not.toContain(`SUM(${column})`);
+      expect(formulas).toContain(`AVG(${column})`);
+    }
+    expect(formulas).toContain('SUM(montant_facture)');
+  });
+
+  it('les mesures que l’IA juge non additives perdent leur total et ses synonymes', () => {
+    const proposal = propose(table('diabetes_brut', { pa: 'numeric', glu: 'numeric', sexe: 'varchar' }));
+    const total = proposal.kpis.find((k) => k.sqlFormula === 'SUM(pa)')!;
+    proposal.synonyms.push({ term: 'somme tension', mappedValue: total.name, confidence: 0.8, source: 'heuristic' });
+    const next = (modeling as any).dropNonAdditiveTotals(proposal, ['pa', 'inconnue']);
+    const formulas = next.kpis.map((k: { sqlFormula: string }) => k.sqlFormula);
+    expect(formulas).not.toContain('SUM(pa)');
+    expect(formulas).toContain('AVG(pa)');
+    expect(formulas).toContain('SUM(glu)');
+    expect(next.synonyms.some((s: { mappedValue: string }) => s.mappedValue === total.name)).toBe(false);
+  });
+
   it('un KPI de l’IA à la même formule qu’un KPI existant le remplace au lieu de faire doublon', () => {
     const proposal = propose(table('diabetes_brut', { pa: 'numeric', sexe: 'varchar' }));
     const old = proposal.kpis.find((k) => k.sqlFormula === 'AVG(pa)')!;

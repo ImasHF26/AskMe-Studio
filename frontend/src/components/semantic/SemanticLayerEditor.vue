@@ -711,7 +711,7 @@
         :column-suggestions="mcpColumns"
         :kpi-suggestions="mcpKpis"
         :synonym-suggestions="mcpSynonyms"
-        :sector-insights="mcpInsights"
+        :sector-insights="mcpInsights.length ? mcpInsights : proposal?.questions || []"
         :last-provider="mcpLastProvider"
         :llm-provider="llmProvider"
         @toggle="insightPanelOpen = !insightPanelOpen"
@@ -733,6 +733,7 @@
             <span>{{ proposal?.columns.length || 0 }} colonnes</span>
             <span>{{ proposal?.kpis.length || 0 }} KPIs</span>
             <span>{{ proposal?.synonyms.length || 0 }} synonymes</span>
+            <span>{{ proposal?.questions?.length || 0 }} questions suggérées</span>
           </div>
         </UiCardText>
         <UiCardActions>
@@ -1247,6 +1248,8 @@ const runMcpEnrichment = async () => {
     mcpKpis.value = response.data.kpis || [];
     mcpSynonyms.value = response.data.synonyms || [];
     mcpInsights.value = response.data.sectorInsights || [];
+    // Les insights enrichis deviennent les questions suggérées de la couche (enregistrées avec elle).
+    if (proposal.value && mcpInsights.value.length) proposal.value.questions = [...mcpInsights.value];
     mcpLastProvider.value = response.data.provider || '';
 
     const total = mcpColumns.value.length + mcpKpis.value.length + mcpSynonyms.value.length;

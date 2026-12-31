@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layerStats, sourceSuggestions } from '../src/lib/welcome.ts';
+import { layerStats, sourceSuggestions, welcomeSuggestions } from '../src/lib/welcome.ts';
 import type { SemanticLayer } from '../src/types/index.ts';
 
 const col = (technicalName: string, businessName: string, semanticType: string) =>
@@ -51,4 +51,10 @@ test('une couche vide ne propose rien (le chat garde alors ses suggestions gén�
 
 test('les compteurs de la carte source', () => {
   assert.deepEqual(layerStats(layer), { tables: 3, kpis: 2, synonyms: 1, relationships: 0 });
+});
+
+test('les questions suggérées par l’IA dans la couche passent avant les modèles, 4 au plus', () => {
+  const questions = ['Glycémie moyenne par sexe ?', 'IMC moyen par tranche d’âge ?', 'Q3 ?', 'Q4 ?', 'Q5 ?'];
+  assert.deepEqual(welcomeSuggestions({ ...layer, questions }, 'fr'), questions.slice(0, 4));
+  assert.deepEqual(welcomeSuggestions({ ...layer, questions: [] }, 'fr'), sourceSuggestions(layer, 'fr'));
 });
