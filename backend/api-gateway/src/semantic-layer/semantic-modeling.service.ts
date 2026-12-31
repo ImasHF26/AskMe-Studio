@@ -2048,7 +2048,18 @@ export class SemanticModelingService {
         warnings.push(`LLM suggested KPI ${name} discarded: ${coherence.reason}.`);
         continue;
       }
-      const existing = next.kpis.find((kpi) => kpi.name.toLowerCase() === name.toLowerCase());
+      // Même nom à la casse près, ou même formule (« Pa moyen » et « Pression artérielle moyenne » = AVG(pa)) : un seul KPI.
+      const formulaKey = (formula: string) => formula.replace(/\s+/g, '').toLowerCase();
+      const existing =
+        next.kpis.find((kpi) => kpi.name.toLowerCase() === name.toLowerCase()) ||
+        next.kpis.find((kpi) => formulaKey(kpi.sqlFormula) === formulaKey(sqlFormula));
+      if (existing && existing.source === 'ai' && existing.name.toLowerCase() !== name.toLowerCase()) {
+        // Déjà nommé par l'IA : le second nom reste utile comme synonyme.
+        if (!next.synonyms.some((synonym) => synonym.term.toLowerCase() === name.toLowerCase() && synonym.mappedValue === existing.name)) {
+          next.synonyms.push({ term: name, mappedValue: existing.name, confidence: 0.68, source: 'ai' });
+        }
+        continue;
+      }
       const enriched: SemanticKpiProposal = {
         name,
         sqlFormula,

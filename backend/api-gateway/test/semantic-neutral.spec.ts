@@ -20,6 +20,23 @@ const propose = (meta: MetadataTable, sector: SemanticBusinessSector = 'general'
 const types = (meta: MetadataTable) => Object.fromEntries(propose(meta).columns.map((c) => [c.technicalName, c.semanticType]));
 
 describe('Couche sémantique proposée, tout domaine', () => {
+  it('un KPI de l’IA à la même formule qu’un KPI existant le remplace au lieu de faire doublon', () => {
+    const proposal = propose(table('diabetes_brut', { pa: 'numeric', sexe: 'varchar' }));
+    const old = proposal.kpis.find((k) => k.sqlFormula === 'AVG(pa)')!;
+    proposal.synonyms.push({ term: 'tension moyenne', mappedValue: old.name, confidence: 0.8, source: 'heuristic' });
+    const next = (modeling as any).applyValidatedAiSuggestions(proposal, {
+      kpis: [
+        { name: 'Pression artérielle moyenne', sqlFormula: 'avg( pa )' },
+        { name: 'Tension artérielle moyenne', sqlFormula: 'AVG(pa)' }
+      ]
+    });
+    const averages = next.kpis.filter((k: { sqlFormula: string }) => k.sqlFormula.replace(/\s+/g, '').toUpperCase() === 'AVG(PA)');
+    expect(averages.map((k: { name: string }) => k.name)).toEqual(['Pression artérielle moyenne']);
+    const names = new Set(next.kpis.map((k: { name: string }) => k.name));
+    expect(next.synonyms.every((s: { mappedValue: string }) => names.has(s.mappedValue) || next.columns.some((c: { technicalName: string }) => c.technicalName === s.mappedValue))).toBe(true);
+    expect(next.synonyms.some((s: { term: string; mappedValue: string }) => s.term === 'Tension artérielle moyenne' && s.mappedValue === 'Pression artérielle moyenne')).toBe(true);
+  });
+
   it('un KPI renommé par l’IA (« Imc moyen » → « IMC moyen ») garde ses synonymes valides', () => {
     const proposal = propose(table('diabetes_brut', { imc: 'numeric', sexe: 'varchar' }));
     const old = proposal.kpis.find((k) => k.sqlFormula === 'AVG(imc)')!;
