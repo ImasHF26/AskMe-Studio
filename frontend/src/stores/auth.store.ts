@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { apiClient, isRejected, REFRESH_TOKEN_KEY, SESSION_MESSAGES_PREFIX, TOKEN_KEY } from '../services/api/client';
 import type { UserRole } from '../types';
-import { useCopilotStore } from './copilot.store';
+import { resetUserStores } from './reset';
 import { resetAskMeSessionId } from '../utils/askmeSession';
 
 interface AuthUser {
@@ -121,7 +121,7 @@ export const useAuthStore = defineStore('auth', {
       Object.keys(localStorage)
         .filter((key) => key.startsWith(SESSION_MESSAGES_PREFIX))
         .forEach((key) => localStorage.removeItem(key));
-      useCopilotStore().$reset();
+      resetUserStores(); // sources, couches sémantiques, tableaux de bord, conversation… du compte qui s'en va
       resetAskMeSessionId();
       this.setTokens('', '');
       this.user = null;

@@ -1,5 +1,6 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
+import { trackUserStores } from './stores/reset';
 import VueGridLayout from 'vue-grid-layout';
 import App from './App.vue';
 import router from './app/router';
@@ -13,6 +14,7 @@ import { AUTH_UNAUTHORIZED_EVENT } from './services/api/client';
 async function bootstrap() {
   const app = createApp(App);
   const pinia = createPinia();
+  pinia.use(trackUserStores);
 
   app.use(pinia).use(i18n).use(VueGridLayout);
   registerCompat(app);
