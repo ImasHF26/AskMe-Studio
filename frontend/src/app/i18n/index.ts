@@ -84,11 +84,12 @@ const messages = {
       enter: 'Enter',
       send: 'envoyer',
       suggestionsLabel: 'Suggestions de prompts BI',
+      // Source sans couche sémantique : rien n'est connu du métier, les exemples restent neutres.
       suggestions: [
-        'Montre les ventes mensuelles',
-        'Compare 2023 et 2024',
+        'Combien de lignes contient chaque table ?',
+        'Quelles colonnes contient cette source ?',
         'Créer un tableau de bord',
-        'Top clients par region'
+        'Montre un aperçu des données'
       ]
     },
     history: {
@@ -172,10 +173,10 @@ const messages = {
       send: 'send',
       suggestionsLabel: 'Suggested BI prompts',
       suggestions: [
-        'Show monthly sales',
-        'Compare 2023 and 2024',
-        'Create an HR dashboard',
-        'Top customers by region'
+        'How many rows does each table hold?',
+        'Which columns does this source contain?',
+        'Create a dashboard',
+        'Show a preview of the data'
       ]
     },
     history: {

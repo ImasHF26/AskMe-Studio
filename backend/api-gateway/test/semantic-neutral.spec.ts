@@ -20,6 +20,16 @@ const propose = (meta: MetadataTable, sector: SemanticBusinessSector = 'general'
 const types = (meta: MetadataTable) => Object.fromEntries(propose(meta).columns.map((c) => [c.technicalName, c.semanticType]));
 
 describe('Couche sémantique proposée, tout domaine', () => {
+  it('un KPI renommé par l’IA (« Imc moyen » → « IMC moyen ») garde ses synonymes valides', () => {
+    const proposal = propose(table('diabetes_brut', { imc: 'numeric', sexe: 'varchar' }));
+    const old = proposal.kpis.find((k) => k.sqlFormula === 'AVG(imc)')!;
+    proposal.synonyms.push({ term: 'corpulence moyenne', mappedValue: old.name, confidence: 0.8, source: 'heuristic' });
+    const next = (modeling as any).applyValidatedAiSuggestions(proposal, { kpis: [{ name: old.name.toUpperCase(), sqlFormula: 'AVG(imc)' }] });
+    const names = new Set(next.kpis.map((k: { name: string }) => k.name));
+    expect(names.has(old.name.toUpperCase())).toBe(true);
+    expect(next.synonyms.filter((s: { mappedValue: string }) => s.mappedValue.toLowerCase() === old.name.toLowerCase()).every((s: { mappedValue: string }) => names.has(s.mappedValue))).toBe(true);
+  });
+
   it('le chiffre d’affaires vient du montant total, jamais de la remise', () => {
     const { kpis, columns } = propose(table('fact_sales', { discount_amount: 'numeric', total_amount: 'numeric', tax_amount: 'numeric', category: 'varchar' }), 'sales_distribution');
     expect(kpis.filter((k) => k.name === "Chiffre d'affaires").map((k) => k.sqlFormula)).toEqual(['SUM(total_amount)']);

@@ -2061,8 +2061,13 @@ export class SemanticModelingService {
         confidence: this.clampConfidence(Number(item.confidence || existing?.confidence || 0.7)),
         source: 'ai'
       };
-      if (existing) Object.assign(existing, enriched);
-      else next.kpis.push(enriched);
+      if (existing) {
+        // Même KPI à la casse près (« Imc moyen » → « IMC moyen ») : ses synonymes suivent le nouveau nom.
+        for (const synonym of next.synonyms) if (synonym.mappedValue === existing.name) synonym.mappedValue = name;
+        existingMappedValues.delete(existing.name);
+        existingMappedValues.add(name);
+        Object.assign(existing, enriched);
+      } else next.kpis.push(enriched);
     }
 
     for (const item of this.asRecordArray(ai.synonyms)) {
