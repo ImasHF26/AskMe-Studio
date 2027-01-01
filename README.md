@@ -187,6 +187,18 @@ docker compose -f docker-compose.lite.yml up -d      # or the lighter stack
 
 The API code is built into its image. After a backend change: `docker compose up -d --build --no-deps api-gateway`.
 
+### Accès distant avec ngrok
+Pour que des collègues utilisent l'application depuis Internet (stack complète `docker-compose.yml`) :
+1. Créer un compte ngrok gratuit et renseigner son jeton dans `.env` (`NGROK_AUTHTOKEN`).
+2. Ouvrir le tunnel, puis lire l'adresse publique attribuée :
+```bash
+docker compose --profile ngrok up -d ngrok
+docker compose --profile ngrok logs ngrok | grep -o 'url=https://[^ ]*'
+```
+3. Partager cette adresse. Elle change à chaque redémarrage du tunnel avec un compte gratuit. Le tunnel vise le frontend ; les appels API passent par son proxy, qui garde l'hôte d'origine, si bien qu'aucune configuration CORS n'est nécessaire. ngrok affiche une page d'avertissement à la première visite. Couper le tunnel : `docker compose --profile ngrok stop ngrok`.
+
+L'inscription est ouverte : toute personne qui a le lien peut créer un compte. Ne pas renseigner `VITE_DEMO_EMAIL`/`VITE_DEMO_PASSWORD` pendant que le tunnel est ouvert, car l'écran de connexion les affiche.
+
 ### Without Docker for the code
 1. Install dependencies (Node 22, pnpm 9):
 ```bash

@@ -116,6 +116,20 @@ services:
     networks:
       - askme-net
 
+  # Accès distant : docker compose --profile ngrok up -d ngrok (NGROK_AUTHTOKEN dans .env)
+  ngrok:
+    image: ngrok/ngrok:3
+    profiles: ["ngrok"]
+    restart: unless-stopped
+    # Domaine attribué par le compte ngrok ; adresse visible sur https://dashboard.ngrok.com/endpoints
+    command: ["http", "frontend:5173", "--log=stdout"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    depends_on:
+      - frontend
+    networks:
+      - askme-net
+
   api-gateway:
     build:
       context: ./backend/api-gateway
